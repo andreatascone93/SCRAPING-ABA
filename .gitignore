@@ -1,0 +1,15 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# La libreria (PDF + catalogo) non va nel repository del codice
+Libreria/
+.streamlit/secrets.toml
+*.log

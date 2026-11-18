@@ -1,0 +1,14 @@
+[project]
+name = "aba-libreria"
+version = "0.1.0"
+description = "Libreria locale di articoli ABA"
+requires-python = ">=3.12"
+dependencies = [
+    "fonttools>=4.68.0",
+    "pypdf>=7.1.1",
+    "requests>=2.34.2",
+    "streamlit>=1.67.0",
+]
+
+[tool.uv]
+package = false

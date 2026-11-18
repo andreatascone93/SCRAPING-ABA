@@ -1,0 +1,376 @@
+"""Gestione della libreria su disco (cartelle + metadati.json) e del catalogo SQLite.
+
+Le cartelle sono la fonte di verità: il catalogo `catalogo.db` è solo un indice
+che si può sempre ricostruire con `ricostruisci_catalogo()`.
+
+Struttura:
+    Libreria/<Topic>/<Anno>_<Autori>_<Titolo>_<Rivista>/
+        <file>.pdf
+        metadati.json
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import sqlite3
+import unicodedata
+from datetime import datetime
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+LIBRERIA = BASE_DIR / "Libreria"
+DB_PATH = LIBRERIA / "catalogo.db"
+META_FILE = "metadati.json"
+
+TOPIC_DEFAULT = "Da classificare"
+DA_VERIFICARE = "_Da verificare"  # sottocartella di "Da classificare"
+
+MAX_TITOLO = 80
+MAX_RIVISTA = 50
+
+
+# --------------------------------------------------------------------------- #
+# Nomi di file e cartelle
+# --------------------------------------------------------------------------- #
+
+def pulisci_nome(testo: str, max_len: int | None = None) -> str:
+    """Rende una stringa sicura come nome di file/cartella su macOS."""
+    testo = unicodedata.normalize("NFC", str(testo or ""))
+    testo = re.sub(r"<[^>]+>", "", testo)            # eventuali tag HTML/JATS
+    testo = re.sub(r'[/\\:*?"<>|\x00-\x1f]', " ", testo)
+    testo = testo.replace("_", " ")                   # "_" è il nostro separatore
+    testo = re.sub(r"\s+", " ", testo).strip(" .")
+    if max_len and len(testo) > max_len:
+        testo = testo[:max_len].rsplit(" ", 1)[0].strip(" .,;-") or testo[:max_len]
+    return testo
+
+
+def cognome(autore: str | dict) -> str:
+    if isinstance(autore, dict):
+        return autore.get("family") or autore.get("name") or ""
+    autore = str(autore).strip()
+    if "," in autore:                     # "Rossi, Mario"
+        return autore.split(",")[0].strip()
+    return autore.split()[-1] if autore.split() else ""
+
+
+def etichetta_autori(autori: list) -> str:
+    cognomi = [pulisci_nome(cognome(a)) for a in autori or []]
+    cognomi = [c for c in cognomi if c]
+    if not cognomi:
+        return "Autore sconosciuto"
+    if len(cognomi) == 1:
+        return cognomi[0]
+    if len(cognomi) == 2:
+        return f"{cognomi[0]}_{cognomi[1]}"
+    return f"{cognomi[0]} et al"
+
+
+def nome_cartella(meta: dict) -> str:
+    anno = str(meta.get("year") or "s.d.")
+    parti = [
+        anno,
+        etichetta_autori(meta.get("authors") or []),
+        pulisci_nome(meta.get("title") or "Senza titolo", MAX_TITOLO),
+    ]
+    rivista = pulisci_nome(meta.get("journal") or "", MAX_RIVISTA)
+    if rivista:
+        parti.append(rivista)
+    return "_".join(parti)
+
+
+def percorso_libero(cartella: Path) -> Path:
+    """Se la cartella esiste già, aggiunge " (2)", " (3)", ..."""
+    if not cartella.exists():
+        return cartella
+    n = 2
+    while (cartella.parent / f"{cartella.name} ({n})").exists():
+        n += 1
+    return cartella.parent / f"{cartella.name} ({n})"
+
+
+# --------------------------------------------------------------------------- #
+# Metadati su disco
+# --------------------------------------------------------------------------- #
+
+def leggi_meta(cartella: Path) -> dict:
+    with open(cartella / META_FILE, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def scrivi_meta(cartella: Path, meta: dict) -> None:
+    tmp = cartella / (META_FILE + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2)
+    tmp.replace(cartella / META_FILE)
+
+
+def cartella_topic(topic: str) -> Path:
+    return LIBRERIA / pulisci_nome(topic or TOPIC_DEFAULT)
+
+
+def elenco_topic() -> list[str]:
+    LIBRERIA.mkdir(parents=True, exist_ok=True)
+    (LIBRERIA / TOPIC_DEFAULT).mkdir(exist_ok=True)
+    return sorted(
+        (p.name for p in LIBRERIA.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))),
+        key=lambda s: (s != TOPIC_DEFAULT, s.lower()),
+    )
+
+
+def crea_topic(nome: str) -> str:
+    nome = pulisci_nome(nome)
+    if nome:
+        cartella_topic(nome).mkdir(parents=True, exist_ok=True)
+    return nome
+
+
+def trova_pdf(cartella: Path) -> Path | None:
+    pdf = sorted(cartella.glob("*.pdf")) + sorted(cartella.glob("*.PDF"))
+    return pdf[0] if pdf else None
+
+
+# --------------------------------------------------------------------------- #
+# Catalogo SQLite
+# --------------------------------------------------------------------------- #
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS articoli (
+    id           INTEGER PRIMARY KEY,
+    cartella     TEXT UNIQUE NOT NULL,   -- percorso relativo a Libreria/
+    doi          TEXT,
+    title        TEXT,
+    authors      TEXT,                   -- JSON: lista di nomi
+    year         INTEGER,
+    journal      TEXT,
+    abstract     TEXT,
+    topic        TEXT,
+    source       TEXT,
+    imported_at  TEXT,
+    pdf_file     TEXT,
+    file_hash    TEXT,
+    da_verificare INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS tag (
+    id   INTEGER PRIMARY KEY,
+    nome TEXT UNIQUE NOT NULL COLLATE NOCASE
+);
+CREATE TABLE IF NOT EXISTS articoli_tag (
+    articolo_id INTEGER REFERENCES articoli(id) ON DELETE CASCADE,
+    tag_id      INTEGER REFERENCES tag(id) ON DELETE CASCADE,
+    PRIMARY KEY (articolo_id, tag_id)
+);
+CREATE INDEX IF NOT EXISTS idx_doi  ON articoli(doi);
+CREATE INDEX IF NOT EXISTS idx_hash ON articoli(file_hash);
+"""
+
+
+def connetti() -> sqlite3.Connection:
+    LIBRERIA.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(DB_PATH)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    con.executescript(SCHEMA)
+    return con
+
+
+def nomi_autori(autori: list) -> list[str]:
+    out = []
+    for a in autori or []:
+        if isinstance(a, dict):
+            nome = " ".join(x for x in (a.get("given"), a.get("family")) if x) or a.get("name", "")
+        else:
+            nome = str(a)
+        if nome:
+            out.append(nome)
+    return out
+
+
+def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> None:
+    rel = str(cartella.relative_to(LIBRERIA))
+    pdf = trova_pdf(cartella)
+    con.execute("DELETE FROM articoli WHERE cartella = ?", (rel,))
+    cur = con.execute(
+        """INSERT INTO articoli (cartella, doi, title, authors, year, journal, abstract, topic,
+                                 source, imported_at, pdf_file, file_hash, da_verificare)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            rel,
+            (meta.get("doi") or "").lower() or None,
+            meta.get("title"),
+            json.dumps(nomi_autori(meta.get("authors")), ensure_ascii=False),
+            meta.get("year"),
+            meta.get("journal"),
+            meta.get("abstract"),
+            meta.get("topic") or TOPIC_DEFAULT,
+            meta.get("source"),
+            meta.get("imported_at"),
+            pdf.name if pdf else None,
+            meta.get("file_hash"),
+            1 if meta.get("da_verificare") else 0,
+        ),
+    )
+    art_id = cur.lastrowid
+    for t in meta.get("tags") or []:
+        t = str(t).strip()
+        if not t:
+            continue
+        con.execute("INSERT OR IGNORE INTO tag (nome) VALUES (?)", (t,))
+        tag_id = con.execute("SELECT id FROM tag WHERE nome = ?", (t,)).fetchone()[0]
+        con.execute("INSERT OR IGNORE INTO articoli_tag VALUES (?, ?)", (art_id, tag_id))
+
+
+def registra(cartella: Path, meta: dict) -> None:
+    """Aggiorna nel catalogo un singolo articolo."""
+    with connetti() as con:
+        _salva_in_catalogo(con, cartella, meta)
+        con.execute("DELETE FROM tag WHERE id NOT IN (SELECT tag_id FROM articoli_tag)")
+
+
+def ricostruisci_catalogo() -> int:
+    """Rilegge tutte le cartelle e ricrea il catalogo da zero. Ritorna il n. di articoli."""
+    with connetti() as con:
+        con.execute("DELETE FROM articoli_tag")
+        con.execute("DELETE FROM articoli")
+        con.execute("DELETE FROM tag")
+        n = 0
+        for meta_path in sorted(LIBRERIA.rglob(META_FILE)):
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            _salva_in_catalogo(con, meta_path.parent, meta)
+            n += 1
+    return n
+
+
+def cerca_articoli(
+    topic: str | None = None,
+    tags: list[str] | None = None,
+    anni: tuple[int, int] | None = None,
+    riviste: list[str] | None = None,
+    testo: str = "",
+    solo_da_verificare: bool = False,
+) -> list[dict]:
+    sql = "SELECT a.*, (SELECT group_concat(t.nome, '|') FROM articoli_tag at JOIN tag t ON t.id = at.tag_id WHERE at.articolo_id = a.id) AS tags FROM articoli a WHERE 1=1"
+    par: list = []
+    if solo_da_verificare:
+        sql += " AND a.da_verificare = 1"
+    elif topic:
+        sql += " AND a.topic = ?"
+        par.append(topic)
+    for t in tags or []:  # l'articolo deve avere TUTTI i tag scelti
+        sql += " AND EXISTS (SELECT 1 FROM articoli_tag at JOIN tag t ON t.id = at.tag_id WHERE at.articolo_id = a.id AND t.nome = ?)"
+        par.append(t)
+    if anni:
+        sql += " AND (a.year BETWEEN ? AND ? OR a.year IS NULL)"
+        par += list(anni)
+    if riviste:
+        sql += f" AND a.journal IN ({','.join('?' * len(riviste))})"
+        par += riviste
+    if testo.strip():
+        q = f"%{testo.strip()}%"
+        sql += " AND (a.title LIKE ? OR a.authors LIKE ? OR a.abstract LIKE ? OR a.doi LIKE ? OR a.journal LIKE ?)"
+        par += [q] * 5
+    sql += " ORDER BY a.year DESC, a.title"
+    with connetti() as con:
+        righe = [dict(r) for r in con.execute(sql, par)]
+    for r in righe:
+        r["authors"] = json.loads(r["authors"] or "[]")
+        r["tags"] = sorted((r["tags"] or "").split("|")) if r["tags"] else []
+    return righe
+
+
+def valori_filtri() -> dict:
+    with connetti() as con:
+        tags = [r[0] for r in con.execute("SELECT nome FROM tag ORDER BY nome COLLATE NOCASE")]
+        riviste = [r[0] for r in con.execute("SELECT DISTINCT journal FROM articoli WHERE journal IS NOT NULL AND journal != '' ORDER BY journal")]
+        anni = con.execute("SELECT MIN(year), MAX(year) FROM articoli").fetchone()
+        conteggi = dict(con.execute("SELECT topic, COUNT(*) FROM articoli GROUP BY topic").fetchall())
+        n_verifica = con.execute("SELECT COUNT(*) FROM articoli WHERE da_verificare = 1").fetchone()[0]
+        totale = con.execute("SELECT COUNT(*) FROM articoli").fetchone()[0]
+    return {"tags": tags, "riviste": riviste, "anni": tuple(anni), "conteggi": conteggi,
+            "n_verifica": n_verifica, "totale": totale}
+
+
+def esiste_duplicato(doi: str | None, file_hash: str | None) -> str | None:
+    """Ritorna la cartella dell'articolo già presente con stesso DOI o stesso file."""
+    with connetti() as con:
+        if doi:
+            r = con.execute("SELECT cartella FROM articoli WHERE doi = ?", (doi.lower(),)).fetchone()
+            if r:
+                return r[0]
+        if file_hash:
+            r = con.execute("SELECT cartella FROM articoli WHERE file_hash = ?", (file_hash,)).fetchone()
+            if r:
+                return r[0]
+    return None
+
+
+# --------------------------------------------------------------------------- #
+# Aggiunta / modifica articoli
+# --------------------------------------------------------------------------- #
+
+def aggiungi_articolo(pdf_sorgente: Path, meta: dict, da_verificare: bool = False) -> Path:
+    """Copia il PDF nella libreria (non tocca mai l'originale) e scrive metadati.json."""
+    meta = dict(meta)
+    meta.setdefault("topic", TOPIC_DEFAULT)
+    meta.setdefault("tags", [])
+    meta.setdefault("imported_at", datetime.now().isoformat(timespec="seconds"))
+    meta["da_verificare"] = da_verificare
+
+    if da_verificare:
+        base = LIBRERIA / TOPIC_DEFAULT / DA_VERIFICARE
+        nome = pulisci_nome(pdf_sorgente.stem, 120) or "Senza nome"
+        nome_pdf = pdf_sorgente.name                    # nome del file conservato
+    else:
+        base = cartella_topic(meta["topic"])
+        nome = nome_cartella(meta)
+        nome_pdf = nome[:120].rstrip(" .") + ".pdf"
+
+    dest = percorso_libero(base / nome)
+    dest.mkdir(parents=True)
+    shutil.copy2(pdf_sorgente, dest / nome_pdf)
+    scrivi_meta(dest, meta)
+    registra(dest, meta)
+    return dest
+
+
+def aggiorna_articolo(cartella_rel: str, modifiche: dict) -> Path:
+    """Applica modifiche ai metadati; se cambiano topic o dati del nome, sposta/rinomina la cartella."""
+    cartella = LIBRERIA / cartella_rel
+    meta = leggi_meta(cartella)
+    meta.update(modifiche)
+    meta["topic"] = pulisci_nome(meta.get("topic") or TOPIC_DEFAULT)
+
+    # Un articolo "da verificare" esce dalla quarantena quando l'utente lo conferma.
+    if meta.get("da_verificare") and modifiche.get("da_verificare") is False:
+        meta["da_verificare"] = False
+
+    if meta.get("da_verificare"):
+        nuova = cartella  # resta in _Da verificare finché non viene confermato
+    else:
+        nuova = cartella_topic(meta["topic"]) / nome_cartella(meta)
+        # già "Nome (2)" nella stessa cartella: non c'è niente da rinominare
+        if nuova.parent == cartella.parent and re.fullmatch(re.escape(nuova.name) + r" \(\d+\)", cartella.name):
+            nuova = cartella
+
+    with connetti() as con:
+        con.execute("DELETE FROM articoli WHERE cartella = ?", (cartella_rel,))
+
+    if nuova != cartella:
+        nuova.parent.mkdir(parents=True, exist_ok=True)
+        nuova = percorso_libero(nuova)
+        shutil.move(str(cartella), str(nuova))
+        # rinomina il PDF in modo coerente con la cartella
+        pdf = trova_pdf(nuova)
+        if pdf:
+            nome_pdf = nuova.name[:120].rstrip(" .") + ".pdf"
+            if pdf.name != nome_pdf:
+                pdf.rename(nuova / nome_pdf)
+
+    scrivi_meta(nuova, meta)
+    registra(nuova, meta)
+    return nuova

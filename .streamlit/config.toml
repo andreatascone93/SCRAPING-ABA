@@ -1,0 +1,14 @@
+[server]
+headless = true
+port = 8510
+address = "localhost"
+maxUploadSize = 500
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+primaryColor = "#2E7D6B"
+
+[client]
+toolbarMode = "viewer"
