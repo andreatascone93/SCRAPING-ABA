@@ -13,3 +13,4 @@ wheels/
 Libreria/
 .streamlit/secrets.toml
 *.log
+impostazioni.json

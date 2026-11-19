@@ -151,7 +151,8 @@ CREATE TABLE IF NOT EXISTS articoli (
     imported_at  TEXT,
     pdf_file     TEXT,
     file_hash    TEXT,
-    da_verificare INTEGER DEFAULT 0
+    da_verificare INTEGER DEFAULT 0,
+    da_procurare INTEGER DEFAULT 0        -- 1 = manca il PDF
 );
 CREATE TABLE IF NOT EXISTS tag (
     id   INTEGER PRIMARY KEY,
@@ -173,6 +174,9 @@ def connetti() -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(SCHEMA)
+    colonne = {r[1] for r in con.execute("PRAGMA table_info(articoli)")}
+    if "da_procurare" not in colonne:   # catalogo creato da una versione precedente
+        con.execute("ALTER TABLE articoli ADD COLUMN da_procurare INTEGER DEFAULT 0")
     return con
 
 
@@ -194,8 +198,8 @@ def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> N
     con.execute("DELETE FROM articoli WHERE cartella = ?", (rel,))
     cur = con.execute(
         """INSERT INTO articoli (cartella, doi, title, authors, year, journal, abstract, topic,
-                                 source, imported_at, pdf_file, file_hash, da_verificare)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                 source, imported_at, pdf_file, file_hash, da_verificare, da_procurare)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             rel,
             (meta.get("doi") or "").lower() or None,
@@ -210,6 +214,7 @@ def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> N
             pdf.name if pdf else None,
             meta.get("file_hash"),
             1 if meta.get("da_verificare") else 0,
+            0 if pdf else 1,
         ),
     )
     art_id = cur.lastrowid
@@ -253,11 +258,14 @@ def cerca_articoli(
     riviste: list[str] | None = None,
     testo: str = "",
     solo_da_verificare: bool = False,
+    solo_da_procurare: bool = False,
 ) -> list[dict]:
     sql = "SELECT a.*, (SELECT group_concat(t.nome, '|') FROM articoli_tag at JOIN tag t ON t.id = at.tag_id WHERE at.articolo_id = a.id) AS tags FROM articoli a WHERE 1=1"
     par: list = []
     if solo_da_verificare:
         sql += " AND a.da_verificare = 1"
+    elif solo_da_procurare:
+        sql += " AND a.da_procurare = 1"
     elif topic:
         sql += " AND a.topic = ?"
         par.append(topic)
@@ -290,9 +298,16 @@ def valori_filtri() -> dict:
         anni = con.execute("SELECT MIN(year), MAX(year) FROM articoli").fetchone()
         conteggi = dict(con.execute("SELECT topic, COUNT(*) FROM articoli GROUP BY topic").fetchall())
         n_verifica = con.execute("SELECT COUNT(*) FROM articoli WHERE da_verificare = 1").fetchone()[0]
+        n_procurare = con.execute("SELECT COUNT(*) FROM articoli WHERE da_procurare = 1").fetchone()[0]
         totale = con.execute("SELECT COUNT(*) FROM articoli").fetchone()[0]
     return {"tags": tags, "riviste": riviste, "anni": tuple(anni), "conteggi": conteggi,
-            "n_verifica": n_verifica, "totale": totale}
+            "n_verifica": n_verifica, "n_procurare": n_procurare, "totale": totale}
+
+
+def titoli_in_libreria() -> dict[str, str]:
+    """Titolo -> cartella di tutti gli articoli in catalogo."""
+    with connetti() as con:
+        return {r[0]: r[1] for r in con.execute("SELECT title, cartella FROM articoli WHERE title IS NOT NULL")}
 
 
 def esiste_duplicato(doi: str | None, file_hash: str | None) -> str | None:
@@ -313,8 +328,11 @@ def esiste_duplicato(doi: str | None, file_hash: str | None) -> str | None:
 # Aggiunta / modifica articoli
 # --------------------------------------------------------------------------- #
 
-def aggiungi_articolo(pdf_sorgente: Path, meta: dict, da_verificare: bool = False) -> Path:
-    """Copia il PDF nella libreria (non tocca mai l'originale) e scrive metadati.json."""
+def aggiungi_articolo(pdf_sorgente: Path | None, meta: dict, da_verificare: bool = False) -> Path:
+    """Copia il PDF nella libreria (non tocca mai l'originale) e scrive metadati.json.
+
+    Con `pdf_sorgente=None` crea solo la scheda: l'articolo risulta "da procurare".
+    """
     meta = dict(meta)
     meta.setdefault("topic", TOPIC_DEFAULT)
     meta.setdefault("tags", [])
@@ -330,9 +348,11 @@ def aggiungi_articolo(pdf_sorgente: Path, meta: dict, da_verificare: bool = Fals
         nome = nome_cartella(meta)
         nome_pdf = nome[:120].rstrip(" .") + ".pdf"
 
+    meta["da_procurare"] = pdf_sorgente is None
     dest = percorso_libero(base / nome)
     dest.mkdir(parents=True)
-    shutil.copy2(pdf_sorgente, dest / nome_pdf)
+    if pdf_sorgente is not None:
+        shutil.copy2(pdf_sorgente, dest / nome_pdf)
     scrivi_meta(dest, meta)
     registra(dest, meta)
     return dest
@@ -374,3 +394,18 @@ def aggiorna_articolo(cartella_rel: str, modifiche: dict) -> Path:
     scrivi_meta(nuova, meta)
     registra(nuova, meta)
     return nuova
+
+
+def allega_pdf(cartella_rel: str, pdf_sorgente: Path, file_hash: str | None = None) -> Path:
+    """Aggiunge il PDF a un articolo "da procurare" (copia, non sposta l'originale)."""
+    cartella = LIBRERIA / cartella_rel
+    meta = leggi_meta(cartella)
+    nome_pdf = cartella.name[:120].rstrip(" .") + ".pdf"
+    shutil.copy2(pdf_sorgente, cartella / nome_pdf)
+    meta["da_procurare"] = False
+    meta["pdf_added_at"] = datetime.now().isoformat(timespec="seconds")
+    if file_hash:
+        meta["file_hash"] = file_hash
+    scrivi_meta(cartella, meta)
+    registra(cartella, meta)
+    return cartella

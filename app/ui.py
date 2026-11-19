@@ -12,7 +12,9 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).parent))
 import importa  # noqa: E402
+import impostazioni  # noqa: E402
 import libreria as lib  # noqa: E402
+import ricerca  # noqa: E402
 
 logging.getLogger("pypdf").setLevel(logging.ERROR)
 
@@ -24,6 +26,7 @@ cerca_titolo = st.cache_data(ttl=3600, show_spinner=False)(importa.crossref_tito
 cerca_doi = st.cache_data(ttl=3600, show_spinner=False)(importa.crossref_doi)
 TUTTI = "📚 Tutti gli articoli"
 VERIFICA = "⚠️ Da verificare"
+PROCURARE = "📥 Da procurare"
 
 
 def apri(percorso: Path, nel_finder: bool = False) -> None:
@@ -58,12 +61,17 @@ with st.sidebar:
     voci = [TUTTI]
     if filtri["n_verifica"]:
         voci.append(VERIFICA)
+    if filtri["n_procurare"]:
+        voci.append(PROCURARE)
     voci += topics
     etichette = {
         TUTTI: f"{TUTTI} ({filtri['totale']})",
         VERIFICA: f"{VERIFICA} ({filtri['n_verifica']})",
+        PROCURARE: f"{PROCURARE} ({filtri['n_procurare']})",
         **{t: f"📁 {t} ({filtri['conteggi'].get(t, 0)})" for t in topics},
     }
+    if st.session_state.get("topic_scelto") not in voci:
+        st.session_state.pop("topic_scelto", None)
     scelta = st.radio("Topic", voci, format_func=lambda v: etichette[v], key="topic_scelto")
 
     with st.expander("➕ Crea un nuovo topic"):
@@ -89,6 +97,23 @@ with st.sidebar:
     if st.button("📂 Apri la cartella Libreria"):
         subprocess.run(["open", str(lib.LIBRERIA)], check=False)
 
+    with st.expander("⚙️ Impostazioni"):
+        imp = impostazioni.leggi()
+        email = st.text_input(
+            "Email per Unpaywall", value=imp["email_unpaywall"],
+            help="Unpaywall trova copie gratuite e legali dei PDF. Il servizio è gratuito ma chiede "
+                 "un indirizzo email in ogni richiesta (non invia nulla, serve solo a identificarti). "
+                 "Se lasci vuoto, Unpaywall viene saltato.",
+        )
+        chiave = st.text_input(
+            "Chiave API OpenAlex (facoltativa)", value=imp["openalex_api_key"], type="password",
+            help="Senza chiave OpenAlex a volte limita le ricerche. Una chiave gratuita si ottiene su "
+                 "openalex.org/settings/api.",
+        )
+        if st.button("Salva impostazioni"):
+            impostazioni.salva({"email_unpaywall": email.strip(), "openalex_api_key": chiave.strip()})
+            st.toast("Impostazioni salvate ✅")
+
 # --------------------------------------------------------------------------- #
 # Schede principali
 # --------------------------------------------------------------------------- #
@@ -99,12 +124,13 @@ tab_articoli, tab_importa, tab_cerca, tab_sintesi = st.tabs(
 # ---------------------------- Articoli ------------------------------------- #
 with tab_articoli:
     articoli = lib.cerca_articoli(
-        topic=None if scelta in (TUTTI, VERIFICA) else scelta,
+        topic=None if scelta in (TUTTI, VERIFICA, PROCURARE) else scelta,
         tags=tag_scelti,
         anni=anni,
         riviste=riviste_scelte,
         testo=testo,
         solo_da_verificare=(scelta == VERIFICA),
+        solo_da_procurare=(scelta == PROCURARE),
     )
     st.subheader(etichette.get(scelta, scelta))
 
@@ -113,13 +139,14 @@ with tab_articoli:
     else:
         tabella = [
             {
-                "": "⚠️" if a["da_verificare"] else "",
+                "": "⚠️" if a["da_verificare"] else ("📥" if a["da_procurare"] else ""),
                 "Anno": str(a["year"] or ""),
                 "Autori": autori_testo(a["authors"], 2),
                 "Titolo": a["title"],
                 "Rivista": a["journal"] or "",
                 "Topic": a["topic"],
                 "Tag": ", ".join(a["tags"]),
+                "Link": f"https://doi.org/{a['doi']}" if a["doi"] else None,
             }
             for a in articoli
         ]
@@ -130,7 +157,11 @@ with tab_articoli:
             on_select="rerun",
             selection_mode="single-row",
             height=min(38 + 35 * len(tabella), 420),
-            column_config={"": st.column_config.TextColumn(width=30), "Anno": st.column_config.TextColumn(width=60)},
+            column_config={
+                "": st.column_config.TextColumn(width=30),
+                "Anno": st.column_config.TextColumn(width=60),
+                "Link": st.column_config.LinkColumn("DOI", display_text="apri ↗", width=70),
+            },
         )
         righe = sel.selection.rows if sel else []
         if not righe:
@@ -154,12 +185,39 @@ with tab_articoli:
                 st.markdown(info)
             if art["doi"]:
                 st.markdown(f"DOI: [{art['doi']}](https://doi.org/{art['doi']})")
+            pmcid = lib.leggi_meta(cartella).get("pmcid")
+            if pmcid:
+                st.markdown(f"Gratis su PubMed Central: [{pmcid}](https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/)")
 
             c1, c2, _ = st.columns([1, 1, 3])
             if pdf and c1.button("📖 Apri PDF in Anteprima", key=f"apri_{art['id']}"):
                 apri(pdf)
             if c2.button("📂 Mostra nel Finder", key=f"finder_{art['id']}"):
                 apri(pdf or cartella, nel_finder=True)
+
+            if not pdf:
+                with st.container(border=True):
+                    st.markdown("#### 📥 PDF da procurare")
+                    st.write(
+                        "Non ho potuto scaricare automaticamente una copia gratuita e legale di questo articolo. "
+                        "Puoi scaricarlo dal sito dell'editore (link DOI qui sopra), chiederlo agli autori o a una "
+                        "biblioteca, poi trascinarlo qui sotto."
+                    )
+                    if pmcid:
+                        st.info(f"👉 Questo articolo si legge gratis su PubMed Central: apri il link {pmcid} qui sopra, "
+                                "scarica il PDF dal sito e trascinalo qui.")
+                    caricato = st.file_uploader("Trascina qui il PDF di questo articolo", type=["pdf"],
+                                                key=f"allega_{art['id']}")
+                    if caricato is not None and st.button("📎 Allega PDF", key=f"allega_btn_{art['id']}", type="primary"):
+                        with tempfile.TemporaryDirectory() as tmp:
+                            p = Path(tmp) / "allegato.pdf"
+                            p.write_bytes(caricato.getbuffer())
+                            if not p.read_bytes()[:1024].count(b"%PDF-"):
+                                st.error("Il file non sembra un PDF valido.")
+                            else:
+                                lib.allega_pdf(art["cartella"], p, importa.hash_file(p))
+                                st.toast("PDF allegato ✅")
+                                st.rerun()
 
             if art["abstract"]:
                 with st.expander("Abstract", expanded=True):
@@ -249,6 +307,10 @@ with tab_articoli:
                 st.write(f"Fonte: {meta.get('source', '')} · importato il {meta.get('imported_at', '')}")
                 st.write(f"File originale: {meta.get('original_filename', '')}")
                 st.write(f"Riconoscimento: {meta.get('match', '')}")
+                if meta.get("search_query"):
+                    st.write(f"Trovato cercando: “{meta['search_query']}”")
+                if meta.get("oa_url"):
+                    st.write(f"PDF scaricato da: {meta['oa_url']}")
 
 # ---------------------------- Importa -------------------------------------- #
 with tab_importa:
@@ -280,9 +342,130 @@ with tab_importa:
 # ---------------------------- Segnaposto ----------------------------------- #
 with tab_cerca:
     st.subheader("🌐 Cerca nuovi articoli")
-    st.info("In arrivo (passo 2): ricerca di nuovi articoli per topic e download dei PDF.")
-    st.text_input("Argomento da cercare", disabled=True)
-    st.button("Cerca", disabled=True)
+    st.caption(
+        "Cerco su PubMed, OpenAlex, ERIC e Crossref. Scarico solo i PDF disponibili gratuitamente e "
+        "legalmente (open access); gli altri vengono salvati come schede “da procurare”."
+    )
+    with st.form("form_ricerca"):
+        q = st.text_input("Cosa cerchi (meglio in inglese)", placeholder="es. vocal stereotypy, intraverbal, PFA")
+        r1, r2 = st.columns(2)
+        dest = r1.selectbox("Salva nel topic", topics + [NUOVO_TOPIC])
+        dest_nuovo = r2.text_input("Nome del nuovo topic (se scegli “Nuovo topic”)")
+        r3, r4 = st.columns([3, 1])
+        anni_r = r3.slider("Anni di pubblicazione", 1960, 2026, (2000, 2026))
+        n_max = r4.number_input("Risultati per fonte", 5, 200, 50, step=5)
+        fonti_scelte = st.multiselect("Fonti", ricerca.FONTI, default=ricerca.FONTI)
+        solo_aba = st.checkbox(
+            "Solo riviste ABA",
+            help="JABA, JEAB, Behavior Analysis in Practice, The Analysis of Verbal Behavior, Behavioral "
+                 "Interventions, Perspectives on Behavior Science / The Behavior Analyst, Behavior "
+                 "Modification, Education and Treatment of Children",
+        )
+        filtro = st.checkbox("Solo risultati pertinenti (tutte le parole nel titolo o nell'abstract)", value=True)
+        avvia = st.form_submit_button("🔎 Cerca", type="primary")
+
+    if avvia:
+        topic_dest = dest_nuovo.strip() if dest == NUOVO_TOPIC else dest
+        if not q.strip():
+            st.error("Scrivi cosa cercare.")
+        elif not topic_dest:
+            st.error("Scrivi il nome del nuovo topic.")
+        elif not fonti_scelte:
+            st.error("Scegli almeno una fonte.")
+        else:
+            barra = st.progress(0.0, text="Inizio la ricerca…")
+            risultati, errori = ricerca.cerca(q.strip(), anni_r, int(n_max), fonti_scelte, solo_aba,
+                                              avanzamento=lambda f, m: barra.progress(f, text=m),
+                                              filtro_pertinenza=filtro)
+            barra.empty()
+            st.session_state["ricerca"] = {"q": q.strip(), "topic": topic_dest, "risultati": risultati,
+                                           "errori": errori}
+            st.session_state.pop("esiti_ricerca", None)
+
+    stato = st.session_state.get("ricerca")
+    if stato:
+        if n_filtrati := stato["errori"].get("_filtrati"):
+            st.caption(f"Ho escluso {n_filtrati} risultati non pertinenti (le parole cercate non compaiono nel titolo né nell'abstract).")
+        for fonte, err in stato["errori"].items():
+            if fonte.startswith("_"):
+                continue
+            st.warning(f"**{fonte}** non ha risposto: {err}")
+        risultati = stato["risultati"]
+        n_oa = sum(r.is_oa for r in risultati)
+        n_lib = sum(bool(r.in_libreria) for r in risultati)
+        st.markdown(
+            f"**{len(risultati)} articoli trovati** per “{stato['q']}” · 🟢 {n_oa} con PDF libero · "
+            f"📚 {n_lib} già in libreria · destinazione: 📁 **{stato['topic']}**"
+        )
+        if risultati:
+            righe = [
+                {
+                    "Aggiungi": r.is_oa and not r.in_libreria,
+                    "PDF": "🟢 libero" if r.is_oa else ("🟡 PMC, a mano" if r.pmcid else "🔒"),
+                    "In libreria": "📚 sì" if r.in_libreria else "",
+                    "Anno": str(r.year or ""),
+                    "Titolo": r.title,
+                    "Autori": autori_testo(lib.nomi_autori(r.authors), 2),
+                    "Rivista": r.journal,
+                    "Fonti": ", ".join(r.fonti),
+                    "DOI": f"https://doi.org/{r.doi}" if r.doi else None,
+                }
+                for r in risultati
+            ]
+            modificata = st.data_editor(
+                righe, hide_index=True, width="stretch", height=min(38 + 35 * len(righe), 460),
+                disabled=["PDF", "In libreria", "Anno", "Titolo", "Autori", "Rivista", "Fonti", "DOI"],
+                column_config={
+                    "Aggiungi": st.column_config.CheckboxColumn(width=70),
+                    "DOI": st.column_config.LinkColumn(display_text="apri ↗", width=70),
+                    "Anno": st.column_config.TextColumn(width=55),
+                },
+                key=f"editor_{stato['q']}_{len(risultati)}",
+            )
+            scelti = [r for r, riga in zip(risultati, modificata) if riga["Aggiungi"]]
+
+            with st.expander("📖 Leggi un abstract"):
+                idx = st.selectbox("Articolo", range(len(risultati)),
+                                   format_func=lambda i: f"{risultati[i].year or ''} · {risultati[i].title[:110]}")
+                st.write(risultati[idx].abstract or "_Abstract non disponibile._")
+
+            tag_ric = st.multiselect("Tag da assegnare", sorted(set(filtri["tags"]) | {stato["q"]}),
+                                     default=[stato["q"]], accept_new_options=True, key="tag_ricerca")
+            n_chiusi = sum(not r.is_oa for r in scelti)
+            st.caption(
+                "🟢 libero = scarico io il PDF · 🟡 PMC, a mano = gratis su PubMed Central ma va scaricato dal "
+                "sito (salvo la scheda col link) · 🔒 = a pagamento, salvo solo la scheda"
+            )
+            st.caption(
+                f"Selezionati: {len(scelti)}"
+                + (f" (di cui {n_chiusi} senza PDF libero: verranno salvati come “da procurare”)" if n_chiusi else "")
+            )
+            if st.button(f"📚 Aggiungi alla libreria ({len(scelti)})", type="primary", disabled=not scelti):
+                lib.crea_topic(stato["topic"])
+                barra = st.progress(0.0, text="Scarico i PDF…")
+                st.session_state["esiti_ricerca"] = ricerca.aggiungi_risultati(
+                    scelti, lib.pulisci_nome(stato["topic"]), tag_ric, stato["q"],
+                    avanzamento=lambda f, m: barra.progress(f, text=m),
+                )
+                barra.empty()
+                # aggiorna "in libreria" nei risultati mostrati
+                titoli = ricerca.titoli_libreria()
+                for r in risultati:
+                    r.in_libreria = lib.esiste_duplicato(r.doi, None) or titoli.get(importa.normalizza(r.title), "")
+                st.rerun()
+
+        esiti = st.session_state.get("esiti_ricerca")
+        if esiti:
+            from collections import Counter
+            conta = Counter(e["stato"] for e in esiti)
+            st.success(
+                f"Fatto: 🟢 {conta.get('scaricato', 0)} PDF scaricati · 📥 {conta.get('da procurare', 0)} da procurare"
+                f" · 📚 {conta.get('già in libreria', 0)} già presenti · ❌ {conta.get('errore', 0)} errori"
+            )
+            icone = {"scaricato": "🟢", "da procurare": "📥", "già in libreria": "📚", "errore": "❌"}
+            with st.expander("Dettaglio"):
+                for e in esiti:
+                    st.write(f"{icone.get(e['stato'], '')} **{e['titolo']}** — {e['stato']}")
 
 with tab_sintesi:
     st.subheader("✨ Sintesi con Gemini")

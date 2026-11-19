@@ -1,0 +1,18 @@
+"""Impostazioni dell'app, salvate in `impostazioni.json` (fuori dalla libreria e da git)."""
+
+import json
+from pathlib import Path
+
+FILE = Path(__file__).resolve().parent.parent / "impostazioni.json"
+PREDEFINITE = {"email_unpaywall": "", "openalex_api_key": ""}
+
+
+def leggi() -> dict:
+    try:
+        return {**PREDEFINITE, **json.loads(FILE.read_text(encoding="utf-8"))}
+    except (OSError, json.JSONDecodeError):
+        return dict(PREDEFINITE)
+
+
+def salva(valori: dict) -> None:
+    FILE.write_text(json.dumps({**leggi(), **valori}, ensure_ascii=False, indent=2), encoding="utf-8")
