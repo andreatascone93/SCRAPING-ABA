@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, scheda, vuoto %}
+{% block contenuto %}
+<div class="pagina">
+  <div class="sopratitolo">{{ oggi|capitalize }}</div>
+  <div class="saluto">{{ saluto }}, Andrea</div>
+
+  <form action="/libreria" method="get" class="ricerca-grande" style="margin-top:22px">
+    {{ icon('cerca') }}
+    <input type="search" name="q" placeholder="Cerca nella tua libreria: titolo, autore, parola chiave…" aria-label="Cerca nella libreria">
+  </form>
+
+  <div class="contatori">
+    <a class="contatore" href="/libreria"><div class="icona t-accento">{{ icon('libri') }}</div><div><div class="numero">{{ filtri.totale }}</div><div class="nome">articoli in libreria</div></div></a>
+    <a class="contatore" href="/report"><div class="icona t-blu">{{ icon('giornale') }}</div><div><div class="numero">{{ ultimo.articoli|length if ultimo else 0 }}</div><div class="nome">novità dalle riviste</div></div></a>
+    <a class="contatore" href="/libreria?stato=verificare"><div class="icona t-giallo">{{ icon('attenzione') }}</div><div><div class="numero">{{ filtri.n_verifica }}</div><div class="nome">da verificare</div></div></a>
+    <a class="contatore" href="/libreria?stato=procurare"><div class="icona t-verde">{{ icon('scarica') }}</div><div><div class="numero">{{ filtri.n_procurare }}</div><div class="nome">PDF da procurare</div></div></a>
+  </div>
+
+  <div class="colonne-oggi">
+    <section>
+      <h2 class="sezione">Aggiunti di recente <a href="/libreria">Vedi tutti</a></h2>
+      {% if recenti %}
+      <div class="schede lista">{% for a in recenti[:4] %}{{ scheda(a) }}{% endfor %}</div>
+      {% else %}
+        {% call vuoto('libri', 'La libreria è vuota', 'Inizia <a href="/importa" style="color:var(--accento)">importando dei PDF</a> o <a href="/cerca" style="color:var(--accento)">cercando articoli nuovi</a>.') %}{% endcall %}
+      {% endif %}
+    </section>
+    <section>
+      <h2 class="sezione">Dalle riviste {% if ultimo %}<a href="/report/{{ ultimo.data }}">Leggi il report</a>{% endif %}</h2>
+      {% if ultimo and ultimo.articoli %}
+        <p class="muto piccolo" style="margin:-4px 0 12px">Report di {{ data_lunga(ultimo.data) }}: {{ ultimo.articoli|length }} articoli nuovi.</p>
+        <div class="mini">
+        {% for a in ultimo.in_evidenza %}
+          <a class="novita {{ 'affine' if a.topic_affini }}" href="/report/{{ ultimo.data }}#{{ a.doi|replace('/', '_')|replace('.', '_') }}">
+            <h3>{{ a.title }}</h3>
+            <div class="autori">{{ autori_breve(a.authors) }} · <i>{{ a.rivista }}</i></div>
+            <div class="riga-badge">
+              {% if a.topic_affini %}<span class="badge b-stella">{{ icon('stella') }}Affine a {{ a.topic_affini|join(', ') }}</span>{% endif %}
+              {% if a.pdf_libero %}<span class="badge b-oa">{{ icon('aperto') }}Open access</span>{% endif %}
+            </div>
+          </a>
+        {% endfor %}
+        </div>
+      {% elif ultimo %}
+        {% call vuoto('giornale', 'Nessuna novità', 'L\'ultimo controllo non ha trovato articoli nuovi.') %}{% endcall %}
+      {% else %}
+        {% call vuoto('giornale', 'Ancora nessun report', 'Il primo report arriva stasera, oppure lancialo ora dalla pagina <a href="/report" style="color:var(--accento)">Novità dalle riviste</a>.') %}{% endcall %}
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, badge_stato %}
+{% block titolo %}{{ a.title }} · ABA Libreria{% endblock %}
+{% block contenuto %}
+<div class="pagina {{ 'larga' if ha_pdf }}">
+  <a class="btn leggero piccolo" href="javascript:history.back()" style="margin-left:-10px">{{ icon('indietro') }}Indietro</a>
+
+  <div class="lettura {{ 'con-pdf' if ha_pdf }}">
+    <div class="testo">
+      <div class="riga-badge" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px">
+        {{ badge_stato(a) }}
+        <a class="chip raccolta" style="--h:{{ tinta(a.topic) }}" href="/libreria?raccolta={{ a.topic|urlencode }}">{{ a.topic }}</a>
+      </div>
+      <h1 class="articolo-titolo">{{ a.title or 'Senza titolo' }}</h1>
+      <div class="articolo-autori">{{ a.authors|join(', ') or 'Autori non indicati' }}</div>
+      <div class="articolo-fonte">{{ a.year or 's.d.' }}{% if a.journal %} · <i>{{ a.journal }}</i>{% endif %}</div>
+
+      <div class="azioni">
+        {% if ha_pdf %}
+        <button class="btn primario" onclick="apri('anteprima')">{{ icon('occhio') }}Apri in Anteprima</button>
+        {% endif %}
+        <button class="btn" onclick="apri('finder')">{{ icon('cartella') }}Mostra nel Finder</button>
+        {% if a.doi %}<a class="btn" href="https://doi.org/{{ a.doi }}" target="_blank" rel="noopener">{{ icon('esterno') }}Pagina dell'editore</a>{% endif %}
+        {% if meta.pmcid %}<a class="btn" href="https://pmc.ncbi.nlm.nih.gov/articles/{{ meta.pmcid }}/" target="_blank" rel="noopener">{{ icon('esterno') }}PubMed Central</a>{% endif %}
+      </div>
+
+      {% if a.da_verificare %}
+      <div class="avviso giallo">{{ icon('attenzione') }}<div><b>Da verificare.</b> Non sono riuscito a riconoscere questo PDF con sicurezza. Scegli qui sotto l'articolo giusto oppure correggi i dati a mano.</div></div>
+      <div class="riquadro" id="riconosci">
+        <h3>Che articolo è?</h3>
+        <p class="descr">Cerco su Crossref a partire dal titolo. Se conosci il DOI, incollalo: è il modo più sicuro.</p>
+        <div class="griglia-campi">
+          <div class="campo"><label for="q-titolo">Titolo</label><input id="q-titolo" type="text" value="{{ a.title }}"></div>
+          <div class="campo"><label for="q-doi">oppure DOI</label><input id="q-doi" type="text" placeholder="10.1002/jaba.123"></div>
+        </div>
+        <div style="margin-top:12px"><button class="btn" onclick="cercaCandidati()">{{ icon('cerca') }}Cerca</button></div>
+        <div class="avanzamento nascosto" id="av-cand"></div>
+        <div id="candidati" style="margin-top:8px"></div>
+      </div>
+      {% endif %}
+
+      {% if not ha_pdf %}
+      <div class="riquadro" style="margin-top:18px">
+        <h3>Manca il PDF</h3>
+        <p class="descr">Non ho trovato una copia gratuita e legale da scaricare in automatico.
+        {% if meta.pmcid %}Questo articolo però <b>si legge gratis su PubMed Central</b>: apri il link, scarica il PDF dal sito e trascinalo qui.
+        {% else %}Puoi scaricarlo dal sito dell'editore, chiederlo agli autori o a una biblioteca.{% endif %}</p>
+        <div class="zona compatta" id="zona-pdf" tabindex="0" role="button" aria-label="Allega il PDF">
+          <div class="icona-grande">{{ icon('carica') }}</div>
+          <b>Trascina qui il PDF</b><div class="muto">oppure clicca per sceglierlo</div>
+        </div>
+        <input type="file" id="file-pdf" accept="application/pdf,.pdf" hidden>
+      </div>
+      {% endif %}
+
+      <h2 class="sezione">Abstract</h2>
+      {% if a.abstract %}<div class="abstract-testo"><p>{{ a.abstract }}</p></div>
+      {% else %}<p class="muto">Abstract non disponibile.</p>{% endif %}
+
+      <h2 class="sezione">Tag <span class="salvato" id="salvato-tag">{{ icon('spunta') }} Salvato</span></h2>
+      <div class="editor-tag" id="editor-tag"></div>
+
+      <h2 class="sezione">Raccolta</h2>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <select id="topic" style="max-width:320px">
+          {% for t in topics %}<option {{ 'selected' if t == a.topic }}>{{ t }}</option>{% endfor %}
+          <option value="__nuova__">+ Nuova raccolta…</option>
+        </select>
+        <span class="muto piccolo">Cambiando raccolta sposto anche la cartella dell'articolo.</span>
+      </div>
+
+      <details class="blocco" {{ 'open' if a.da_verificare }}>
+        <summary>{{ icon('matita') }}Correggi i dati bibliografici</summary>
+        <div>
+          <div class="campo" style="margin-bottom:12px"><label for="d-titolo">Titolo</label><input id="d-titolo" type="text" value="{{ a.title or '' }}"></div>
+          <div class="campo" style="margin-bottom:12px"><label for="d-autori">Autori (uno per riga)</label><textarea id="d-autori">{{ a.authors|join('\n') }}</textarea></div>
+          <div class="griglia-campi">
+            <div class="campo"><label for="d-anno">Anno</label><input id="d-anno" type="text" value="{{ a.year or '' }}"></div>
+            <div class="campo"><label for="d-rivista">Rivista</label><input id="d-rivista" type="text" value="{{ a.journal or '' }}"></div>
+            <div class="campo"><label for="d-doi">DOI</label><input id="d-doi" type="text" value="{{ a.doi or '' }}"></div>
+          </div>
+          {% if a.da_verificare %}<label class="spunta" style="margin-top:14px"><input type="checkbox" id="d-conferma"><span>Ho controllato: sposta l'articolo nella libreria</span></label>{% endif %}
+          <div style="margin-top:16px"><button class="btn primario" onclick="salvaDati()">{{ icon('spunta') }}Salva</button></div>
+        </div>
+      </details>
+
+      <details class="blocco">
+        <summary>{{ icon('documento') }}Dettagli</summary>
+        <div class="dati-tecnici">
+          <span>Cartella</span><span>{{ a.cartella }}</span>
+          <span>Provenienza</span><span>{{ meta.source or '—' }}</span>
+          <span>Aggiunto il</span><span>{{ (meta.imported_at or '')[:10] }}</span>
+          {% if meta.original_filename %}<span>File originale</span><span>{{ meta.original_filename }}</span>{% endif %}
+          {% if meta.match %}<span>Riconoscimento</span><span>{{ meta.match }}</span>{% endif %}
+          {% if meta.search_query %}<span>Trovato cercando</span><span>“{{ meta.search_query }}”</span>{% endif %}
+          {% if meta.oa_url %}<span>PDF scaricato da</span><span>{{ meta.oa_url }}</span>{% endif %}
+        </div>
+      </details>
+    </div>
+
+    {% if ha_pdf %}
+    <div class="visore"><iframe src="/file/{{ a.uid }}.pdf#view=FitH" title="PDF dell'articolo"></iframe></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+const UID = {{ a.uid|tojson }};
+const salva = async (dati, msg) => {
+  try { await api(`/api/articolo/${UID}`, dati); if (msg) toast(msg); return true; }
+  catch (e) { toast(e.message); return false; }
+};
+async function apri(modo) { await api(`/api/articolo/${UID}/apri?modo=${modo}`, {}); }
+
+editorTag(document.getElementById("editor-tag"), {{ a.tags|tojson }}, {{ filtri.tags|tojson }}, async tags => {
+  if (await salva({ tags })) { const s = document.getElementById("salvato-tag"); s.classList.add("visibile"); setTimeout(() => s.classList.remove("visibile"), 1500); }
+});
+
+document.getElementById("topic").addEventListener("change", async e => {
+  let t = e.target.value;
+  if (t === "__nuova__") { t = await chiedi("Nuova raccolta", "Nome della raccolta"); if (!t) { e.target.value = {{ a.topic|tojson }}; return; } }
+  if (await salva({ topic: t })) { toast("Spostato in “" + t + "”"); setTimeout(() => location.reload(), 600); }
+});
+
+async function salvaDati() {
+  const dati = {
+    title: document.getElementById("d-titolo").value,
+    authors: document.getElementById("d-autori").value.split("\n"),
+    year: document.getElementById("d-anno").value,
+    journal: document.getElementById("d-rivista").value,
+    doi: document.getElementById("d-doi").value,
+  };
+  const c = document.getElementById("d-conferma");
+  if (c && c.checked) dati.conferma = true;
+  if (await salva(dati, "Dati salvati")) setTimeout(() => location.reload(), 600);
+}
+
+async function cercaCandidati() {
+  const box = document.getElementById("candidati"), av = document.getElementById("av-cand");
+  av.classList.remove("nascosto"); av.innerHTML = '<div class="barra indeterminata"><div></div></div><div class="msg">Cerco su Crossref…</div>';
+  const q = encodeURIComponent(document.getElementById("q-titolo").value), doi = encodeURIComponent(document.getElementById("q-doi").value);
+  try {
+    const lista = await api(`/api/articolo/${UID}/candidati?q=${q}&doi=${doi}`, undefined, "GET");
+    av.classList.add("nascosto");
+    if (!lista.length) { box.innerHTML = '<p class="muto">Nessun risultato. Prova con meno parole o con il DOI.</p>'; return; }
+    window._cand = lista;
+    box.innerHTML = lista.map((c, i) => `<div class="candidato"><div class="info"><b>${esc(c.title)}</b>
+      <span class="muto piccolo">${esc(c.autori)} · ${c.year || "s.d."} · <i>${esc(c.journal)}</i> · somiglianza ${c.somiglianza}%</span></div>
+      <button class="btn piccolo primario" onclick="scegli(${i})">È questo</button></div>`).join("");
+  } catch (e) { av.classList.add("nascosto"); toast(e.message); }
+}
+async function scegli(i) {
+  try { await api(`/api/articolo/${UID}/riconosci`, window._cand[i]); toast("Articolo riconosciuto"); setTimeout(() => location.reload(), 600); }
+  catch (e) { toast(e.message, 5000); }
+}
+
+const zona = document.getElementById("zona-pdf");
+if (zona) zonaPdf(zona, document.getElementById("file-pdf"), async files => {
+  const fd = new FormData(); fd.append("file", files[0]);
+  zona.querySelector("b").textContent = "Allego il PDF…";
+  try { await api(`/api/articolo/${UID}/pdf`, fd); toast("PDF allegato"); setTimeout(() => location.reload(), 500); }
+  catch (e) { toast(e.message); zona.querySelector("b").textContent = "Trascina qui il PDF"; }
+});
+</script>
+{% endblock %}

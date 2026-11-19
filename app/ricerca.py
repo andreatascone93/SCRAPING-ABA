@@ -99,7 +99,7 @@ PAROLE_MINUSCOLE = {"of", "and", "the", "in", "on", "for", "to", "a", "an", "&"}
 def _rivista(nome: str) -> str:
     """PubMed scrive "Journal of applied behavior analysis : JABA" -> "Journal of Applied Behavior Analysis"."""
     nome = _pulisci(nome).split(" : ")[0].strip()
-    if nome and nome[1:] == nome[1:].lower():
+    if nome:
         parole = nome.split()
         nome = " ".join(w if (i and w in PAROLE_MINUSCOLE) else w[:1].upper() + w[1:] for i, w in enumerate(parole))
     return nome
@@ -481,3 +481,42 @@ def aggiungi_risultati(risultati: list[Risultato], topic: str, tags: list[str], 
     if avanzamento:
         avanzamento(1.0, "Fatto")
     return esiti
+
+
+def oa_per_doi(dois: list[str]) -> set[str]:
+    """DOI che OpenAlex segnala con un PDF libero (filtro per DOI, a gruppi di 50)."""
+    liberi: set[str] = set()
+    chiave = impostazioni.leggi().get("openalex_api_key", "").strip()
+    for i in range(0, len(dois), 50):
+        gruppo = dois[i:i + 50]
+        params = {"filter": "doi:" + "|".join(gruppo), "per-page": 50, "select": "doi,open_access,best_oa_location"}
+        if chiave:
+            params["api_key"] = chiave
+        try:
+            r = S.get("https://api.openalex.org/works", params=params, timeout=TIMEOUT)
+            if r.status_code != 200:
+                continue
+            for w in r.json().get("results", []):
+                best = w.get("best_oa_location") or {}
+                if (w.get("open_access") or {}).get("is_oa") and best.get("pdf_url"):
+                    liberi.add(_doi(w.get("doi")))
+        except requests.RequestException:
+            continue
+        time.sleep(0.3)
+    return liberi
+
+
+def pdf_openalex(doi: str) -> list[str]:
+    """Link a PDF liberi segnalati da OpenAlex per un singolo DOI."""
+    params = {}
+    if chiave := impostazioni.leggi().get("openalex_api_key", "").strip():
+        params["api_key"] = chiave
+    r = S.get(f"https://api.openalex.org/works/doi:{doi}", params=params, timeout=TIMEOUT)
+    if r.status_code != 200:
+        return []
+    w = r.json()
+    urls = []
+    for loc in [w.get("best_oa_location")] + (w.get("locations") or []):
+        if loc and loc.get("is_oa") and loc.get("pdf_url") and loc["pdf_url"] not in urls:
+            urls.append(loc["pdf_url"])
+    return urls

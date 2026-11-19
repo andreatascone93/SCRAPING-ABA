@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}Impostazioni · ABA Libreria{% endblock %}
+{% block contenuto %}
+<div class="pagina" style="max-width:860px">
+  <div class="intestazione"><div class="titoli"><div class="sopratitolo">ABA Libreria</div><h1>Impostazioni</h1></div></div>
+
+  <section class="riquadro">
+    <h3>{{ icon('campana') }} Report giornaliero</h3>
+    <p class="descr">Ogni giorno controllo le riviste che segui e preparo le novità, anche se l'app è chiusa. Ti avviso con una notifica.</p>
+    <div class="riga-imp">
+      <div class="info"><b>Report automatico</b>
+        <small>{% if agente %}Attivo: il Mac lo esegue da solo all'orario scelto.{% elif imp.report_attivo %}Non ancora installato sul Mac: salva per attivarlo.{% else %}Spento.{% endif %}</small></div>
+      <label class="interruttore"><input type="checkbox" id="report_attivo" {{ 'checked' if imp.report_attivo }}><span></span></label>
+    </div>
+    <div class="riga-imp">
+      <div class="info"><b>Orario</b><small>Se a quell'ora il Mac è in stop, il report parte appena lo riaccendi.</small></div>
+      <input type="time" id="report_ora" value="{{ imp.report_ora }}" style="width:130px">
+    </div>
+    <div style="margin-top:10px"><button class="btn primario" onclick="salvaReport()">{{ icon('spunta') }}Salva</button></div>
+  </section>
+
+  <section class="riquadro" id="riviste">
+    <h3>{{ icon('giornale') }} Riviste seguite</h3>
+    <p class="descr">Le riviste da cui raccolgo le novità per il report. Spegni l'interruttore per sospenderne una.</p>
+    {% for r in riviste %}
+    <div class="riga-imp">
+      <div class="info"><b>{{ r.nome }}</b><small>ISSN {{ r.issn|join(' · ') }}</small></div>
+      <button class="btn leggero piccolo" title="Togli dalle riviste seguite" onclick="rivista('rimuovi', '{{ r.issn[0] }}')">{{ icon('cestino') }}</button>
+      <label class="interruttore"><input type="checkbox" {{ 'checked' if r.attiva }} onchange="rivista('attiva', '{{ r.issn[0] }}', this.checked)"><span></span></label>
+    </div>
+    {% endfor %}
+    <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--bordo)">
+      <div class="etichetta" style="margin-bottom:8px">Aggiungi una rivista</div>
+      <div style="display:flex;gap:8px"><input type="search" id="cerca-riv" placeholder="Nome della rivista, es. Journal of Behavioral Education"><button class="btn" onclick="cercaRivista()">Cerca</button></div>
+      <div id="riv-risultati"></div>
+    </div>
+  </section>
+
+  <section class="riquadro">
+    <h3>{{ icon('scarica') }} Download dei PDF gratuiti</h3>
+    <p class="descr">Servizi gratuiti e legali che mi aiutano a trovare copie open access degli articoli. Sono facoltativi.</p>
+    <div class="campo" style="margin-bottom:16px"><label for="email">Email per Unpaywall</label>
+      <input type="email" id="email" value="{{ imp.email_unpaywall }}" placeholder="nome@esempio.it">
+      <span class="aiuto">Unpaywall è gratuito ma chiede un indirizzo email in ogni richiesta, solo per sapere chi lo usa. Non manda messaggi. Se lo lasci vuoto, lo salto.</span></div>
+    <div class="campo"><label for="chiave">Chiave OpenAlex (facoltativa)</label>
+      <input type="password" id="chiave" value="{{ imp.openalex_api_key }}" placeholder="Incolla qui la chiave">
+      <span class="aiuto">Senza chiave OpenAlex a volte rallenta le ricerche. Una chiave gratuita si chiede su openalex.org/settings/api.</span></div>
+    <div style="margin-top:16px"><button class="btn primario" onclick="salvaServizi()">{{ icon('spunta') }}Salva</button></div>
+  </section>
+
+  <section class="riquadro">
+    <h3>{{ icon('cartella') }} Libreria</h3>
+    <div class="riga-imp"><div class="info"><b>Apri la cartella della libreria</b><small>Le cartelle con i PDF e i metadati: sono loro l'archivio vero.</small></div><button class="btn" onclick="api('/api/apri-cartella', {})">Apri nel Finder</button></div>
+    <div class="riga-imp"><div class="info"><b>Ricostruisci il catalogo</b><small>Se hai spostato o modificato cartelle a mano, rileggo tutto.</small></div><button class="btn" onclick="ricostruisci(this)">{{ icon('aggiorna') }}Ricostruisci</button></div>
+  </section>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+async function salvaReport() {
+  try { const r = await api("/api/impostazioni", { report_attivo: document.getElementById("report_attivo").checked, report_ora: document.getElementById("report_ora").value || "20:00" }); toast(r.messaggio); setTimeout(() => location.reload(), 900); }
+  catch (e) { toast(e.message, 6000); }
+}
+async function salvaServizi() {
+  try { const r = await api("/api/impostazioni", { email_unpaywall: document.getElementById("email").value.trim(), openalex_api_key: document.getElementById("chiave").value.trim() }); toast(r.messaggio); }
+  catch (e) { toast(e.message); }
+}
+async function rivista(azione, issn, valore) {
+  if (azione === "rimuovi" && !confirm("Smetto di seguire questa rivista?")) return;
+  await api("/api/riviste", { azione, issn, valore });
+  if (azione === "rimuovi") location.reload(); else toast(valore ? "Rivista attivata" : "Rivista sospesa");
+}
+async function cercaRivista() {
+  const box = document.getElementById("riv-risultati"); const q = document.getElementById("cerca-riv").value.trim(); if (!q) return;
+  box.innerHTML = '<p class="muto">Cerco…</p>';
+  try {
+    const lista = await api("/api/riviste/cerca?q=" + encodeURIComponent(q), undefined, "GET");
+    window._riv = lista;
+    box.innerHTML = lista.length ? lista.map((r, i) => `<div class="riga-imp"><div class="info"><b>${esc(r.nome)}</b><small>${esc(r.editore)} · ISSN ${r.issn.join(" · ")} · ${r.articoli.toLocaleString("it")} articoli</small></div>
+      <button class="btn piccolo" onclick="aggiungiRivista(${i})">Segui</button></div>`).join("") : '<p class="muto">Nessuna rivista trovata.</p>';
+  } catch (e) { box.innerHTML = ""; toast(e.message); }
+}
+async function aggiungiRivista(i) { const r = window._riv[i]; await api("/api/riviste", { azione: "aggiungi", nome: r.nome, issn_lista: r.issn }); toast("Ora segui " + r.nome); setTimeout(() => location.reload(), 700); }
+async function ricostruisci(b) { b.disabled = true; const r = await api("/api/catalogo/ricostruisci", {}); toast(`Catalogo ricostruito: ${r.n} articoli`); b.disabled = false; }
+document.getElementById("cerca-riv").addEventListener("keydown", e => { if (e.key === "Enter") cercaRivista(); });
+</script>
+{% endblock %}

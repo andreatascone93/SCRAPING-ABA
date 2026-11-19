@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}Cerca nuovi articoli · ABA Libreria{% endblock %}
+{% block contenuto %}
+<div class="pagina">
+  <div class="intestazione"><div class="titoli">
+    <div class="sopratitolo">PubMed · OpenAlex · ERIC · Crossref</div>
+    <h1>Cerca nuovi articoli</h1>
+    <div class="sottotitolo">Scarico solo i PDF disponibili gratis e legalmente (open access). Gli altri li salvo come schede “da procurare”, con il link per trovarli.</div>
+  </div></div>
+
+  <form class="riquadro" id="form">
+    <div class="ricerca-grande" style="margin-bottom:18px">
+      {{ icon('cerca') }}
+      <input type="search" id="q" placeholder="Cosa cerchi? Meglio in inglese, es. vocal stereotypy, intraverbal, PFA" required>
+    </div>
+    <div class="griglia-campi">
+      <div class="campo"><label for="raccolta">Salva nella raccolta</label>
+        <select id="raccolta">{% for t in topics %}<option {{ 'selected' if t == request.query_params.get('raccolta') }}>{{ t }}</option>{% endfor %}<option value="__nuova__">+ Nuova raccolta…</option></select></div>
+      <div class="campo"><label>Anni</label>
+        <div style="display:flex;gap:8px;align-items:center"><input type="number" id="anno_da" value="2000" min="1950" max="{{ anno }}"><span class="muto">–</span><input type="number" id="anno_a" value="{{ anno }}" min="1950" max="{{ anno }}"></div></div>
+      <div class="campo"><label for="n">Risultati per fonte</label><input type="number" id="n" value="50" min="5" max="200" step="5"></div>
+    </div>
+    <div style="display:flex;gap:22px;flex-wrap:wrap;margin-top:18px;align-items:center">
+      <span class="etichetta">Fonti:</span>
+      {% for f in fonti %}<label class="spunta"><input type="checkbox" name="fonte" value="{{ f }}" checked><span>{{ f }}</span></label>{% endfor %}
+    </div>
+    <div style="display:flex;gap:22px;flex-wrap:wrap;margin-top:12px">
+      <label class="spunta"><input type="checkbox" id="solo_aba"><span>Solo riviste ABA <span class="muto piccolo">(JABA, JEAB, BAP, TAVB, Behav. Interventions, PoBS, Behav. Modification, ETC)</span></span></label>
+      <label class="spunta"><input type="checkbox" id="pertinenza" checked><span>Solo risultati pertinenti <span class="muto piccolo">(tutte le parole nel titolo o nell'abstract)</span></span></label>
+    </div>
+    <div style="margin-top:20px"><button class="btn primario" id="vai">{{ icon('cerca') }}Cerca</button></div>
+  </form>
+
+  <div class="avanzamento nascosto" id="av"></div>
+  <div id="risultati"></div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+let RICERCA = null, TAG = null;
+const sel = document.getElementById("raccolta");
+sel.addEventListener("change", async e => {
+  if (e.target.value !== "__nuova__") return;
+  const n = await chiedi("Nuova raccolta", "Nome della raccolta");
+  if (!n) { e.target.selectedIndex = 0; return; }
+  e.target.insertBefore(new Option(n, n, true, true), e.target.lastElementChild);
+});
+
+document.getElementById("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const dati = {
+    q: document.getElementById("q").value.trim(),
+    anno_da: +document.getElementById("anno_da").value, anno_a: +document.getElementById("anno_a").value,
+    n: +document.getElementById("n").value,
+    fonti: [...document.querySelectorAll("input[name=fonte]:checked")].map(x => x.value),
+    solo_aba: document.getElementById("solo_aba").checked,
+    pertinenza: document.getElementById("pertinenza").checked,
+  };
+  if (!dati.fonti.length) return toast("Scegli almeno una fonte");
+  document.getElementById("vai").disabled = true;
+  document.getElementById("risultati").innerHTML = "";
+  try {
+    const { lavoro } = await api("/api/cerca", dati);
+    RICERCA = await seguiLavoro(lavoro, document.getElementById("av"));
+    mostra();
+  } catch (err) { toast(err.message); }
+  document.getElementById("vai").disabled = false;
+});
+
+function etichettaPdf(r) {
+  if (r.in_libreria) return '<span class="badge b-neutro">Già in libreria</span>';
+  if (r.is_oa) return '<span class="badge b-oa"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>PDF libero</span>';
+  if (r.pmcid) return '<span class="badge b-procurare">Gratis su PubMed Central</span>';
+  return '<span class="badge b-neutro"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>A pagamento</span>';
+}
+
+function mostra() {
+  const box = document.getElementById("risultati");
+  const R = RICERCA.risultati;
+  const avvisi = Object.entries(RICERCA.errori).filter(([k]) => !k.startsWith("_"))
+    .map(([k, v]) => `<div class="avviso giallo"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/></svg><div><b>${esc(k)}</b> non ha risposto: ${esc(v)}</div></div>`).join("");
+  const filtrati = RICERCA.errori._filtrati ? `<span class="muto piccolo"> · ${RICERCA.errori._filtrati} esclusi perché non pertinenti</span>` : "";
+  if (!R.length) {
+    box.innerHTML = avvisi + `<div class="vuoto"><div class="icona-grande"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div><b>Nessun risultato</b><div>Prova con parole diverse o togli il filtro “solo pertinenti”.${filtrati}</div></div>`;
+    return;
+  }
+  const nOa = R.filter(r => r.is_oa && !r.in_libreria).length;
+  box.innerHTML = avvisi + `
+    <div class="intestazione" style="margin:30px 0 16px"><div class="titoli">
+      <h1 style="font-size:24px">${R.length} articoli per “${esc(RICERCA.q)}”</h1>
+      <div class="sottotitolo">${nOa} con PDF libero · ${R.filter(r => r.in_libreria).length} già in libreria${filtrati}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn piccolo" onclick="seleziona('oa')">Solo con PDF libero</button>
+        <button class="btn piccolo" onclick="seleziona('tutti')">Tutti</button>
+        <button class="btn piccolo leggero" onclick="seleziona('nessuno')">Nessuno</button></div></div>
+    <div class="schede lista" id="schede">${R.map((r, i) => `
+      <div class="scheda con-spunta ${r.in_libreria ? "" : "cliccabile"}" data-i="${i}">
+        ${r.in_libreria ? "" : `<label class="seleziona"><input type="checkbox" ${r.is_oa ? "checked" : ""} aria-label="Seleziona"></label>`}
+        <div class="riga-badge">${etichettaPdf(r)}${r.fonti.map(f => `<span class="badge b-neutro">${esc(f)}</span>`).join("")}</div>
+        <h3>${esc(r.title)}</h3>
+        <div class="autori">${esc(r.autori || "Autori non indicati")}</div>
+        <div class="fonte">${r.year || ""}${r.year && r.journal ? " · " : ""}<span class="rivista">${esc(r.journal)}</span>
+          ${r.doi ? `· <a href="https://doi.org/${esc(r.doi)}" target="_blank" rel="noopener" style="color:var(--accento)" onclick="event.stopPropagation()">DOI ↗</a>` : ""}</div>
+        ${r.abstract ? `<details class="abstract" onclick="event.stopPropagation()"><summary>Leggi l'abstract</summary><p>${esc(r.abstract)}</p></details>` : ""}
+      </div>`).join("")}</div>
+    <div class="riquadro" style="position:sticky;bottom:16px;margin-top:20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1;min-width:240px"><div class="etichetta" style="margin-bottom:6px">Tag da assegnare</div><div class="editor-tag" id="tag-ric"></div></div>
+      <div style="text-align:right"><div class="muto piccolo" id="conta-sel"></div>
+        <button class="btn primario" id="aggiungi" style="margin-top:6px"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/></svg>Aggiungi alla libreria</button></div>
+    </div>
+    <div class="avanzamento nascosto" id="av2"></div><div id="esito"></div>`;
+  TAG = editorTag(document.getElementById("tag-ric"), [RICERCA.q], {{ filtri.tags|tojson }}, () => {});
+  document.querySelectorAll("#schede .scheda.cliccabile").forEach(s => s.addEventListener("click", e => {
+    if (e.target.tagName === "INPUT" || e.target.closest("a,details")) return;
+    const c = s.querySelector("input"); c.checked = !c.checked; aggiornaSel();
+  }));
+  document.querySelectorAll("#schede input").forEach(c => c.addEventListener("change", aggiornaSel));
+  document.getElementById("aggiungi").onclick = aggiungi;
+  aggiornaSel();
+}
+
+function seleziona(modo) {
+  document.querySelectorAll("#schede .scheda").forEach(s => {
+    const c = s.querySelector("input"); if (!c) return;
+    const r = RICERCA.risultati[+s.dataset.i];
+    c.checked = modo === "tutti" || (modo === "oa" && r.is_oa);
+  });
+  aggiornaSel();
+}
+function scelti() { return [...document.querySelectorAll("#schede .scheda")].filter(s => s.querySelector("input")?.checked).map(s => +s.dataset.i); }
+function aggiornaSel() {
+  document.querySelectorAll("#schede .scheda").forEach(s => s.classList.toggle("selezionata", !!s.querySelector("input")?.checked));
+  const ind = scelti(), chiusi = ind.filter(i => !RICERCA.risultati[i].is_oa).length;
+  document.getElementById("conta-sel").textContent = `${ind.length} selezionati` + (chiusi ? ` · ${chiusi} senza PDF libero (saranno “da procurare”)` : "");
+  document.getElementById("aggiungi").disabled = !ind.length;
+}
+
+async function aggiungi() {
+  const btn = document.getElementById("aggiungi"); btn.disabled = true;
+  try {
+    const { lavoro } = await api("/api/aggiungi", { ricerca: RICERCA.id, indici: scelti(), topic: sel.value === "__nuova__" ? "" : sel.value, tags: TAG.valori(), q: RICERCA.q });
+    const esiti = await seguiLavoro(lavoro, document.getElementById("av2"));
+    const n = s => esiti.filter(e => e.stato === s).length;
+    document.getElementById("esito").innerHTML = `<div class="avviso verde" style="margin-top:16px"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><div><b>Fatto.</b> ${n("scaricato")} PDF scaricati, ${n("da procurare")} da procurare, ${n("già in libreria")} già presenti${n("errore") ? ", " + n("errore") + " errori" : ""}.
+      <a href="/libreria?raccolta=${encodeURIComponent(sel.value)}" style="color:var(--accento);font-weight:600">Apri la raccolta →</a></div></div>`;
+    esiti.forEach(e => { const i = RICERCA.risultati.findIndex(r => r.title === e.titolo); if (i >= 0 && e.stato !== "errore") RICERCA.risultati[i].in_libreria = e.cartella; });
+  } catch (e) { toast(e.message); }
+  btn.disabled = false;
+}
+
+const p = new URLSearchParams(location.search); if (p.get("q")) document.getElementById("q").value = p.get("q");
+</script>
+{% endblock %}

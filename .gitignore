@@ -14,3 +14,8 @@ Libreria/
 .streamlit/secrets.toml
 *.log
 impostazioni.json
+
+# dati locali generati dall'app
+dati/
+Report/
+logs/

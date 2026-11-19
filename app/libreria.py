@@ -16,6 +16,7 @@ import re
 import shutil
 import sqlite3
 import unicodedata
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -139,6 +140,7 @@ def trova_pdf(cartella: Path) -> Path | None:
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS articoli (
     id           INTEGER PRIMARY KEY,
+    uid          TEXT,                   -- id stabile (in metadati.json), non cambia se la cartella si sposta
     cartella     TEXT UNIQUE NOT NULL,   -- percorso relativo a Libreria/
     doi          TEXT,
     title        TEXT,
@@ -177,6 +179,9 @@ def connetti() -> sqlite3.Connection:
     colonne = {r[1] for r in con.execute("PRAGMA table_info(articoli)")}
     if "da_procurare" not in colonne:   # catalogo creato da una versione precedente
         con.execute("ALTER TABLE articoli ADD COLUMN da_procurare INTEGER DEFAULT 0")
+    if "uid" not in colonne:
+        con.execute("ALTER TABLE articoli ADD COLUMN uid TEXT")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_uid ON articoli(uid)")
     return con
 
 
@@ -197,10 +202,11 @@ def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> N
     pdf = trova_pdf(cartella)
     con.execute("DELETE FROM articoli WHERE cartella = ?", (rel,))
     cur = con.execute(
-        """INSERT INTO articoli (cartella, doi, title, authors, year, journal, abstract, topic,
+        """INSERT INTO articoli (uid, cartella, doi, title, authors, year, journal, abstract, topic,
                                  source, imported_at, pdf_file, file_hash, da_verificare, da_procurare)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
+            meta.get("id"),
             rel,
             (meta.get("doi") or "").lower() or None,
             meta.get("title"),
@@ -246,6 +252,9 @@ def ricostruisci_catalogo() -> int:
                 meta = json.loads(meta_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 continue
+            if not meta.get("id"):          # articoli importati prima dell'id stabile
+                meta["id"] = uuid.uuid4().hex[:12]
+                scrivi_meta(meta_path.parent, meta)
             _salva_in_catalogo(con, meta_path.parent, meta)
             n += 1
     return n
@@ -291,6 +300,26 @@ def cerca_articoli(
     return righe
 
 
+def articolo(uid: str) -> dict | None:
+    """Un articolo del catalogo (con tag) a partire dal suo id stabile."""
+    with connetti() as con:
+        r = con.execute("SELECT * FROM articoli WHERE uid = ?", (uid,)).fetchone()
+        if not r:
+            return None
+        a = dict(r)
+        a["tags"] = [x[0] for x in con.execute(
+            "SELECT t.nome FROM articoli_tag at JOIN tag t ON t.id = at.tag_id WHERE at.articolo_id = ? ORDER BY t.nome COLLATE NOCASE",
+            (a["id"],))]
+    a["authors"] = json.loads(a["authors"] or "[]")
+    return a
+
+
+def recenti(n: int = 6) -> list[dict]:
+    with connetti() as con:
+        uids = [r[0] for r in con.execute("SELECT uid FROM articoli ORDER BY imported_at DESC LIMIT ?", (n,))]
+    return [a for u in uids if (a := articolo(u))]
+
+
 def valori_filtri() -> dict:
     with connetti() as con:
         tags = [r[0] for r in con.execute("SELECT nome FROM tag ORDER BY nome COLLATE NOCASE")]
@@ -334,6 +363,7 @@ def aggiungi_articolo(pdf_sorgente: Path | None, meta: dict, da_verificare: bool
     Con `pdf_sorgente=None` crea solo la scheda: l'articolo risulta "da procurare".
     """
     meta = dict(meta)
+    meta.setdefault("id", uuid.uuid4().hex[:12])
     meta.setdefault("topic", TOPIC_DEFAULT)
     meta.setdefault("tags", [])
     meta.setdefault("imported_at", datetime.now().isoformat(timespec="seconds"))

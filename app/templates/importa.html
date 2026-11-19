@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}Importa PDF · ABA Libreria{% endblock %}
+{% block contenuto %}
+<div class="pagina" style="max-width:820px">
+  <div class="intestazione"><div class="titoli">
+    <div class="sopratitolo">Aggiungi alla libreria</div>
+    <h1>Importa PDF</h1>
+    <div class="sottotitolo">Riconosco ogni articolo dal DOI o dal titolo, lo rinomino e lo metto nella raccolta che scegli. I tuoi file originali non vengono toccati: ne faccio una copia.</div>
+  </div></div>
+
+  <div class="griglia-campi" style="margin-bottom:18px">
+    <div class="campo"><label for="raccolta">Raccolta</label>
+      <select id="raccolta">{% for t in topics %}<option {{ 'selected' if t == request.query_params.get('raccolta') }}>{{ t }}</option>{% endfor %}<option value="__nuova__">+ Nuova raccolta…</option></select></div>
+    <div class="campo"><label>Tag da aggiungere (facoltativi)</label><div class="editor-tag" id="tag"></div></div>
+  </div>
+
+  <div class="zona" id="zona" tabindex="0" role="button" aria-label="Scegli i PDF da importare">
+    <div class="icona-grande">{{ icon('carica') }}</div>
+    <b>Trascina qui i PDF</b>
+    <div class="muto">oppure clicca per sceglierli dal Mac</div>
+  </div>
+  <input type="file" id="file" accept="application/pdf,.pdf" multiple hidden>
+
+  <div class="avanzamento nascosto" id="av"></div>
+  <div id="esito" style="margin-top:22px"></div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+const tag = editorTag(document.getElementById("tag"), [], {{ filtri.tags|tojson }}, () => {});
+document.getElementById("raccolta").addEventListener("change", async e => {
+  if (e.target.value !== "__nuova__") return;
+  const n = await chiedi("Nuova raccolta", "Nome della raccolta");
+  if (!n) { e.target.selectedIndex = 0; return; }
+  const o = new Option(n, n, true, true); e.target.insertBefore(o, e.target.lastElementChild);
+});
+const ICONE = { "importato": ["b-pdf", "Importato"], "da verificare": ["b-verificare", "Da verificare"], "duplicato": ["b-neutro", "Già presente"], "errore": ["b-procurare", "Errore"] };
+zonaPdf(document.getElementById("zona"), document.getElementById("file"), async files => {
+  const fd = new FormData();
+  files.forEach(f => fd.append("files", f));
+  fd.append("topic", document.getElementById("raccolta").value);
+  fd.append("tags", tag.valori().join(","));
+  const esito = document.getElementById("esito"); esito.innerHTML = "";
+  try {
+    const { lavoro } = await api("/api/importa", fd);
+    const lista = await seguiLavoro(lavoro, document.getElementById("av"));
+    const n = s => lista.filter(e => e.stato === s).length;
+    esito.innerHTML = `<div class="avviso verde"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><div><b>Fatto.</b> ${n("importato")} importati, ${n("da verificare")} da verificare, ${n("duplicato")} già presenti${n("errore") ? ", " + n("errore") + " con errori" : ""}.</div></div>` +
+      '<div class="elenco-file">' + lista.map(e => {
+        const [cl, et] = ICONE[e.stato] || ["b-neutro", e.stato];
+        return `<div class="file"><span title="${esc(e.dettaglio)}">${esc(e.file)}</span><span class="badge ${cl}" style="flex:none">${et}</span></div>`;
+      }).join("") + "</div>" +
+      (n("da verificare") ? '<p style="margin-top:14px"><a class="btn" href="/libreria?stato=verificare">Vai agli articoli da verificare</a></p>' : "");
+  } catch (e) { toast(e.message); }
+});
+</script>
+{% endblock %}

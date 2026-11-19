@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, scheda, vuoto %}
+{% block titolo %}{{ titolo }} · ABA Libreria{% endblock %}
+{% block contenuto %}
+<div class="pagina">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">{{ sotto }}</div>
+      <h1>{{ titolo }}</h1>
+      <div class="sottotitolo">{{ articoli|length }} {{ 'articolo' if articoli|length == 1 else 'articoli' }}{% if filtri_attivi %} con questi filtri{% endif %}</div>
+    </div>
+    {% if raccolta %}<a class="btn" href="/cerca?raccolta={{ raccolta|urlencode }}">{{ icon('cerca') }}Trova articoli per questa raccolta</a>{% endif %}
+  </div>
+
+  <form class="filtri" method="get" id="filtri">
+    {% if raccolta %}<input type="hidden" name="raccolta" value="{{ raccolta }}">{% endif %}
+    {% if stato %}<input type="hidden" name="stato" value="{{ stato }}">{% endif %}
+    {% for t in tag_scelti %}<input type="hidden" name="tag" value="{{ t }}">{% endfor %}
+    <div class="cerca">{{ icon('cerca') }}<input type="search" name="q" value="{{ q }}" placeholder="Cerca per titolo, autore, abstract…"></div>
+    <select name="rivista" onchange="this.form.submit()" aria-label="Rivista">
+      <option value="">Tutte le riviste</option>
+      {% for r in filtri.riviste %}<option {{ 'selected' if r == rivista }}>{{ r }}</option>{% endfor %}
+    </select>
+    <select onchange="if(this.value){const i=document.createElement('input');i.type='hidden';i.name='tag';i.value=this.value;this.form.appendChild(i);this.form.submit()}" aria-label="Filtra per tag">
+      <option value="">Filtra per tag…</option>
+      {% for t in filtri.tags if t not in tag_scelti %}<option>{{ t }}</option>{% endfor %}
+    </select>
+    <input class="anno" type="number" name="anno_da" value="{{ anno_da }}" placeholder="Dal" min="1900" max="2100" aria-label="Dall'anno">
+    <input class="anno" type="number" name="anno_a" value="{{ anno_a }}" placeholder="Al" min="1900" max="2100" aria-label="All'anno">
+    <button class="btn">Filtra</button>
+    {% if filtri_attivi %}<a class="btn leggero" href="?{{ ('raccolta=' ~ raccolta|urlencode) if raccolta else ('stato=' ~ stato if stato else '') }}">Azzera</a>{% endif %}
+  </form>
+  {% if tag_scelti %}
+  <div class="tag-filtro">
+    {% for t in tag_scelti %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}<button type="button" onclick="togliTag('{{ t|e }}')" aria-label="Togli filtro {{ t }}">×</button></span>{% endfor %}
+  </div>
+  {% endif %}
+
+  {% if articoli %}
+  <div class="schede">{% for a in articoli %}{{ scheda(a, mostra_raccolta=not raccolta) }}{% endfor %}</div>
+  {% elif filtri_attivi %}
+    {% call vuoto('cerca', 'Nessun articolo trovato', 'Prova a togliere qualche filtro o a cercare un\'altra parola.') %}{% endcall %}
+  {% elif raccolta %}
+    {% call vuoto('cartella', 'Questa raccolta è vuota', 'Cerca articoli nuovi oppure sposta qui articoli che hai già, dalla loro pagina.') %}
+      <div style="margin-top:18px;display:flex;gap:8px;justify-content:center"><a class="btn primario" href="/cerca?raccolta={{ raccolta|urlencode }}">{{ icon('cerca') }}Cerca articoli</a><a class="btn" href="/importa?raccolta={{ raccolta|urlencode }}">{{ icon('carica') }}Importa PDF</a></div>
+    {% endcall %}
+  {% else %}
+    {% call vuoto('spunta', 'Tutto in ordine', 'Non c\'è niente qui.') %}{% endcall %}
+  {% endif %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+function togliTag(t) {
+  const u = new URL(location.href);
+  const resto = u.searchParams.getAll("tag").filter(x => x !== t);
+  u.searchParams.delete("tag"); resto.forEach(x => u.searchParams.append("tag", x));
+  location.href = u.toString();
+}
+</script>
+{% endblock %}

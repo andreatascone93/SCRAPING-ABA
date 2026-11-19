@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, vuoto %}
+{% block titolo %}Novità dalle riviste · ABA Libreria{% endblock %}
+{% block contenuto %}
+<div class="pagina">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">Report giornaliero{% if ultima %} · ultimo controllo {{ ultima }}{% endif %}</div>
+      <h1>Novità dalle riviste</h1>
+    </div>
+    <a class="btn" href="/impostazioni#riviste">{{ icon('ingranaggio') }}Riviste seguite</a>
+    <button class="btn primario" id="ora">{{ icon('aggiorna') }}Controlla adesso</button>
+  </div>
+  <div class="avanzamento nascosto" id="av"></div>
+
+  {% if not elenco %}
+    {% call vuoto('giornale', 'Ancora nessun report', 'Ogni sera controllo le riviste che segui e ti preparo qui le novità. Puoi anche farlo subito con “Controlla adesso”.') %}{% endcall %}
+  {% else %}
+  <div class="report-layout">
+    <nav class="date" aria-label="Report precedenti">
+      {% for e in elenco[:60] %}
+      <a href="/report/{{ e.data }}" class="{{ 'attivo' if e.data == giorno }}">{{ data_lunga(e.data)|capitalize }}<span class="n">{{ e.n }}</span></a>
+      {% endfor %}
+    </nav>
+    <div>
+      {% if r %}
+      <h2 style="font-family:var(--font-titoli);font-size:24px;font-weight:600;margin-bottom:6px">{{ data_lunga(r.data)|capitalize }}</h2>
+      <p class="muto" style="margin:0 0 20px">
+        {% if r.articoli %}{{ r.articoli|length }} articoli nuovi da {{ gruppi|length }} riviste{% set affini = r.articoli|selectattr('topic_affini')|list %}{% if affini %}, <b style="color:var(--giallo)">{{ affini|length }} affini alle tue raccolte</b>{% endif %}.
+        {% else %}Nessun articolo nuovo nelle {{ r.riviste_controllate }} riviste seguite.{% endif %}
+        <span class="piccolo">(controllate {{ r.riviste_controllate }} riviste, novità dal {{ r.dal[8:10] }}/{{ r.dal[5:7] }})</span>
+      </p>
+      {% for e in r.errori %}<div class="avviso giallo">{{ icon('attenzione') }}<div>{{ e }}</div></div>{% endfor %}
+      {% if r.sintesi %}<div class="digest-sintesi">{{ r.sintesi }}</div>{% endif %}
+
+      {% if gruppi|length > 1 %}
+      <div class="indice-riviste">{% for riv, arts in gruppi.items() %}<a href="#riv-{{ loop.index }}">{{ riv }} · {{ arts|length }}</a>{% endfor %}</div>
+      {% endif %}
+
+      {% for riv, arts in gruppi.items() %}
+      <section class="rivista-gruppo" id="riv-{{ loop.index }}">
+        <h2>{{ riv }} <span>{{ arts|length }} {{ 'articolo' if arts|length == 1 else 'articoli' }}</span></h2>
+        {% for a in arts %}
+        <article class="novita {{ 'affine' if a.topic_affini }}" id="{{ a.doi|replace('/', '_')|replace('.', '_') }}">
+          <h3>{{ a.title }}</h3>
+          <div class="autori">{{ autori_breve(a.authors, 5) or 'Autori non indicati' }}{% if a.year %} · {{ a.year }}{% endif %}</div>
+          <div class="riga-badge">
+            {% if a.topic_affini %}<span class="badge b-stella">{{ icon('stella') }}Affine a {{ a.topic_affini|join(', ') }}</span>{% endif %}
+            {% if a.pdf_libero %}<span class="badge b-oa">{{ icon('aperto') }}PDF libero</span>{% elif a.pmcid %}<span class="badge b-procurare">Gratis su PubMed Central</span>{% else %}<span class="badge b-neutro">{{ icon('lucchetto') }}A pagamento</span>{% endif %}
+          </div>
+          {% if a.abstract %}<p class="riassunto" onclick="this.classList.toggle('aperto')" title="Clicca per leggere tutto">{{ a.abstract }}</p>{% endif %}
+          <div class="azioni-novita">
+            {% if a.in_libreria %}
+              <span class="badge b-pdf">{{ icon('spunta') }}Nella tua libreria</span>
+            {% else %}
+              <select aria-label="Raccolta">{% for t in topics %}<option {{ 'selected' if a.topic_affini and t == a.topic_affini[0] }}>{{ t }}</option>{% endfor %}</select>
+              <button class="btn piccolo primario" data-doi="{{ a.doi }}" onclick="aggiungi(this)">{{ icon('piu') }}Aggiungi alla libreria</button>
+            {% endif %}
+            <a class="btn piccolo leggero" href="https://doi.org/{{ a.doi }}" target="_blank" rel="noopener">{{ icon('esterno') }}Apri</a>
+          </div>
+        </article>
+        {% endfor %}
+      </section>
+      {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+const GIORNO = {{ giorno|tojson }};
+async function aggiungi(btn) {
+  const box = btn.closest(".azioni-novita");
+  const topic = box.querySelector("select").value;
+  btn.disabled = true; btn.textContent = "Aggiungo…";
+  try {
+    const { lavoro } = await api("/api/report/aggiungi", { giorno: GIORNO, doi: btn.dataset.doi, topic });
+    const div = document.createElement("div"); div.className = "avanzamento nascosto"; div.style.flex = "1"; box.appendChild(div);
+    const [e] = await seguiLavoro(lavoro, div, { indeterminato: true });
+    const testi = { "scaricato": ["b-pdf", "Aggiunto con PDF"], "da procurare": ["b-procurare", "Aggiunto, PDF da procurare"], "già in libreria": ["b-neutro", "Già in libreria"] };
+    const [cl, t] = testi[e.stato] || ["b-neutro", e.cartella];
+    box.querySelector("select").remove();
+    btn.outerHTML = `<span class="badge ${cl}">${esc(t)}</span>`;
+  } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Aggiungi alla libreria"; }
+}
+document.getElementById("ora").onclick = async e => {
+  e.target.disabled = true;
+  try {
+    const { lavoro } = await api("/api/report/esegui", {});
+    const r = await seguiLavoro(lavoro, document.getElementById("av"), { indeterminato: true });
+    toast(r.nuovi ? `${r.nuovi} articoli nuovi` : "Nessun articolo nuovo");
+    setTimeout(() => location.href = "/report", 900);
+  } catch (err) { toast(err.message); e.target.disabled = false; }
+};
+</script>
+{% endblock %}

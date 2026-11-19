@@ -1,0 +1,51 @@
+{% from "_macro.html" import icon %}<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titolo %}ABA Libreria{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css?v=4">
+<link rel="icon" href="/static/icona.png">
+</head>
+<body>
+<div class="app">
+  <aside class="laterale">
+    <div class="marchio"><div class="logo">{{ icon('libri') }}</div><b>ABA Libreria</b></div>
+    <nav class="nav">
+      <a href="/" class="{{ 'attivo' if attivo == 'oggi' }}">{{ icon('casa') }}Oggi</a>
+      <a href="/libreria" class="{{ 'attivo' if attivo == 'libreria' }}">{{ icon('libri') }}Tutta la libreria<span class="conta">{{ filtri.totale }}</span></a>
+      <a href="/cerca" class="{{ 'attivo' if attivo == 'cerca' }}">{{ icon('cerca') }}Cerca nuovi articoli</a>
+      <a href="/report" class="{{ 'attivo' if attivo == 'report' }}">{{ icon('giornale') }}Novità dalle riviste</a>
+      <a href="/importa" class="{{ 'attivo' if attivo == 'importa' }}">{{ icon('carica') }}Importa PDF</a>
+    </nav>
+
+    {% if filtri.n_verifica or filtri.n_procurare %}
+    <div class="sezione-titolo">Da sistemare</div>
+    <nav class="nav">
+      {% if filtri.n_verifica %}<a href="/libreria?stato=verificare" class="nav-avviso {{ 'attivo' if attivo == 's:verificare' }}">{{ icon('attenzione') }}Da verificare<span class="conta">{{ filtri.n_verifica }}</span></a>{% endif %}
+      {% if filtri.n_procurare %}<a href="/libreria?stato=procurare" class="{{ 'attivo' if attivo == 's:procurare' }}">{{ icon('scarica') }}Da procurare<span class="conta">{{ filtri.n_procurare }}</span></a>{% endif %}
+    </nav>
+    {% endif %}
+
+    <div class="sezione-titolo">Raccolte <button type="button" title="Nuova raccolta" onclick="nuovaRaccolta()">{{ icon('piu') }}</button></div>
+    <nav class="nav">
+      {% for t in topics %}
+      <a href="/libreria?raccolta={{ t|urlencode }}" class="{{ 'attivo' if attivo == 'r:' ~ t }}"><span class="pallino" style="--h:{{ tinta(t) }}"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t }}</span><span class="conta">{{ filtri.conteggi.get(t, 0) }}</span></a>
+      {% endfor %}
+    </nav>
+
+    <nav class="nav" style="margin-top:18px">
+      <a href="/impostazioni" class="{{ 'attivo' if attivo == 'impostazioni' }}">{{ icon('ingranaggio') }}Impostazioni</a>
+    </nav>
+  </aside>
+
+  <main class="contenuto" id="contenuto">
+    {% block contenuto %}{% endblock %}
+  </main>
+  {# Spazio riservato al futuro pannello di chat/sintesi (passo 4) #}
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/static/app.js?v=4"></script>
+{% block script %}{% endblock %}
+</body>
+</html>
