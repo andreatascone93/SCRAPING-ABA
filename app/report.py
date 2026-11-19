@@ -118,11 +118,12 @@ def affinita(testo: str, chiavi: dict[str, list[str]]) -> list[str]:
 
 
 def riassunto_ia(articoli: list[dict]) -> str | None:
-    """Punto di aggancio per il passo 3: sintesi in italiano scritta da Gemini.
+    """Sintesi in italiano ("Cosa è uscito") + una riga per articolo, se un motore IA è collegato.
 
-    Riceve gli articoli nuovi e deve restituire un testo Markdown (o None se non disponibile).
+    Aggiunge a ogni articolo il campo "sintesi_it". Senza motore collegato il report resta com'è.
     """
-    return None
+    import ia
+    return ia.digest_report(articoli)
 
 
 # --------------------------------------------------------------------------- #
@@ -133,7 +134,7 @@ def _md(report: dict) -> str:
     giorno = date.fromisoformat(report["data"])
     righe = [f"# Novità dalle riviste — {giorno.strftime('%d/%m/%Y')}", ""]
     if report.get("sintesi"):
-        righe += ["## In breve", "", report["sintesi"], ""]
+        righe += ["## Cosa è uscito", "", report["sintesi"], ""]
     n = len(report["articoli"])
     if not n:
         righe.append(f"Nessun articolo nuovo nelle {report['riviste_controllate']} riviste seguite.")
@@ -152,6 +153,8 @@ def _md(report: dict) -> str:
             if a.get("year"):
                 info.append(str(a["year"]))
             righe.append(" · ".join(info))
+            if a.get("sintesi_it"):
+                righe.append(f"*In breve:* {a['sintesi_it']}")
             badge = ["🟢 PDF libero" if a.get("pdf_libero") else "🔒 PDF non libero"]
             if a.get("topic_affini"):
                 badge.append("⭐ Affine a: " + ", ".join(a["topic_affini"]))

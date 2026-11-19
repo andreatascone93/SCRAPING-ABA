@@ -24,8 +24,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ia  # noqa: E402
 import importa  # noqa: E402
 import impostazioni  # noqa: E402
+import motori  # noqa: E402
+import testo as tx  # noqa: E402
 import libreria as lib  # noqa: E402
 import report  # noqa: E402
 import ricerca  # noqa: E402
@@ -60,7 +63,23 @@ def autori_breve(autori: list, n: int = 3) -> str:
     return ", ".join(nomi[:n]) + (" et al." if len(nomi) > n else "")
 
 
+def md(testo_md: str) -> str:
+    import markdown
+    from markupsafe import Markup
+    return Markup(markdown.markdown(testo_md or "", extensions=["extra", "sane_lists"]))
+
+
+def senza_intestazione(testo_md: str) -> str:
+    """Toglie titolo, riga autori e nota "Generato da" (mostrati a parte nell'interfaccia)."""
+    righe = (testo_md or "").splitlines()
+    i = 0
+    while i < len(righe) and (not righe[i].strip() or righe[i].startswith(("# ", "**", "*", "> "))):
+        i += 1
+    return "\n".join(righe[i:])
+
+
 T.env.globals.update(tinta=tinta, autori_breve=autori_breve, data_lunga=data_lunga)
+T.env.filters.update(md=md, senza_intestazione=senza_intestazione)
 
 
 def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
@@ -89,6 +108,8 @@ def lavoro(funzione, *args, **kwargs) -> str:
         try:
             stato["risultato"] = funzione(*args, avanzamento=avanzamento, **kwargs)
             stato["stato"] = "fatto"
+        except motori.ErroreMotore as e:
+            stato["stato"], stato["messaggio"] = "errore", e.messaggio
         except Exception as e:  # mostrato all'utente in modo leggibile
             logging.exception("Lavoro fallito")
             stato["stato"], stato["messaggio"] = "errore", f"Qualcosa non ha funzionato: {e}"
@@ -154,8 +175,33 @@ def articolo_pagina(request: Request, uid: str):
         return RedirectResponse("/libreria")
     cartella = lib.LIBRERIA / a["cartella"]
     meta = lib.leggi_meta(cartella)
+    info_testo = tx.estrai(cartella)
     return pagina(request, "articolo.html", a=a, meta=meta, ha_pdf=bool(lib.trova_pdf(cartella)),
-                  attivo=f"r:{a['topic']}")
+                  attivo=f"r:{a['topic']}", scansionato=info_testo.get("scansionato"),
+                  n_pagine=info_testo.get("n_pagine"), sospesa=ia.traduzione_in_sospeso(cartella),
+                  motore=motori.attivo().nome, preset=ia.PRESET)
+
+
+@app.get("/elaborazioni", response_class=HTMLResponse)
+def elaborazioni(request: Request, raccolta: str = ""):
+    articoli = lib.cerca_articoli(topic=raccolta or None, solo_elaborati=True)
+    return pagina(request, "elaborazioni.html", attivo="elaborazioni", articoli=articoli, raccolta=raccolta,
+                  coda=ia.CODA.istantanea(), motore=motori.attivo().nome)
+
+
+@app.get("/lettura/{uid}/{tipo}", response_class=HTMLResponse)
+def lettura(request: Request, uid: str, tipo: str):
+    a = lib.articolo(uid)
+    if not a or tipo not in ("riassunto", "traduzione"):
+        return RedirectResponse("/elaborazioni")
+    cartella = lib.LIBRERIA / a["cartella"]
+    f = cartella / f"{tipo}.md"
+    if not f.exists():
+        return RedirectResponse(f"/articolo/{uid}")
+    meta = lib.leggi_meta(cartella)
+    return pagina(request, "lettura.html", attivo="elaborazioni", a=a, meta=meta, tipo=tipo,
+                  testo_md=f.read_text(encoding="utf-8"), info=meta.get(tipo) or {},
+                  ha_altro=(cartella / ("traduzione.md" if tipo == "riassunto" else "riassunto.md")).exists())
 
 
 @app.get("/importa", response_class=HTMLResponse)
@@ -189,7 +235,7 @@ def report_pagina(request: Request, giorno: str = ""):
 def impostazioni_pagina(request: Request):
     import pianifica
     return pagina(request, "impostazioni.html", attivo="impostazioni", imp=impostazioni.leggi(),
-                  riviste=riviste.elenco(), agente=pianifica.caricato())
+                  riviste=riviste.elenco(), agente=pianifica.caricato(), motori_stato=motori.stati())
 
 
 # --------------------------------------------------------------------------- #
@@ -383,10 +429,12 @@ async def salva_impostazioni(request: Request):
     import pianifica
     d = await request.json()
     prima = impostazioni.leggi()
-    nuove = {k: d[k] for k in ("email_unpaywall", "openalex_api_key", "report_attivo", "report_ora") if k in d}
+    nuove = {k: d[k] for k in ("email_unpaywall", "openalex_api_key", "report_attivo", "report_ora", "motore_ia") if k in d}
     impostazioni.salva(nuove)
     messaggio = "Impostazioni salvate"
-    if any(k in nuove and nuove[k] != prima.get(k) for k in ("report_attivo", "report_ora")):
+    cambiato = any(k in nuove and nuove[k] != prima.get(k) for k in ("report_attivo", "report_ora"))
+    da_installare = "report_attivo" in nuove and nuove["report_attivo"] and not pianifica.caricato()
+    if cambiato or da_installare:
         try:
             pianifica.applica()
             messaggio += " e orario del report aggiornato"
@@ -427,6 +475,147 @@ def ricostruisci():
 @app.post("/api/apri-cartella")
 def apri_cartella():
     subprocess.run(["open", str(lib.LIBRERIA)], check=False)
+    return {"ok": True}
+
+
+# --------------------------------------------------------------------------- #
+# API: intelligenza artificiale
+# --------------------------------------------------------------------------- #
+
+@app.post("/api/ia/{uid}/riassunto")
+async def ia_riassunto(uid: str, request: Request):
+    _art(uid)
+    d = await request.json()
+    return {"lavoro": lavoro(ia.riassumi, uid, d.get("lunghezza", "dettagliato"))}
+
+
+@app.post("/api/ia/{uid}/traduzione")
+async def ia_traduzione(uid: str, request: Request):
+    _art(uid)
+    d = await request.json()
+    return {"lavoro": lavoro(ia.traduci, uid, d.get("cosa", "abstract"), d.get("lingua") or "italiano")}
+
+
+@app.post("/api/ia/{uid}/chiedi")
+async def ia_chiedi(uid: str, request: Request):
+    _art(uid)
+    d = await request.json()
+    domanda = ia.PRESET.get(d.get("preset", ""), "") or (d.get("domanda") or "").strip()
+    if not domanda:
+        return JSONResponse({"errore": "Scrivi una domanda."}, status_code=400)
+    return {"lavoro": lavoro(ia.chiedi, uid, domanda)}
+
+
+@app.post("/api/ia/{uid}/nota")
+async def ia_nota(uid: str, request: Request):
+    _art(uid)
+    d = await request.json()
+    if d.get("togli"):
+        ia.togli_nota(uid, d["togli"])
+        return {"ok": True}
+    return ia.salva_nota(uid, d["domanda"], d["risposta"], d.get("motore", ""))
+
+
+@app.post("/api/ia/{uid}/tag")
+async def ia_tag(uid: str, request: Request):
+    d = await request.json()
+    a = _art(uid)
+    if d.get("accetta"):
+        ia.accetta_tag(uid, d["accetta"])
+    elif d.get("scarta"):
+        cartella = lib.LIBRERIA / a["cartella"]
+        meta = lib.leggi_meta(cartella)
+        meta["tag_proposti"] = [t for t in meta.get("tag_proposti") or [] if t != d["scarta"]]
+        lib.scrivi_meta(cartella, meta)
+    return {"ok": True}
+
+
+@app.get("/api/ia/coda")
+def coda_stato():
+    return ia.CODA.istantanea()
+
+
+@app.post("/api/ia/coda")
+async def coda_azione(request: Request):
+    d = await request.json()
+    azione = d.get("azione")
+    if azione == "aggiungi":
+        arts = lib.cerca_articoli(topic=d.get("raccolta") or None)
+        if d.get("solo_mancanti", True):
+            arts = [x for x in arts if not x["ha_riassunto"]]
+        arts = [x for x in arts if not x["da_procurare"] or x.get("abstract")]
+        n = ia.CODA.aggiungi([x["uid"] for x in arts], d.get("lunghezza", "breve"))
+        return {"aggiunti": n}
+    if azione == "pausa":
+        ia.CODA.pausa()
+    elif azione == "riprendi":
+        ia.CODA.avvia()
+    elif azione == "ferma":
+        ia.CODA.ferma()
+    elif azione == "pulisci":
+        ia.CODA.svuota_finiti()
+    return ia.CODA.istantanea()
+
+
+@app.get("/api/motori")
+def motori_stato():
+    return {"scelto": impostazioni.leggi().get("motore_ia", "gemini"), "motori": motori.stati()}
+
+
+@app.post("/api/motori/{mid}/collega")
+def motori_collega(mid: str, finestra: bool = False):
+    m = motori.MOTORI.get(mid)
+    if not m or not m.eseguibile():
+        return JSONResponse({"errore": "Questo motore non è installato sul Mac."}, status_code=400)
+    if finestra:
+        m.collega_con_finestra()
+        return {"ok": True}
+    return m.collega()
+
+
+@app.post("/api/motori/{mid}/prova")
+def motori_prova(mid: str):
+    m = motori.MOTORI.get(mid)
+    if not m:
+        raise HTTPException(404)
+    try:
+        r = m.chiedi("<documento>\nprova\n</documento>\n\nRispondi solo con la parola: funziona", timeout=120)
+        return {"ok": True, "risposta": r[:80]}
+    except motori.ErroreMotore as e:
+        return JSONResponse({"errore": e.messaggio}, status_code=400)
+
+
+@app.get("/esporta/{uid}/{tipo}.docx")
+def esporta_word(uid: str, tipo: str):
+    a = _art(uid)
+    f = lib.LIBRERIA / a["cartella"] / f"{tipo}.md"
+    if tipo not in ("riassunto", "traduzione") or not f.exists():
+        raise HTTPException(404)
+    tmp = Path(tempfile.mkdtemp(prefix="aba_export_"))
+    html_file = tmp / "documento.html"
+    html_file.write_text(f"<html><head><meta charset='utf-8'></head><body style='font-family:Georgia'>{md(f.read_text(encoding='utf-8'))}</body></html>",
+                         encoding="utf-8")
+    nome = lib.pulisci_nome(f"{tipo.capitalize()} - {a['title']}", 90) + ".docx"
+    subprocess.run(["textutil", "-convert", "docx", str(html_file), "-output", str(tmp / "out.docx")], check=True)
+    return FileResponse(tmp / "out.docx", filename=nome,
+                        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+@app.post("/api/esporta/{uid}/{tipo}")
+def esporta_apri(uid: str, tipo: str):
+    """Crea il .docx accanto all'articolo e lo apre (Word o Pages)."""
+    a = _art(uid)
+    cartella = lib.LIBRERIA / a["cartella"]
+    f = cartella / f"{tipo}.md"
+    if tipo not in ("riassunto", "traduzione") or not f.exists():
+        raise HTTPException(404)
+    with tempfile.TemporaryDirectory() as tmp:
+        h = Path(tmp) / "documento.html"
+        h.write_text(f"<html><head><meta charset='utf-8'></head><body style='font-family:Georgia'>{md(f.read_text(encoding='utf-8'))}</body></html>",
+                     encoding="utf-8")
+        dest = cartella / f"{tipo}.docx"
+        subprocess.run(["textutil", "-convert", "docx", str(h), "-output", str(dest)], check=True)
+    subprocess.run(["open", str(dest)], check=False)
     return {"ok": True}
 
 

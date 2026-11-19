@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titolo %}ABA Libreria{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css?v=4">
+<link rel="stylesheet" href="/static/style.css?v=5">
 <link rel="icon" href="/static/icona.png">
 </head>
 <body>
@@ -16,6 +16,7 @@
       <a href="/libreria" class="{{ 'attivo' if attivo == 'libreria' }}">{{ icon('libri') }}Tutta la libreria<span class="conta">{{ filtri.totale }}</span></a>
       <a href="/cerca" class="{{ 'attivo' if attivo == 'cerca' }}">{{ icon('cerca') }}Cerca nuovi articoli</a>
       <a href="/report" class="{{ 'attivo' if attivo == 'report' }}">{{ icon('giornale') }}Novità dalle riviste</a>
+      <a href="/elaborazioni" class="{{ 'attivo' if attivo == 'elaborazioni' }}">{{ icon('scintilla') }}Riassunti e traduzioni{% if filtri.n_elaborati %}<span class="conta">{{ filtri.n_elaborati }}</span>{% endif %}</a>
       <a href="/importa" class="{{ 'attivo' if attivo == 'importa' }}">{{ icon('carica') }}Importa PDF</a>
     </nav>
 
@@ -45,7 +46,7 @@
   {# Spazio riservato al futuro pannello di chat/sintesi (passo 4) #}
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="/static/app.js?v=4"></script>
+<script src="/static/app.js?v=5"></script>
 {% block script %}{% endblock %}
 </body>
 </html>

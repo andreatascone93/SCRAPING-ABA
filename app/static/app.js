@@ -125,3 +125,27 @@ function editorTag(box, iniziali, suggeriti, quandoCambia) {
   disegna();
   return { valori: () => tags };
 }
+
+async function copia(testo) {
+  try { await navigator.clipboard.writeText(testo); toast("Copiato"); }
+  catch (e) { // finestra dell'app senza permesso negli appunti: ripiego
+    const t = document.createElement("textarea"); t.value = testo; document.body.appendChild(t); t.select();
+    document.execCommand("copy"); t.remove(); toast("Copiato");
+  }
+}
+
+// Markdown essenziale per le risposte al volo (titoli, grassetto, corsivo, elenchi, paragrafi)
+function mdSemplice(t) {
+  const linee = esc(t).split("\n"); let html = "", lista = null;
+  const inline = s => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>");
+  const chiudi = () => { if (lista) { html += `</${lista}>`; lista = null; } };
+  for (const l of linee) {
+    let m;
+    if ((m = l.match(/^#{1,4}\s+(.*)/))) { chiudi(); html += `<h3>${inline(m[1])}</h3>`; }
+    else if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { if (lista !== "ul") { chiudi(); html += "<ul>"; lista = "ul"; } html += `<li>${inline(m[1])}</li>`; }
+    else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { if (lista !== "ol") { chiudi(); html += "<ol>"; lista = "ol"; } html += `<li>${inline(m[1])}</li>`; }
+    else if (!l.trim()) { chiudi(); }
+    else { chiudi(); html += `<p>${inline(l)}</p>`; }
+  }
+  chiudi(); return html;
+}

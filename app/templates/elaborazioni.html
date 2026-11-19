@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, scheda_elaborata, vuoto %}
+{% block titolo %}Riassunti e traduzioni · ABA Libreria{% endblock %}
+{% block contenuto %}
+<div class="pagina">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">Scritti dall'agente · motore {{ motore }}</div>
+      <h1>Riassunti e traduzioni</h1>
+      <div class="sottotitolo">{{ articoli|length }} {{ 'articolo' if articoli|length == 1 else 'articoli' }}{% if raccolta %} nella raccolta “{{ raccolta }}”{% endif %}</div>
+    </div>
+    <form method="get"><select name="raccolta" onchange="this.form.submit()" aria-label="Raccolta" style="width:auto;min-width:220px">
+      <option value="">Tutte le raccolte</option>
+      {% for t in topics %}<option {{ 'selected' if t == raccolta }}>{{ t }}</option>{% endfor %}
+    </select></form>
+  </div>
+
+  <section class="riquadro" id="coda-box">
+    <div class="agente-testa">
+      <div class="icona t-accento">{{ icon('libri') }}</div>
+      <div style="flex:1"><h3>Riassumi tutta una raccolta</h3>
+      <div class="muto piccolo">Gli articoli vengono riassunti uno alla volta. Puoi mettere in pausa e riprendere quando vuoi.</div></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px">
+      <select id="c-raccolta" style="width:auto;min-width:200px" aria-label="Raccolta da riassumere">
+        {% for t in topics %}<option {{ 'selected' if t == raccolta }}>{{ t }}</option>{% endfor %}
+      </select>
+      <select id="c-lunghezza" style="width:auto" aria-label="Lunghezza"><option value="breve">Riassunti brevi</option><option value="dettagliato">Riassunti dettagliati</option></select>
+      <label class="spunta"><input type="checkbox" id="c-mancanti" checked><span>Solo quelli senza riassunto</span></label>
+      <button class="btn primario" onclick="avviaCoda()">{{ icon('play') }}Avvia</button>
+    </div>
+    <div id="coda" class="{{ 'nascosto' if not coda.voci }}" style="margin-top:18px">
+      <div class="avanzamento"><div class="barra"><div id="coda-barra"></div></div><div class="msg" id="coda-msg"></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn piccolo" id="b-pausa" onclick="coda('pausa')">{{ icon('pausa') }}Pausa</button>
+        <button class="btn piccolo" id="b-riprendi" onclick="coda('riprendi')">{{ icon('play') }}Riprendi</button>
+        <button class="btn piccolo" onclick="coda('ferma')">{{ icon('stop') }}Ferma</button>
+        <button class="btn piccolo leggero" onclick="coda('pulisci')">Togli i completati</button>
+      </div>
+      <div class="elenco-file" id="coda-voci"></div>
+    </div>
+  </section>
+
+  <h2 class="sezione">Da leggere</h2>
+  {% if articoli %}
+  <div class="schede">{% for a in articoli %}{{ scheda_elaborata(a) }}{% endfor %}</div>
+  {% else %}
+    {% call vuoto('scintilla', 'Ancora nessun riassunto', 'Apri un articolo e premi “Riassunto” o “Traduzione”, oppure riassumi una raccolta intera qui sopra.') %}{% endcall %}
+  {% endif %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+const ETICHETTE = { "in attesa": ["b-neutro", "In coda"], "in corso": ["b-oa", "In corso…"], "fatto": ["b-pdf", "Fatto"], "errore": ["b-verificare", "Errore"], "annullato": ["b-neutro", "Annullato"] };
+let ultimoFatti = null;
+function disegna(c) {
+  const box = document.getElementById("coda");
+  if (!c.voci.length) { box.classList.add("nascosto"); return; }
+  box.classList.remove("nascosto");
+  document.getElementById("coda-barra").style.width = (c.totale ? Math.max(3, 100 * c.fatti / c.totale) : 0) + "%";
+  document.getElementById("coda-msg").textContent = `${c.fatti} di ${c.totale} completati · ${c.messaggio || ""}`;
+  document.getElementById("b-pausa").classList.toggle("nascosto", c.stato !== "in corso" && c.stato !== "attesa");
+  document.getElementById("b-riprendi").classList.toggle("nascosto", c.stato !== "in pausa");
+  document.getElementById("coda-voci").innerHTML = c.voci.map(v => {
+    const [cl, t] = ETICHETTE[v.stato] || ["b-neutro", v.stato];
+    return `<div class="file"><span title="${esc(v.errore)}">${esc(v.titolo)}</span><span class="badge ${cl}" style="flex:none" title="${esc(v.errore)}">${t}</span></div>`;
+  }).join("");
+  if (ultimoFatti !== null && c.fatti > ultimoFatti && c.stato === "ferma") setTimeout(() => location.reload(), 1200);
+  ultimoFatti = c.fatti;
+}
+async function aggiorna() {
+  const c = await api("/api/ia/coda", undefined, "GET");
+  disegna(c);
+  if (["in corso", "attesa"].includes(c.stato)) setTimeout(aggiorna, 2000);
+}
+async function avviaCoda() {
+  const r = await api("/api/ia/coda", { azione: "aggiungi", raccolta: document.getElementById("c-raccolta").value,
+    lunghezza: document.getElementById("c-lunghezza").value, solo_mancanti: document.getElementById("c-mancanti").checked });
+  toast(r.aggiunti ? `${r.aggiunti} articoli in coda` : "Niente da aggiungere: hanno già tutti un riassunto");
+  aggiorna();
+}
+async function coda(azione) { disegna(await api("/api/ia/coda", { azione })); aggiorna(); }
+disegna({{ coda|tojson }}); aggiorna();
+</script>
+{% endblock %}

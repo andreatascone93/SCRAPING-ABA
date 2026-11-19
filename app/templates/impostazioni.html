@@ -5,6 +5,41 @@
 <div class="pagina" style="max-width:860px">
   <div class="intestazione"><div class="titoli"><div class="sopratitolo">ABA Libreria</div><h1>Impostazioni</h1></div></div>
 
+  <section class="riquadro" id="ia">
+    <h3>{{ icon('scintilla') }} Intelligenza artificiale</h3>
+    <p class="descr">Per riassunti, traduzioni e domande uso i tuoi abbonamenti personali, senza chiavi a pagamento. Gemini è il motore principale; Claude è la riserva.</p>
+    {% for mid, m in motori_stato.items() %}
+    <div class="riga-imp motore" data-motore="{{ mid }}">
+      <label class="spunta" style="align-items:center"><input type="radio" name="motore" value="{{ mid }}" {{ 'checked' if imp.motore_ia == mid }} onchange="scegliMotore(this.value)"><span></span></label>
+      <div class="info"><b>{{ m.nome }}{% if mid == 'gemini' %} <span class="muto piccolo">(account Google)</span>{% else %} <span class="muto piccolo">(abbonamento Claude)</span>{% endif %}</b>
+        <small class="stato-motore">{{ m.dettaglio }}</small></div>
+      {% if m.collegato %}
+        <span class="badge b-pdf">{{ icon('spunta') }}Collegato</span>
+        <button class="btn piccolo leggero" onclick="prova('{{ mid }}', this)">Prova</button>
+      {% elif m.installato %}
+        <span class="badge b-verificare">Non collegato</span>
+        <button class="btn piccolo primario" onclick="collega('{{ mid }}', this)">Collega {{ m.nome }}</button>
+      {% else %}
+        <span class="badge b-neutro">Non installato</span>
+      {% endif %}
+    </div>
+    {% if not m.collegato and m.installato %}
+    <ol class="passi" id="passi-{{ mid }}">
+      {% if mid == 'gemini' %}
+      <li>Premi <b>Collega Gemini</b>: si apre la pagina di Google nel browser.</li>
+      <li>Scegli il tuo account Google e premi <b>Consenti</b>.</li>
+      <li>Torna qui: lo stato diventa “Collegato” da solo, in pochi secondi.</li>
+      {% else %}
+      <li>Premi <b>Collega Claude</b>: si apre una piccola finestra e poi il browser.</li>
+      <li>Accedi con il tuo account Claude e conferma.</li>
+      <li>Chiudi la piccola finestra: lo stato qui diventa “Collegato” da solo.</li>
+      {% endif %}
+    </ol>
+    {% endif %}
+    {% endfor %}
+    <div id="collega-aiuto" class="nascosto"></div>
+  </section>
+
   <section class="riquadro">
     <h3>{{ icon('campana') }} Report giornaliero</h3>
     <p class="descr">Ogni giorno controllo le riviste che segui e preparo le novità, anche se l'app è chiusa. Ti avviso con una notifica.</p>
@@ -58,6 +93,30 @@
 {% endblock %}
 {% block script %}
 <script>
+async function scegliMotore(v) { const r = await api("/api/impostazioni", { motore_ia: v }); toast("Motore scelto: " + (v === "gemini" ? "Gemini" : "Claude")); }
+async function prova(mid, b) {
+  b.disabled = true; b.textContent = "Provo…";
+  try { await api(`/api/motori/${mid}/prova`, {}); toast("Funziona!"); }
+  catch (e) { toast(e.message, 6000); }
+  b.disabled = false; b.textContent = "Prova";
+}
+async function collega(mid, b) {
+  b.disabled = true; b.textContent = "Attendo l'accesso…";
+  const aiuto = document.getElementById("collega-aiuto");
+  try { await api(`/api/motori/${mid}/collega`, {}); }
+  catch (e) { toast(e.message, 6000); b.disabled = false; b.textContent = "Collega"; return; }
+  aiuto.className = "avviso blu";
+  aiuto.innerHTML = `<div>Completa l'accesso nella pagina che si è aperta nel browser. Se non vedi nessuna pagina dopo qualche secondo,
+    <button class="btn piccolo" style="margin-left:6px" onclick="api('/api/motori/${mid}/collega?finestra=true', {})">apri la finestra di accesso</button></div>`;
+  const inizio = Date.now();
+  const controlla = async () => {
+    const s = await api("/api/motori", undefined, "GET");
+    if (s.motori[mid].collegato) { toast(s.motori[mid].nome + " è collegato!"); setTimeout(() => location.reload(), 800); return; }
+    if (Date.now() - inizio < 10 * 60 * 1000) setTimeout(controlla, 3000);
+    else { b.disabled = false; b.textContent = "Riprova"; }
+  };
+  setTimeout(controlla, 3000);
+}
 async function salvaReport() {
   try { const r = await api("/api/impostazioni", { report_attivo: document.getElementById("report_attivo").checked, report_ora: document.getElementById("report_ora").value || "20:00" }); toast(r.messaggio); setTimeout(() => location.reload(), 900); }
   catch (e) { toast(e.message, 6000); }

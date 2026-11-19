@@ -24,6 +24,85 @@
         {% if meta.pmcid %}<a class="btn" href="https://pmc.ncbi.nlm.nih.gov/articles/{{ meta.pmcid }}/" target="_blank" rel="noopener">{{ icon('esterno') }}PubMed Central</a>{% endif %}
       </div>
 
+      <section class="riquadro agente" id="agente">
+        <div class="agente-testa">
+          <div class="icona t-accento">{{ icon('scintilla') }}</div>
+          <div><h3>Riassunti, traduzioni e domande</h3>
+          <div class="muto piccolo">Motore: <b>{{ motore }}</b> · <a href="/impostazioni#ia" style="color:var(--accento)">cambia</a></div></div>
+        </div>
+        {% if scansionato %}
+        <div class="avviso giallo" style="margin-top:14px">{{ icon('attenzione') }}<div><b>PDF scansionato:</b> il file contiene solo immagini delle pagine, senza testo. Gemini può leggerlo direttamente; con Claude userò solo l'abstract.</div></div>
+        {% elif not ha_pdf and not a.abstract %}
+        <div class="avviso blu" style="margin-top:14px">{{ icon('documento') }}<div>Per riassumere o tradurre serve il PDF oppure almeno l'abstract.</div></div>
+        {% elif not ha_pdf %}
+        <div class="avviso blu" style="margin-top:14px">{{ icon('documento') }}<div>Manca il PDF: riassunto e risposte si baseranno solo sull'abstract.</div></div>
+        {% endif %}
+
+        {% if meta.riassunto or meta.traduzione %}
+        <div class="pronti">
+          {% if meta.riassunto %}<a class="pronto" href="/lettura/{{ a.uid }}/riassunto">{{ icon('scintilla') }}<span><b>Riassunto {{ meta.riassunto.lunghezza }}</b><small>{{ meta.riassunto.motore }} · {{ meta.riassunto.creato[8:10] }}/{{ meta.riassunto.creato[5:7] }}</small></span></a>{% endif %}
+          {% if meta.traduzione %}<a class="pronto" href="/lettura/{{ a.uid }}/traduzione">{{ icon('traduci') }}<span><b>Traduzione {{ 'completa' if meta.traduzione.tipo == 'completo' else "dell'abstract" }}</b><small>{{ meta.traduzione.lingua }} · {{ meta.traduzione.motore }}</small></span></a>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if meta.tag_proposti %}
+        <div class="tag-proposti" id="tag-proposti">
+          <span class="etichetta">Tag suggeriti:</span>
+          {% for t in meta.tag_proposti %}<span class="chip proposto" style="--h:{{ tinta(t) }}"><button type="button" class="aggiungi" onclick="tagProposto('accetta', {{ t|tojson|forceescape }}, this)" title="Aggiungi">+ {{ t }}</button><button type="button" onclick="tagProposto('scarta', {{ t|tojson|forceescape }}, this)" aria-label="Scarta {{ t }}">×</button></span>{% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="agente-azioni">
+          <div class="gruppo">
+            <div class="etichetta">Riassunto in italiano</div>
+            <div class="pulsanti">
+              <button class="btn" onclick="riassumi('breve', this)">Breve</button>
+              <button class="btn" onclick="riassumi('dettagliato', this)">Dettagliato</button>
+            </div>
+          </div>
+          <div class="gruppo">
+            <div class="etichetta">Traduzione</div>
+            <div class="pulsanti">
+              <select id="lingua" aria-label="Lingua" style="width:auto">
+                <option>italiano</option><option>inglese</option><option>spagnolo</option><option>francese</option><option>tedesco</option><option>portoghese</option>
+              </select>
+              <button class="btn" onclick="traduci('abstract', this)">Solo abstract</button>
+              <button class="btn" onclick="traduci('completo', this)" {{ 'disabled' if not ha_pdf or scansionato }}>{{ 'Riprendi traduzione' if sospesa else 'Articolo completo' }}</button>
+            </div>
+            {% if sospesa %}<div class="muto piccolo" style="margin-top:6px">Traduzione interrotta: {{ sospesa.fatti }} parti su {{ sospesa.totale }} già fatte, riparto da lì.</div>{% endif %}
+          </div>
+        </div>
+        <div class="avanzamento nascosto" id="av-ia"></div>
+
+        <div class="chiedi">
+          <div class="etichetta" style="margin-bottom:8px">{{ icon('chat') }} Chiedi all'agente su questo articolo</div>
+          <div class="preset">
+            <button class="btn piccolo" onclick="chiedi('semplice')">Spiegamelo in parole semplici</button>
+            <button class="btn piccolo" onclick="chiedi('procedura')">Estrai la procedura passo passo</button>
+            <button class="btn piccolo" onclick="chiedi('genitori')">Punti utili per genitori e insegnanti</button>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <textarea id="domanda" rows="2" placeholder="Scrivi una domanda, es. Quanti partecipanti c'erano e con quale diagnosi?" style="min-height:46px"></textarea>
+            <button class="btn primario" onclick="chiedi()" style="align-self:flex-end">Chiedi</button>
+          </div>
+          <div class="avanzamento nascosto" id="av-chiedi"></div>
+          <div id="risposta"></div>
+        </div>
+
+        {% if meta.note %}
+        <div class="note">
+          <div class="etichetta" style="margin:18px 0 8px">Note salvate</div>
+          {% for n in meta.note|reverse %}
+          <details class="nota">
+            <summary><span>{{ n.domanda[:110] }}{{ '…' if n.domanda|length > 110 }}</span><small>{{ n.data[8:10] }}/{{ n.data[5:7] }} · {{ n.motore }}</small></summary>
+            <div class="documento piccolo-doc">{{ n.risposta|md }}</div>
+            <div style="display:flex;gap:8px;margin-top:8px"><button class="btn piccolo leggero" onclick="copia(this.closest('details').querySelector('.documento').innerText)">{{ icon('copia') }}Copia</button><button class="btn piccolo leggero" onclick="togliNota('{{ n.id }}')">{{ icon('cestino') }}Togli</button></div>
+          </details>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </section>
+
       {% if a.da_verificare %}
       <div class="avviso giallo">{{ icon('attenzione') }}<div><b>Da verificare.</b> Non sono riuscito a riconoscere questo PDF con sicurezza. Scegli qui sotto l'articolo giusto oppure correggi i dati a mano.</div></div>
       <div class="riquadro" id="riconosci">
@@ -153,6 +232,51 @@ async function cercaCandidati() {
 async function scegli(i) {
   try { await api(`/api/articolo/${UID}/riconosci`, window._cand[i]); toast("Articolo riconosciuto"); setTimeout(() => location.reload(), 600); }
   catch (e) { toast(e.message, 5000); }
+}
+
+async function lavoroIA(url, dati, boxId, btn) {
+  document.querySelectorAll(".agente button").forEach(b => b.disabled = true);
+  try {
+    const { lavoro } = await api(url, dati);
+    return await seguiLavoro(lavoro, document.getElementById(boxId), { indeterminato: true });
+  } catch (e) { mostraErrore(e.message); return null; }
+  finally { document.querySelectorAll(".agente button").forEach(b => b.disabled = false); }
+}
+function mostraErrore(msg) {
+  const r = document.getElementById("risposta");
+  r.innerHTML = `<div class="avviso giallo" style="margin-top:12px"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/></svg><div>${esc(msg)}</div></div>`;
+}
+async function riassumi(lunghezza) {
+  const r = await lavoroIA(`/api/ia/${UID}/riassunto`, { lunghezza }, "av-ia");
+  if (r) location.href = `/lettura/${UID}/riassunto`;
+}
+async function traduci(cosa) {
+  const r = await lavoroIA(`/api/ia/${UID}/traduzione`, { cosa, lingua: document.getElementById("lingua").value }, "av-ia");
+  if (r) location.href = `/lettura/${UID}/traduzione`;
+}
+let ULTIMA = null;
+async function chiedi(preset) {
+  const domanda = document.getElementById("domanda").value.trim();
+  if (!preset && !domanda) return toast("Scrivi una domanda");
+  document.getElementById("risposta").innerHTML = "";
+  const r = await lavoroIA(`/api/ia/${UID}/chiedi`, preset ? { preset } : { domanda }, "av-chiedi");
+  if (!r) return;
+  ULTIMA = r;
+  document.getElementById("risposta").innerHTML = `<div class="risposta">
+    <div class="muto piccolo" style="margin-bottom:8px">Risposta di ${esc(r.motore)}${r.fonte !== "testo completo" ? " · basata su: " + esc(r.fonte) : ""}</div>
+    <div class="documento piccolo-doc" id="testo-risposta"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn piccolo primario" onclick="salvaNota()">Salva come nota</button>
+    <button class="btn piccolo" onclick="copia(document.getElementById('testo-risposta').innerText)">Copia</button></div></div>`;
+  document.getElementById("testo-risposta").innerHTML = mdSemplice(r.risposta);
+}
+async function salvaNota() {
+  await api(`/api/ia/${UID}/nota`, ULTIMA); toast("Nota salvata"); setTimeout(() => location.reload(), 600);
+}
+async function togliNota(id) { await api(`/api/ia/${UID}/nota`, { togli: id }); location.reload(); }
+async function tagProposto(azione, tag, el) {
+  await api(`/api/ia/${UID}/tag`, { [azione]: tag });
+  if (azione === "accetta") { toast("Tag aggiunto"); setTimeout(() => location.reload(), 500); }
+  else el.closest(".chip").remove();
 }
 
 const zona = document.getElementById("zona-pdf");

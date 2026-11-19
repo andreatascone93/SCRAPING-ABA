@@ -31,7 +31,7 @@
         <span class="piccolo">(controllate {{ r.riviste_controllate }} riviste, novità dal {{ r.dal[8:10] }}/{{ r.dal[5:7] }})</span>
       </p>
       {% for e in r.errori %}<div class="avviso giallo">{{ icon('attenzione') }}<div>{{ e }}</div></div>{% endfor %}
-      {% if r.sintesi %}<div class="digest-sintesi">{{ r.sintesi }}</div>{% endif %}
+      {% if r.sintesi %}<div class="digest-sintesi"><div class="etichetta" style="margin-bottom:6px">Cosa è uscito</div>{{ r.sintesi|md }}</div>{% endif %}
 
       {% if gruppi|length > 1 %}
       <div class="indice-riviste">{% for riv, arts in gruppi.items() %}<a href="#riv-{{ loop.index }}">{{ riv }} · {{ arts|length }}</a>{% endfor %}</div>
@@ -44,6 +44,7 @@
         <article class="novita {{ 'affine' if a.topic_affini }}" id="{{ a.doi|replace('/', '_')|replace('.', '_') }}">
           <h3>{{ a.title }}</h3>
           <div class="autori">{{ autori_breve(a.authors, 5) or 'Autori non indicati' }}{% if a.year %} · {{ a.year }}{% endif %}</div>
+          {% if a.sintesi_it %}<p class="in-breve">{{ icon('scintilla') }}<span>{{ a.sintesi_it }}</span></p>{% endif %}
           <div class="riga-badge">
             {% if a.topic_affini %}<span class="badge b-stella">{{ icon('stella') }}Affine a {{ a.topic_affini|join(', ') }}</span>{% endif %}
             {% if a.pdf_libero %}<span class="badge b-oa">{{ icon('aperto') }}PDF libero</span>{% elif a.pmcid %}<span class="badge b-procurare">Gratis su PubMed Central</span>{% else %}<span class="badge b-neutro">{{ icon('lucchetto') }}A pagamento</span>{% endif %}

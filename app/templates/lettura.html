@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}{{ 'Riassunto' if tipo == 'riassunto' else 'Traduzione' }} · {{ a.title }}{% endblock %}
+{% block contenuto %}
+<div class="pagina {{ 'larga' if tipo == 'riassunto' and a.abstract }}">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <a class="btn leggero piccolo" href="/elaborazioni" style="margin-left:-10px">{{ icon('indietro') }}Riassunti e traduzioni</a>
+    <span style="flex:1"></span>
+    <button class="btn piccolo" onclick="copia(document.getElementById('documento').innerText)">{{ icon('copia') }}Copia</button>
+    <button class="btn piccolo" onclick="apriWord(this)">{{ icon('documento') }}Apri in Word</button>
+    <a class="btn piccolo" href="/articolo/{{ a.uid }}">{{ icon('libri') }}Scheda articolo</a>
+  </div>
+
+  <div class="lettura-doc {{ 'affiancata' if tipo == 'riassunto' and a.abstract }}">
+    <article class="foglio">
+      <div class="riga-badge" style="display:flex;gap:6px;flex-wrap:wrap">
+        <span class="badge {{ 'b-oa' if tipo == 'riassunto' else 'b-procurare' }}">{{ icon('scintilla' if tipo == 'riassunto' else 'traduci') }}
+          {% if tipo == 'riassunto' %}Riassunto {{ info.lunghezza }}{% else %}Traduzione {{ 'completa' if info.tipo == 'completo' else "dell'abstract" }} · {{ info.lingua }}{% endif %}</span>
+        {% if ha_altro %}<a class="badge b-neutro" href="/lettura/{{ a.uid }}/{{ 'traduzione' if tipo == 'riassunto' else 'riassunto' }}">Vai {{ 'alla traduzione' if tipo == 'riassunto' else 'al riassunto' }} →</a>{% endif %}
+      </div>
+      <h1 class="articolo-titolo">{{ a.title }}</h1>
+      <div class="articolo-autori">{{ autori_breve(a.authors, 6) }}</div>
+      <div class="articolo-fonte">{{ a.year or 's.d.' }}{% if a.journal %} · <i>{{ a.journal }}</i>{% endif %}</div>
+      <div class="muto piccolo" style="margin-top:10px">Scritto da {{ info.motore or 'IA' }} il {{ (info.creato or '')[8:10] }}/{{ (info.creato or '')[5:7] }}/{{ (info.creato or '')[:4] }}{% if info.fonte and info.fonte != 'testo completo' %} · basato su: {{ info.fonte }}{% endif %}. Controlla sempre i punti importanti sull'originale.</div>
+      <div class="documento" id="documento">{{ (testo_md|senza_intestazione)|md }}</div>
+    </article>
+    {% if tipo == 'riassunto' and a.abstract %}
+    <aside class="originale">
+      <div class="etichetta">Abstract originale</div>
+      <p>{{ a.abstract }}</p>
+    </aside>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+async function apriWord(b) {
+  b.disabled = true;
+  try { await api("/api/esporta/{{ a.uid }}/{{ tipo }}", {}); toast("Apro il documento…"); }
+  catch (e) { toast(e.message); }
+  b.disabled = false;
+}
+</script>
+{% endblock %}

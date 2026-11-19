@@ -154,7 +154,10 @@ CREATE TABLE IF NOT EXISTS articoli (
     pdf_file     TEXT,
     file_hash    TEXT,
     da_verificare INTEGER DEFAULT 0,
-    da_procurare INTEGER DEFAULT 0        -- 1 = manca il PDF
+    da_procurare INTEGER DEFAULT 0,       -- 1 = manca il PDF
+    ha_riassunto INTEGER DEFAULT 0,
+    ha_traduzione INTEGER DEFAULT 0,
+    elaborato_il TEXT                     -- data dell'ultimo riassunto/traduzione
 );
 CREATE TABLE IF NOT EXISTS tag (
     id   INTEGER PRIMARY KEY,
@@ -181,6 +184,9 @@ def connetti() -> sqlite3.Connection:
         con.execute("ALTER TABLE articoli ADD COLUMN da_procurare INTEGER DEFAULT 0")
     if "uid" not in colonne:
         con.execute("ALTER TABLE articoli ADD COLUMN uid TEXT")
+    for col, tipo in (("ha_riassunto", "INTEGER DEFAULT 0"), ("ha_traduzione", "INTEGER DEFAULT 0"), ("elaborato_il", "TEXT")):
+        if col not in colonne:
+            con.execute(f"ALTER TABLE articoli ADD COLUMN {col} {tipo}")
     con.execute("CREATE INDEX IF NOT EXISTS idx_uid ON articoli(uid)")
     return con
 
@@ -203,8 +209,9 @@ def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> N
     con.execute("DELETE FROM articoli WHERE cartella = ?", (rel,))
     cur = con.execute(
         """INSERT INTO articoli (uid, cartella, doi, title, authors, year, journal, abstract, topic,
-                                 source, imported_at, pdf_file, file_hash, da_verificare, da_procurare)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                 source, imported_at, pdf_file, file_hash, da_verificare, da_procurare,
+                                 ha_riassunto, ha_traduzione, elaborato_il)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             meta.get("id"),
             rel,
@@ -221,6 +228,9 @@ def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> N
             meta.get("file_hash"),
             1 if meta.get("da_verificare") else 0,
             0 if pdf else 1,
+            1 if (cartella / "riassunto.md").exists() else 0,
+            1 if (cartella / "traduzione.md").exists() else 0,
+            max((x.get("creato", "") for x in (meta.get("riassunto"), meta.get("traduzione")) if x), default=None),
         ),
     )
     art_id = cur.lastrowid
@@ -268,6 +278,7 @@ def cerca_articoli(
     testo: str = "",
     solo_da_verificare: bool = False,
     solo_da_procurare: bool = False,
+    solo_elaborati: bool = False,
 ) -> list[dict]:
     sql = "SELECT a.*, (SELECT group_concat(t.nome, '|') FROM articoli_tag at JOIN tag t ON t.id = at.tag_id WHERE at.articolo_id = a.id) AS tags FROM articoli a WHERE 1=1"
     par: list = []
@@ -275,7 +286,12 @@ def cerca_articoli(
         sql += " AND a.da_verificare = 1"
     elif solo_da_procurare:
         sql += " AND a.da_procurare = 1"
-    elif topic:
+    if solo_elaborati:
+        sql += " AND (a.ha_riassunto = 1 OR a.ha_traduzione = 1)"
+        if topic:
+            sql += " AND a.topic = ?"
+            par.append(topic)
+    elif topic and not solo_elaborati:
         sql += " AND a.topic = ?"
         par.append(topic)
     for t in tags or []:  # l'articolo deve avere TUTTI i tag scelti
@@ -291,7 +307,7 @@ def cerca_articoli(
         q = f"%{testo.strip()}%"
         sql += " AND (a.title LIKE ? OR a.authors LIKE ? OR a.abstract LIKE ? OR a.doi LIKE ? OR a.journal LIKE ?)"
         par += [q] * 5
-    sql += " ORDER BY a.year DESC, a.title"
+    sql += " ORDER BY a.elaborato_il DESC, a.title" if solo_elaborati else " ORDER BY a.year DESC, a.title"
     with connetti() as con:
         righe = [dict(r) for r in con.execute(sql, par)]
     for r in righe:
@@ -328,9 +344,10 @@ def valori_filtri() -> dict:
         conteggi = dict(con.execute("SELECT topic, COUNT(*) FROM articoli GROUP BY topic").fetchall())
         n_verifica = con.execute("SELECT COUNT(*) FROM articoli WHERE da_verificare = 1").fetchone()[0]
         n_procurare = con.execute("SELECT COUNT(*) FROM articoli WHERE da_procurare = 1").fetchone()[0]
+        n_elaborati = con.execute("SELECT COUNT(*) FROM articoli WHERE ha_riassunto = 1 OR ha_traduzione = 1").fetchone()[0]
         totale = con.execute("SELECT COUNT(*) FROM articoli").fetchone()[0]
     return {"tags": tags, "riviste": riviste, "anni": tuple(anni), "conteggi": conteggi,
-            "n_verifica": n_verifica, "n_procurare": n_procurare, "totale": totale}
+            "n_verifica": n_verifica, "n_procurare": n_procurare, "n_elaborati": n_elaborati, "totale": totale}
 
 
 def titoli_in_libreria() -> dict[str, str]:
