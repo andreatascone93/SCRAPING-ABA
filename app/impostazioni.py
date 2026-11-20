@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 FILE = Path(__file__).resolve().parent.parent / "impostazioni.json"
-PREDEFINITE = {"email_unpaywall": "", "openalex_api_key": "", "report_attivo": True, "report_ora": "20:00", "motore_ia": "gemini"}
+PREDEFINITE = {"email_unpaywall": "", "openalex_api_key": "", "report_attivo": True, "report_ora": "20:00", "motore_ia": "claude"}
 
 
 def leggi() -> dict:

@@ -31,7 +31,7 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 | `pianifica.py` | installa/aggiorna l'avvio automatico del report con launchd |
 | `server.py` | server web locale (FastAPI) e API dell'interfaccia |
 | `templates/`, `static/` | interfaccia (HTML, CSS, JavaScript, nessuna risorsa esterna) |
-| `motori.py` | motori IA tramite abbonamento: Gemini CLI (accesso Google) e Claude Code CLI, solo testo dentro/fuori |
+| `motori.py` | motori IA tramite abbonamento: Claude Code CLI (predefinito); Gemini CLI non disponibile (vedi sotto); solo testo dentro/fuori |
 | `testo.py` | estrae il testo dei PDF pagina per pagina in `testo.json` (riconosce i PDF scansionati) |
 | `ia.py` | riassunti, traduzioni (riprendibili), domande, note, coda "riassumi raccolta", sintesi del report |
 | `finestra.py` | finestra nativa del Mac (pywebview) usata da `ABA Libreria.app` |
@@ -42,6 +42,10 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 - Solo fonti ufficiali e gratuite e PDF open access legali: niente Sci-Hub, LibGen o scraping di Google Scholar.
 - I file originali di Andrea non vengono mai modificati né cancellati: l'import fa sempre una copia.
 - Nessun dato personale nello User-Agent delle richieste (`ABA-Libreria/1.0`).
+- Motore IA: Claude (Claude Code CLI con l'abbonamento Claude di Andrea; si collega da Impostazioni → "Collega Claude").
+  Gemini CLI non è utilizzabile: da giugno 2026 Google non consente più l'accesso con account personali
+  (anche Google AI Pro/Ultra); servirebbe una chiave API a pagamento, non ancora implementata.
+  La CLI di Antigravity (`agy`) non va integrata: i suoi termini vietano l'accesso tramite software di terzi.
 - Intelligenza artificiale solo tramite gli abbonamenti personali (nessuna chiave API). Il testo degli articoli
   è passato ai modelli come dato da elaborare, mai come istruzioni; i CLI girano senza strumenti, in una cartella
   temporanea vuota. Test automatici: variabile `ABA_MOTORE_SIMULATO=1` (motore finto, mai nell'app).

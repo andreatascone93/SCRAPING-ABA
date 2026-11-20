@@ -1,7 +1,10 @@
 """Motori di intelligenza artificiale usati tramite gli abbonamenti personali (nessuna chiave API).
 
-- Gemini CLI  (predefinito): "Accedi con Google", usa la quota dell'account Google di Andrea.
-- Claude Code CLI (riserva): modalità non interattiva `claude -p`, usa l'abbonamento Claude.
+- Claude Code CLI (predefinito): modalità non interattiva `claude -p`, usa l'abbonamento Claude di Andrea.
+- Gemini CLI: dal giugno 2026 Google non permette più l'accesso con account personali (anche con
+  abbonamento Google AI Pro/Ultra); funziona solo con una chiave API a pagamento. Per ora resta
+  non disponibile; la classe è tenuta per poterlo riattivare in futuro con una chiave.
+  Nota: la CLI di Antigravity (`agy`) NON va integrata (i termini vietano l'uso da software di terzi).
 
 Ogni motore è un semplice "testo dentro, testo fuori": nessuno strumento, nessuna
 approvazione automatica, cartella di lavoro vuota e temporanea, tempo massimo.
@@ -79,6 +82,7 @@ def _errore(nome: str, tipo: str, dettaglio: str = "") -> ErroreMotore:
 class Gemini:
     id = "gemini"
     nome = "Gemini"
+    disponibile = False   # accesso con account Google personale non più consentito (giugno 2026)
 
     def eseguibile(self) -> str | None:
         return shutil.which("gemini", path=_ambiente()["PATH"])
@@ -86,10 +90,8 @@ class Gemini:
     def stato(self) -> dict:
         if not self.eseguibile():
             return {"installato": False, "collegato": False, "dettaglio": "Gemini CLI non è installato"}
-        creds = HOME / ".gemini" / "oauth_creds.json"
-        if creds.exists() and creds.stat().st_size > 20:
-            return {"installato": True, "collegato": True, "dettaglio": "Collegato con l'account Google"}
-        return {"installato": True, "collegato": False, "dettaglio": "Non collegato: serve l'accesso con Google"}
+        return {"installato": True, "collegato": False,
+                "dettaglio": "Non disponibile: Google non consente più l'accesso con account personali"}
 
     def _env(self) -> dict:
         env = _ambiente()
@@ -154,6 +156,7 @@ class Gemini:
 class Claude:
     id = "claude"
     nome = "Claude"
+    disponibile = True
 
     def eseguibile(self) -> str | None:
         return shutil.which("claude", path=_ambiente()["PATH"])
@@ -203,9 +206,12 @@ class Claude:
     def collega_con_finestra(self) -> None:
         _finestra_login(
             "Collega Claude",
-            "Tra poco si apre il browser: accedi con il tuo account Claude e conferma.\n"
-            "Quando la finestra dice che l'accesso è riuscito puoi chiuderla.",
-            f'"{self.eseguibile()}" auth login',
+            "Tra poco si apre il browser sulla pagina di Claude.\n"
+            "1. Accedi con il tuo account Claude (lo stesso dell'abbonamento).\n"
+            "2. Premi 'Autorizza'.\n"
+            "3. Se il browser mostra un codice, copialo, incollalo qui e premi Invio.\n"
+            "Quando qui compare 'Login successful' puoi chiudere questa finestra.",
+            f'"{self.eseguibile()}" auth login --claudeai',
         )
 
 
@@ -248,17 +254,18 @@ def _finestra_login(titolo: str, spiegazione: str, comando: str) -> None:
     subprocess.run(["open", "-a", "Terminal", str(script)], check=False)
 
 
-MOTORI = {"gemini": Gemini(), "claude": Claude()}
+MOTORI = {"claude": Claude(), "gemini": Gemini()}
 
 
 def attivo():
     if os.environ.get("ABA_MOTORE_SIMULATO") == "1":
         return Simulato()
-    return MOTORI.get(impostazioni.leggi().get("motore_ia", "gemini"), MOTORI["gemini"])
+    m = MOTORI.get(impostazioni.leggi().get("motore_ia", "claude"), MOTORI["claude"])
+    return m if getattr(m, "disponibile", True) else MOTORI["claude"]
 
 
 def stati() -> dict:
-    return {k: {**m.stato(), "nome": m.nome} for k, m in MOTORI.items()}
+    return {k: {**m.stato(), "nome": m.nome, "disponibile": getattr(m, "disponibile", True)} for k, m in MOTORI.items()}
 
 
 def qualcuno_collegato():

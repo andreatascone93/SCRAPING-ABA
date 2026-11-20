@@ -31,7 +31,7 @@
           <div class="muto piccolo">Motore: <b>{{ motore }}</b> · <a href="/impostazioni#ia" style="color:var(--accento)">cambia</a></div></div>
         </div>
         {% if scansionato %}
-        <div class="avviso giallo" style="margin-top:14px">{{ icon('attenzione') }}<div><b>PDF scansionato:</b> il file contiene solo immagini delle pagine, senza testo. Gemini può leggerlo direttamente; con Claude userò solo l'abstract.</div></div>
+        <div class="avviso giallo" style="margin-top:14px">{{ icon('attenzione') }}<div><b>PDF scansionato:</b> il file contiene solo immagini delle pagine, senza testo: per riassunti e domande userò solo l'abstract.</div></div>
         {% elif not ha_pdf and not a.abstract %}
         <div class="avviso blu" style="margin-top:14px">{{ icon('documento') }}<div>Per riassumere o tradurre serve il PDF oppure almeno l'abstract.</div></div>
         {% elif not ha_pdf %}

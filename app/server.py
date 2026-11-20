@@ -559,13 +559,15 @@ async def coda_azione(request: Request):
 
 @app.get("/api/motori")
 def motori_stato():
-    return {"scelto": impostazioni.leggi().get("motore_ia", "gemini"), "motori": motori.stati()}
+    return {"scelto": impostazioni.leggi().get("motore_ia", "claude"), "motori": motori.stati()}
 
 
 @app.post("/api/motori/{mid}/collega")
 def motori_collega(mid: str, finestra: bool = False):
     m = motori.MOTORI.get(mid)
-    if not m or not m.eseguibile():
+    if not m or not getattr(m, "disponibile", True):
+        return JSONResponse({"errore": "Questo motore non è disponibile."}, status_code=400)
+    if not m.eseguibile():
         return JSONResponse({"errore": "Questo motore non è installato sul Mac."}, status_code=400)
     if finestra:
         m.collega_con_finestra()
