@@ -40,6 +40,10 @@ FALLITI = 0
 ok(sc.corrisponde_al_titolo(PDF_OK, TITOLO)[0], "PDF giusto riconosciuto")
 ok(not sc.corrisponde_al_titolo(PDF_ALTRO, TITOLO)[0], "supplemento scartato dal controllo titolo")
 
+strano = b"%PDF-1.7\n" + b"\x00\xff" * 9000 + b"\n%%EOF\n"
+ok(sc.corrisponde_al_titolo(strano, TITOLO)[0], "PDF completo ma illeggibile dal controllo: accettato")
+ok(not sc.corrisponde_al_titolo(strano[:-8], TITOLO)[0], "PDF troncato: scartato")
+
 # --- 1. PMC Open Access: sceglie il PDF principale, non i supplementi
 s3 = """<ListBucketResult><Contents><Key>PMC111.1/mmc1.pdf</Key></Contents><Contents><Key>PMC111.1/PMC111.1.pdf</Key></Contents>
 <Contents><Key>PMC111.2/PMC111.2.pdf</Key></Contents><Contents><Key>PMC111.2/sj-pdf-3-bmo.pdf</Key></Contents><Contents><Key>PMC111.2/PMC111.2.xml</Key></Contents></ListBucketResult>"""

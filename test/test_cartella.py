@@ -40,6 +40,9 @@ lib.aggiungi_articolo(lib.LIBRERIA / "Da classificare" / "_Da verificare" / "str
 (lib.LIBRERIA / "Da classificare" / "_Da verificare" / "strano.pdf").unlink()
 ok(lib.valori_filtri()["totale"] == 3, "3 articoli nella vecchia libreria")
 ok(lib.catalogo_allineato(), "catalogo allineato alla cartella")
+(lib.LIBRERIA / "catalogo.db").write_bytes(b"vecchio")
+lib.allinea_catalogo()
+ok(not (lib.LIBRERIA / "catalogo.db").exists(), "vecchio catalogo dentro la libreria tolto")
 
 # valuta_cartella
 vuota = TMP / "casa" / "Nuova"; vuota.mkdir()

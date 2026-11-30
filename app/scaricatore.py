@@ -113,12 +113,21 @@ def corrisponde_al_titolo(dati: bytes | Path, titolo: str) -> tuple[bool, str]:
     parole = parole_titolo(titolo)
     if len(parole) < 2:
         return True, "titolo troppo corto per il controllo"
+    grezzo = bytes(dati) if isinstance(dati, (bytes, bytearray)) else Path(dati).read_bytes()
     try:
-        reader = PdfReader(BytesIO(dati) if isinstance(dati, (bytes, bytearray)) else str(dati))
+        reader = PdfReader(BytesIO(grezzo))
+        if reader.is_encrypted:
+            try:
+                reader.decrypt("")        # molti PDF degli editori sono "protetti" senza password
+            except Exception:
+                return True, "PDF protetto dall'editore: non verificabile"
         testo = " ".join((reader.pages[i].extract_text() or "") for i in range(min(3, len(reader.pages))))
         meta_titolo = str((reader.metadata or {}).get("/Title") or "")
     except Exception:
-        return False, "PDF danneggiato o illeggibile"
+        # PDF che la libreria di lettura non capisce (es. protezione AES): se il file è completo lo tengo
+        if b"%%EOF" in grezzo[-4096:]:
+            return True, "PDF non leggibile dal controllo ma completo: non verificabile"
+        return False, "PDF incompleto o danneggiato"
     testo_n = normalizza(testo + " " + meta_titolo)
     if len(testo_n) < 300:
         return True, "PDF senza testo (scansione): non verificabile"

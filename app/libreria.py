@@ -240,6 +240,10 @@ def allinea_catalogo() -> None:
     """Ricostruisce il catalogo se manca o se è di un'altra cartella (es. cambiata a mano)."""
     if disponibile() and not catalogo_allineato():
         ricostruisci_catalogo()
+    # il catalogo delle versioni precedenti stava dentro la libreria: ora è in dati/, il vecchio non serve più
+    vecchio = LIBRERIA / "catalogo.db"
+    if vecchio != DB_PATH and vecchio.is_file() and catalogo_allineato():
+        vecchio.unlink(missing_ok=True)
 
 
 def nomi_autori(autori: list) -> list[str]:
@@ -572,7 +576,7 @@ def valuta_cartella(percorso: str) -> dict:
                 "motivo": "È la cartella del programma ABA Libreria: scegline un'altra, oppure creane una nuova qui dentro."}
     if attuale in p.parents:
         return {**out, "tipo": "errore", "motivo": "È una cartella che sta già dentro la libreria attuale."}
-    if p == Path.home().resolve() or p.parent == Path("/") or str(p).startswith(("/System", "/Library", "/Applications", "/usr", "/private")):
+    if p == Path.home().resolve() or p.parent == Path("/") or str(p).startswith(("/System", "/Library", "/Applications", "/usr", "/bin", "/sbin")):
         return {**out, "tipo": "altro", "sottocartella": str(p / NOME_SOTTOCARTELLA),
                 "leggibile_sottocartella": percorso_leggibile(p / NOME_SOTTOCARTELLA)}
     if not os.access(p, os.W_OK):
