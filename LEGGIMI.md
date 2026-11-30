@@ -7,16 +7,24 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 ## Cosa c'è dentro
 
 - `Libreria/` – gli articoli: `Libreria/<Raccolta>/<Anno>_<Autori>_<Titolo>_<Rivista>/` con il PDF e `metadati.json`.
-  Le cartelle sono la fonte di verità; `catalogo.db` è solo un indice (Impostazioni → Ricostruisci catalogo).
+  È la cartella predefinita: da Impostazioni → "Dove salvo gli articoli" se ne può scegliere un'altra (anche in
+  iCloud Drive o su un disco esterno); l'app propone di spostarci gli articoli e salva il percorso in
+  `impostazioni.json` → `cartella_libreria`. Tutti i PDF scaricati o importati finiscono sempre lì.
+  Le cartelle sono la fonte di verità; `dati/catalogo.db` è solo un indice (Impostazioni → Ricostruisci catalogo),
+  tenuto sul Mac e non nella libreria, così iCloud non lo rovina. Se la cartella cambia, il catalogo si ricostruisce da solo.
   Ogni articolo ha un `id` stabile in `metadati.json`, che non cambia quando la cartella viene spostata.
   - `Libreria/Da classificare/_Da verificare/` – PDF non riconosciuti automaticamente, da confermare nell'app.
-  - Gli articoli senza PDF ("da procurare") hanno solo `metadati.json`: si allega il PDF trascinandolo nella loro pagina.
+  - Gli articoli senza PDF ("da procurare") hanno solo `metadati.json`: l'app riprova a scaricarli (pulsante
+    "Cerca i PDF" e ogni giorno col report); se il PDF è gratis solo nel browser (PubMed Central) la scheda ha
+    "Apri la copia gratuita" e l'app prende il file dalla cartella Download. Si può sempre trascinare il PDF nella scheda.
+  - `metadati.json` → `ricerca_pdf`: esito dell'ultima ricerca del PDF (data, stato, fonte, fonti provate).
+  - `Materiale supplementare/`: supplementi scaricati per errore dalla versione precedente, messi da parte (non cancellati).
 - Nella cartella di ogni articolo possono comparire anche: `testo.json` (testo per pagina), `riassunto.md`,
   `traduzione.md`, `traduzione_parziale.json` (traduzione completa interrotta, per riprenderla) e un `.docx`
   quando si usa "Apri in Word". Le note dell'agente stanno in `metadati.json` → `note`.
 - `Report/` – i report giornalieri delle riviste seguite (`AAAA-MM-GG.md` leggibile + `.json` per l'app).
 - `dati/` – riviste seguite (`riviste.json`) e storico dei report (`report.db`, per non segnalare due volte lo stesso articolo).
-- `impostazioni.json` – email Unpaywall, chiave OpenAlex, orario del report.
+- `impostazioni.json` – cartella della libreria, email Unpaywall, chiave OpenAlex, orario del report, nuovi tentativi sui PDF.
 - `logs/` – registri dell'app e del report.
 
 ## Il codice (`app/`, Python gestito con `uv`)
@@ -25,7 +33,9 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 |---|---|
 | `libreria.py` | cartelle, metadati, catalogo SQLite, spostamenti tra raccolte |
 | `importa.py` | riconoscimento dei PDF (DOI nel testo → Crossref, altrimenti titolo dal nome del file) |
-| `ricerca.py` | ricerca su PubMed, OpenAlex, ERIC, Crossref; download dei soli PDF open access |
+| `ricerca.py` | ricerca su PubMed, OpenAlex, ERIC, Crossref |
+| `scaricatore.py` | download dei PDF gratuiti e legali: PMC Open Access, OpenAlex, Unpaywall, Semantic Scholar, ERIC, Springer, Europe PMC/PMC; controlla che il file sia l'articolo giusto; nuovi tentativi sui "da procurare" |
+| `raccoglitore.py` | prende dalla cartella Download il PDF scaricato a mano dal browser ("Apri la copia gratuita") |
 | `riviste.py` | elenco delle riviste seguite |
 | `report.py` | report giornaliero (funziona anche ad app chiusa: `uv run python app/report.py`) |
 | `pianifica.py` | installa/aggiorna l'avvio automatico del report con launchd |
@@ -40,6 +50,7 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 ## Regole
 
 - Solo fonti ufficiali e gratuite e PDF open access legali: niente Sci-Hub, LibGen o scraping di Google Scholar.
+  Se un sito mostra una verifica anti-programmi o una pagina di accesso, l'app non la aggira: propone di aprire la copia nel browser.
 - I file originali di Andrea non vengono mai modificati né cancellati: l'import fa sempre una copia.
 - Nessun dato personale nello User-Agent delle richieste (`ABA-Libreria/1.0`).
 - Motore IA: Claude (Claude Code CLI con l'abbonamento Claude di Andrea; si collega da Impostazioni → "Collega Claude").

@@ -6,7 +6,7 @@
   <div class="intestazione"><div class="titoli">
     <div class="sopratitolo">PubMed · OpenAlex · ERIC · Crossref</div>
     <h1>Cerca nuovi articoli</h1>
-    <div class="sottotitolo">Scarico solo i PDF disponibili gratis e legalmente (open access). Gli altri li salvo come schede “da procurare”, con il link per trovarli.</div>
+    <div class="sottotitolo">Scarico il PDF ogni volta che ne esiste una copia gratuita e legale (open access) e lo salvo nella cartella della libreria. Gli altri li salvo come schede “da procurare”: riprovo da solo ogni giorno.</div>
   </div></div>
 
   <form class="riquadro" id="form">
@@ -143,6 +143,7 @@ async function aggiungi() {
     const esiti = await seguiLavoro(lavoro, document.getElementById("av2"));
     const n = s => esiti.filter(e => e.stato === s).length;
     document.getElementById("esito").innerHTML = `<div class="avviso verde" style="margin-top:16px"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><div><b>Fatto.</b> ${n("scaricato")} PDF scaricati, ${n("da procurare")} da procurare, ${n("già in libreria")} già presenti${n("errore") ? ", " + n("errore") + " errori" : ""}.
+      ${esiti.filter(e => e.gratis_a_mano).length ? `${esiti.filter(e => e.gratis_a_mano).length} di quelli da procurare si leggono gratis ma il sito vuole il browser: aprili dalla loro scheda con “Apri la copia gratuita”.` : ""}
       <a href="/libreria?raccolta=${encodeURIComponent(sel.value)}" style="color:var(--accento);font-weight:600">Apri la raccolta →</a></div></div>`;
     esiti.forEach(e => { const i = RICERCA.risultati.findIndex(r => r.title === e.titolo); if (i >= 0 && e.stato !== "errore") RICERCA.risultati[i].in_libreria = e.cartella; });
   } catch (e) { toast(e.message); }

@@ -412,3 +412,48 @@ dialog.dialogo h3 { font-size: 18px; }
 .scheda h3 a:hover { color: var(--accento); }
 @media (max-width: 1100px) { .lettura-doc.affiancata { grid-template-columns: 1fr; } .originale { position: static; max-height: none; } }
 @media print { .laterale, .btn { display: none !important; } .app { display: block; } .foglio { box-shadow: none; border: 0; } }
+
+/* ---------- Cartella della libreria e PDF gratuiti ---------- */
+.cartella-scelta { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 12px; background: var(--superficie-2); border: 1px solid var(--bordo); flex-wrap: wrap; }
+.cartella-scelta .info { flex: 1; min-width: 200px; }
+.cartella-scelta .info b { display: block; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.cartella-scelta .info small { color: var(--testo-3); font-size: 12.5px; }
+.cartella-scelta .pulsanti { display: flex; gap: 8px; flex-wrap: wrap; }
+.cartella-scelta.piccola { margin: 12px 0 4px; padding: 12px 14px; }
+.cartella-scelta.piccola .info b { font-size: 15px; }
+.cartella-icona { width: 48px; height: 48px; border-radius: 13px; display: grid; place-items: center; flex: none; background: var(--accento-tenue); color: var(--accento); }
+.cartella-icona svg.ico { width: 26px; height: 26px; }
+.cartella-scelta.piccola .cartella-icona { width: 38px; height: 38px; border-radius: 11px; }
+.cartella-scelta.piccola .cartella-icona svg.ico { width: 21px; height: 21px; }
+.percorso { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; font-size: 13px; color: var(--testo-2); margin: 3px 0 2px; }
+.percorso span { overflow-wrap: anywhere; }
+.percorso span + span::before { content: "›"; margin: 0 6px; color: var(--testo-3); }
+dialog.dialogo.largo { width: min(560px, 92vw); }
+dialog.dialogo p { margin: 12px 0 0; font-size: 14px; }
+.scelte { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.scelta { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--bordo); border-radius: 12px; cursor: pointer; transition: border-color .15s, background .15s; }
+.scelta:hover { background: var(--superficie-2); }
+.scelta:has(input:checked) { border-color: var(--accento); background: var(--accento-tenue); }
+.scelta input { margin-top: 3px; accent-color: var(--accento); }
+.scelta b { font-weight: 600; }
+.scelta small { display: block; color: var(--testo-2); font-size: 13px; margin-top: 2px; }
+.piede-dialogo { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+.fonti-pdf { display: flex; flex-wrap: wrap; gap: 6px; counter-reset: fonte; }
+.fonti-pdf .chip { counter-increment: fonte; }
+.fonti-pdf .chip::before { content: counter(fonte); font-weight: 700; margin-right: 2px; opacity: .7; }
+
+.stato-pdf { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--superficie-2); font-size: 14px; margin-bottom: 14px; }
+.stato-pdf svg.ico { flex: none; margin-top: 1px; color: var(--testo-2); }
+.stato-pdf.gratis { background: var(--accento-tenue); }
+.stato-pdf.gratis svg.ico { color: var(--accento); }
+.stato-pdf small { display: block; color: var(--testo-3); font-size: 12.5px; margin-top: 2px; }
+.azioni-pdf { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.attesa-download { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--blu-tenue); font-size: 14px; margin-bottom: 14px; }
+.attesa-download .rotella { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--blu); border-right-color: transparent; animation: gira .9s linear infinite; flex: none; }
+@keyframes gira { to { transform: rotate(360deg); } }
+.esiti-pdf { margin-top: 18px; }
+.esiti-pdf .esito { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--bordo); font-size: 14px; }
+.esiti-pdf .esito:first-child { border-top: 0; }
+.esiti-pdf .esito .titolo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scheda .nota-pdf { font-size: 12.5px; color: var(--testo-3); }
+.scheda .nota-pdf.gratis { color: var(--accento); font-weight: 600; }
