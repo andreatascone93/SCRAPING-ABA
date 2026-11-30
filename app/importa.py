@@ -240,8 +240,7 @@ def importa_pdf(path: Path, topic: str | None = None, tags: list[str] | None = N
 
 def importa_cartella(cartella: Path, fonte: str | None = None, avanzamento=None) -> list[Esito]:
     """Importa tutti i PDF di una cartella (solo copia: gli originali non vengono toccati)."""
-    if not lib.DB_PATH.exists():
-        lib.ricostruisci_catalogo()
+    lib.allinea_catalogo()
     pdfs = sorted(p for p in cartella.iterdir() if p.suffix.lower() == ".pdf" and not p.name.startswith("."))
     esiti = []
     for i, p in enumerate(pdfs, 1):

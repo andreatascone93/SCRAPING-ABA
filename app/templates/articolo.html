@@ -24,6 +24,39 @@
         {% if meta.pmcid %}<a class="btn" href="https://pmc.ncbi.nlm.nih.gov/articles/{{ meta.pmcid }}/" target="_blank" rel="noopener">{{ icon('esterno') }}PubMed Central</a>{% endif %}
       </div>
 
+      {% if not ha_pdf %}
+      {% set r = ricerca_pdf %}
+      {% set gratis = r.link_gratuito or (meta.pmcid and r.stato != 'scaricato') %}
+      <div class="riquadro" style="margin:8px 0 18px" id="box-pdf">
+        <h3>Manca il PDF</h3>
+        {% if r.stato == 'gratis da scaricare a mano' or (meta.pmcid and not r.stato) %}
+        <div class="stato-pdf gratis">{{ icon('aperto') }}<div><b>Si legge gratis su {{ r.fonte_link or 'PubMed Central' }}</b>, ma il sito non lascia scaricare il PDF ai programmi.
+          Premi <b>Apri la copia gratuita</b> e scarica il PDF dal browser: lo prendo io dalla cartella Download e lo metto al suo posto.</div></div>
+        {% elif r.stato %}
+        <div class="stato-pdf">{{ icon('lucchetto') }}<div><b>Non ho trovato una copia gratuita e legale</b>
+          <small>Ultimo controllo il {{ r.data[8:10] }}/{{ r.data[5:7] }}/{{ r.data[:4] }}{% if r.tentativi %} · {{ r.tentativi|length }} {{ 'fonte provata' if r.tentativi|length == 1 else 'fonti provate' }}{% endif %} · riprovo da solo ogni settimana</small></div></div>
+        {% else %}
+        <div class="stato-pdf">{{ icon('cerca') }}<div><b>Non ho ancora cercato il PDF con il nuovo sistema</b><small>Premi “Cerca il PDF gratuito”: provo PubMed Central, OpenAlex, Unpaywall, ERIC e il sito dell'editore.</small></div></div>
+        {% endif %}
+        <div class="azioni-pdf">
+          {% if gratis %}<button class="btn primario" onclick="apriCopia(this)">{{ icon('esterno') }}Apri la copia gratuita</button>{% endif %}
+          <button class="btn {{ '' if gratis else 'primario' }}" onclick="cercaPdf(this)">{{ icon('aggiorna') }}{{ 'Cerca di nuovo il PDF' if r.stato else 'Cerca il PDF gratuito' }}</button>
+        </div>
+        <div class="avanzamento nascosto" id="av-pdf"></div>
+        <div id="attesa"></div>
+        {% if r.tentativi %}
+        <details class="abstract"><summary>Dove ho cercato</summary>
+          <ul class="piccolo" style="margin:8px 0 0;padding-left:18px;color:var(--testo-2)">{% for t in r.tentativi %}<li><b>{{ t.fonte }}</b>: {{ t.esito }}</li>{% endfor %}</ul></details>
+        {% endif %}
+        <p class="descr" style="margin:16px 0 10px">Se il PDF ce l'hai già (dall'editore, dagli autori o da una biblioteca), trascinalo qui:</p>
+        <div class="zona compatta" id="zona-pdf" tabindex="0" role="button" aria-label="Allega il PDF">
+          <div class="icona-grande">{{ icon('carica') }}</div>
+          <b>Trascina qui il PDF</b><div class="muto">oppure clicca per sceglierlo</div>
+        </div>
+        <input type="file" id="file-pdf" accept="application/pdf,.pdf" hidden>
+      </div>
+      {% endif %}
+
       <section class="riquadro agente" id="agente">
         <div class="agente-testa">
           <div class="icona t-accento">{{ icon('scintilla') }}</div>
@@ -118,20 +151,6 @@
       </div>
       {% endif %}
 
-      {% if not ha_pdf %}
-      <div class="riquadro" style="margin-top:18px">
-        <h3>Manca il PDF</h3>
-        <p class="descr">Non ho trovato una copia gratuita e legale da scaricare in automatico.
-        {% if meta.pmcid %}Questo articolo però <b>si legge gratis su PubMed Central</b>: apri il link, scarica il PDF dal sito e trascinalo qui.
-        {% else %}Puoi scaricarlo dal sito dell'editore, chiederlo agli autori o a una biblioteca.{% endif %}</p>
-        <div class="zona compatta" id="zona-pdf" tabindex="0" role="button" aria-label="Allega il PDF">
-          <div class="icona-grande">{{ icon('carica') }}</div>
-          <b>Trascina qui il PDF</b><div class="muto">oppure clicca per sceglierlo</div>
-        </div>
-        <input type="file" id="file-pdf" accept="application/pdf,.pdf" hidden>
-      </div>
-      {% endif %}
-
       <h2 class="sezione">Abstract</h2>
       {% if a.abstract %}<div class="abstract-testo"><p>{{ a.abstract }}</p></div>
       {% else %}<p class="muto">Abstract non disponibile.</p>{% endif %}
@@ -172,6 +191,7 @@
           {% if meta.original_filename %}<span>File originale</span><span>{{ meta.original_filename }}</span>{% endif %}
           {% if meta.match %}<span>Riconoscimento</span><span>{{ meta.match }}</span>{% endif %}
           {% if meta.search_query %}<span>Trovato cercando</span><span>“{{ meta.search_query }}”</span>{% endif %}
+          {% if meta.pdf_fonte %}<span>Fonte del PDF</span><span>{{ meta.pdf_fonte }}</span>{% endif %}
           {% if meta.oa_url %}<span>PDF scaricato da</span><span>{{ meta.oa_url }}</span>{% endif %}
         </div>
       </details>
@@ -278,6 +298,43 @@ async function tagProposto(azione, tag, el) {
   if (azione === "accetta") { toast("Tag aggiunto"); setTimeout(() => location.reload(), 500); }
   else el.closest(".chip").remove();
 }
+
+async function cercaPdf(btn) {
+  document.querySelectorAll("#box-pdf button").forEach(b => b.disabled = true);
+  try {
+    const { lavoro } = await api(`/api/articolo/${UID}/cerca-pdf`, {});
+    const r = await seguiLavoro(lavoro, document.getElementById("av-pdf"));
+    if (r.stato === "scaricato") toast(`PDF trovato e scaricato${r.fonte ? " da " + r.fonte : ""}`, 3500);
+    else if (r.stato === "gratis da scaricare a mano") toast("C'è una copia gratuita da scaricare dal browser", 3500);
+    else toast("Nessuna copia gratuita per ora: riprovo da solo ogni settimana", 3500);
+    setTimeout(() => location.reload(), 1200);
+  } catch (e) { toast(e.message, 6000); document.querySelectorAll("#box-pdf button").forEach(b => b.disabled = false); }
+}
+function mostraAttesa(s) {
+  const box = document.getElementById("attesa");
+  if (!box) return;
+  if (s.stato === "in attesa") {
+    const min = Math.max(1, Math.round(s.secondi_rimasti / 60));
+    box.innerHTML = `<div class="attesa-download"><div class="rotella"></div><div style="flex:1"><b>Aspetto il PDF nella cartella Download…</b>
+      <div class="muto piccolo">Nel browser scarica il PDF (di solito c'è un pulsante “PDF” o “Download”). Resto in ascolto ancora per ${min} min.</div></div>
+      <button class="btn piccolo leggero" onclick="annullaAttesa()">Annulla</button></div>`;
+    setTimeout(controllaAttesa, 2000);
+  } else if (s.stato === "allegato") {
+    box.innerHTML = `<div class="avviso verde"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><div>${esc(s.messaggio)}</div></div>`;
+    toast("PDF allegato!"); setTimeout(() => location.reload(), 1200);
+  } else if (["scaduto", "permesso", "errore"].includes(s.stato)) {
+    box.innerHTML = `<div class="avviso giallo"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/></svg><div>${esc(s.messaggio)}</div></div>`;
+  } else box.innerHTML = "";
+}
+async function controllaAttesa() {
+  try { mostraAttesa(await api(`/api/articolo/${UID}/attesa`, undefined, "GET")); } catch (e) { /* app chiusa */ }
+}
+async function apriCopia(btn) {
+  try { mostraAttesa(await api(`/api/articolo/${UID}/apri-copia`, {})); }
+  catch (e) { toast(e.message, 5000); }
+}
+async function annullaAttesa() { await api(`/api/articolo/${UID}/attesa/annulla`, {}); document.getElementById("attesa").innerHTML = ""; }
+{% if attesa.stato == 'in attesa' %}mostraAttesa({{ attesa|tojson }});{% endif %}
 
 const zona = document.getElementById("zona-pdf");
 if (zona) zonaPdf(zona, document.getElementById("file-pdf"), async files => {

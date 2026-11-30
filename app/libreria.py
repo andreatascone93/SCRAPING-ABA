@@ -1,10 +1,14 @@
 """Gestione della libreria su disco (cartelle + metadati.json) e del catalogo SQLite.
 
-Le cartelle sono la fonte di verità: il catalogo `catalogo.db` è solo un indice
+Le cartelle sono la fonte di verità: il catalogo `dati/catalogo.db` è solo un indice
 che si può sempre ricostruire con `ricostruisci_catalogo()`.
 
+La cartella della libreria si sceglie dalle Impostazioni (`cartella_libreria` in impostazioni.json);
+se non è indicata è `~/ABA Libreria/Libreria`. Il catalogo resta sempre sul Mac, in `dati/`,
+così la libreria può stare anche in iCloud Drive o su un disco esterno senza rischi per il database.
+
 Struttura:
-    Libreria/<Topic>/<Anno>_<Autori>_<Titolo>_<Rivista>/
+    <cartella libreria>/<Topic>/<Anno>_<Autori>_<Titolo>_<Rivista>/
         <file>.pdf
         metadati.json
 """
@@ -12,6 +16,7 @@ Struttura:
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -20,10 +25,38 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import impostazioni
+
 BASE_DIR = Path(__file__).resolve().parent.parent
-LIBRERIA = BASE_DIR / "Libreria"
-DB_PATH = LIBRERIA / "catalogo.db"
+LIBRERIA_PREDEFINITA = BASE_DIR / "Libreria"
+DB_PATH = BASE_DIR / "dati" / "catalogo.db"
 META_FILE = "metadati.json"
+MARCATORE = ".aba-libreria"          # file nascosto che riconosce una cartella come libreria
+# cartelle del programma che non possono diventare la libreria
+RISERVATE = ("app", "dati", "Report", "logs", ".venv", ".git", "ABA Libreria.app")
+
+
+def cartella_configurata() -> Path:
+    p = (impostazioni.leggi().get("cartella_libreria") or "").strip()
+    return Path(p).expanduser() if p else LIBRERIA_PREDEFINITA
+
+
+LIBRERIA = cartella_configurata()
+
+
+def disponibile() -> bool:
+    """Falso se la cartella della libreria non c'è (es. disco esterno scollegato)."""
+    return LIBRERIA.is_dir() or (LIBRERIA == LIBRERIA_PREDEFINITA)
+
+
+class LibreriaNonTrovata(RuntimeError):
+    pass
+
+
+def richiedi_disponibile() -> None:
+    if not disponibile():
+        raise LibreriaNonTrovata(f"Non trovo la cartella della libreria ({LIBRERIA}). Se è su un disco esterno "
+                                 "collegalo, oppure scegli un'altra cartella dalle Impostazioni.")
 
 TOPIC_DEFAULT = "Da classificare"
 DA_VERIFICARE = "_Da verificare"  # sottocartella di "Da classificare"
@@ -113,6 +146,8 @@ def cartella_topic(topic: str) -> Path:
 
 
 def elenco_topic() -> list[str]:
+    if not disponibile():
+        return []
     LIBRERIA.mkdir(parents=True, exist_ok=True)
     (LIBRERIA / TOPIC_DEFAULT).mkdir(exist_ok=True)
     return sorted(
@@ -174,7 +209,7 @@ CREATE INDEX IF NOT EXISTS idx_hash ON articoli(file_hash);
 
 
 def connetti() -> sqlite3.Connection:
-    LIBRERIA.mkdir(parents=True, exist_ok=True)
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
@@ -188,7 +223,27 @@ def connetti() -> sqlite3.Connection:
         if col not in colonne:
             con.execute(f"ALTER TABLE articoli ADD COLUMN {col} {tipo}")
     con.execute("CREATE INDEX IF NOT EXISTS idx_uid ON articoli(uid)")
+    con.execute("CREATE TABLE IF NOT EXISTS info (chiave TEXT PRIMARY KEY, valore TEXT)")
     return con
+
+
+def catalogo_allineato() -> bool:
+    """Vero se il catalogo esiste ed è stato costruito per la cartella della libreria attuale."""
+    if not DB_PATH.exists():
+        return False
+    with connetti() as con:
+        r = con.execute("SELECT valore FROM info WHERE chiave = 'libreria'").fetchone()
+    return bool(r) and r[0] == str(LIBRERIA)
+
+
+def allinea_catalogo() -> None:
+    """Ricostruisce il catalogo se manca o se è di un'altra cartella (es. cambiata a mano)."""
+    if disponibile() and not catalogo_allineato():
+        ricostruisci_catalogo()
+    # il catalogo delle versioni precedenti stava dentro la libreria: ora è in dati/, il vecchio non serve più
+    vecchio = LIBRERIA / "catalogo.db"
+    if vecchio != DB_PATH and vecchio.is_file() and catalogo_allineato():
+        vecchio.unlink(missing_ok=True)
 
 
 def nomi_autori(autori: list) -> list[str]:
@@ -257,7 +312,7 @@ def ricostruisci_catalogo() -> int:
         con.execute("DELETE FROM articoli")
         con.execute("DELETE FROM tag")
         n = 0
-        for meta_path in sorted(LIBRERIA.rglob(META_FILE)):
+        for meta_path in sorted(LIBRERIA.rglob(META_FILE)) if LIBRERIA.is_dir() else []:
             try:
                 meta = json.loads(meta_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
@@ -267,6 +322,7 @@ def ricostruisci_catalogo() -> int:
                 scrivi_meta(meta_path.parent, meta)
             _salva_in_catalogo(con, meta_path.parent, meta)
             n += 1
+        con.execute("INSERT OR REPLACE INTO info VALUES ('libreria', ?)", (str(LIBRERIA),))
     return n
 
 
@@ -379,6 +435,7 @@ def aggiungi_articolo(pdf_sorgente: Path | None, meta: dict, da_verificare: bool
 
     Con `pdf_sorgente=None` crea solo la scheda: l'articolo risulta "da procurare".
     """
+    richiedi_disponibile()
     meta = dict(meta)
     meta.setdefault("id", uuid.uuid4().hex[:12])
     meta.setdefault("topic", TOPIC_DEFAULT)
@@ -456,3 +513,150 @@ def allega_pdf(cartella_rel: str, pdf_sorgente: Path, file_hash: str | None = No
     scrivi_meta(cartella, meta)
     registra(cartella, meta)
     return cartella
+
+
+# --------------------------------------------------------------------------- #
+# Cartella della libreria (scelta dalle Impostazioni)
+# --------------------------------------------------------------------------- #
+
+NOME_SOTTOCARTELLA = "ABA Libreria - articoli"
+
+
+def percorso_leggibile(p: Path) -> list[str]:
+    """Il percorso come lo vede Andrea nel Finder: ["iCloud Drive", "P.IVA", "Articoli"]."""
+    p = Path(p).expanduser()
+    casa = Path.home()
+    icloud = casa / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+    if p == icloud or icloud in p.parents:
+        return ["iCloud Drive", *p.relative_to(icloud).parts]
+    if p.parts[:2] == ("/", "Volumes") and len(p.parts) > 2:
+        return [f"Disco «{p.parts[2]}»", *p.parts[3:]]
+    if p == casa or casa in p.parents:
+        return ["Inizio", *p.relative_to(casa).parts]
+    return list(p.parts[1:]) or ["/"]
+
+
+def conta_articoli(cartella: Path, massimo: int = 100000) -> int:
+    n = 0
+    for _ in cartella.glob(f"*/*/{META_FILE}"):
+        n += 1
+        if n >= massimo:
+            break
+    for _ in cartella.glob(f"*/*/*/{META_FILE}"):   # "Da classificare/_Da verificare/..."
+        n += 1
+        if n >= massimo:
+            break
+    return n
+
+
+def e_libreria(cartella: Path) -> bool:
+    return (cartella / MARCATORE).exists() or conta_articoli(cartella, 1) > 0
+
+
+def valuta_cartella(percorso: str) -> dict:
+    """Controlla una cartella scelta come nuova libreria e dice cosa succederebbe.
+
+    tipo: "attuale" | "vuota" | "libreria" (contiene già articoli) | "altro" (contiene altri file:
+    propongo una sottocartella) | "errore" (non utilizzabile, con il motivo).
+    """
+    p = Path(percorso).expanduser()
+    out = {"percorso": str(p), "leggibile": percorso_leggibile(p), "nome": p.name}
+    try:
+        p = p.resolve()
+    except OSError:
+        pass
+    attuale = LIBRERIA.resolve() if LIBRERIA.exists() else LIBRERIA
+    if not p.is_dir():
+        return {**out, "tipo": "errore", "motivo": "Questa cartella non esiste più."}
+    if p == attuale:
+        return {**out, "tipo": "attuale"}
+    base = BASE_DIR.resolve()
+    if p == base or any(p == base / r or (base / r) in p.parents for r in RISERVATE):
+        return {**out, "tipo": "errore",
+                "motivo": "È la cartella del programma ABA Libreria: scegline un'altra, oppure creane una nuova qui dentro."}
+    if attuale in p.parents:
+        return {**out, "tipo": "errore", "motivo": "È una cartella che sta già dentro la libreria attuale."}
+    if p == Path.home().resolve() or p.parent == Path("/") or str(p).startswith(("/System", "/Library", "/Applications", "/usr", "/bin", "/sbin")):
+        return {**out, "tipo": "altro", "sottocartella": str(p / NOME_SOTTOCARTELLA),
+                "leggibile_sottocartella": percorso_leggibile(p / NOME_SOTTOCARTELLA)}
+    if not os.access(p, os.W_OK):
+        return {**out, "tipo": "errore", "motivo": "Non ho il permesso di scrivere in questa cartella."}
+    if e_libreria(p):
+        return {**out, "tipo": "libreria", "n_articoli": conta_articoli(p)}
+    visibili = [x for x in p.iterdir() if not x.name.startswith(".")]
+    if not visibili:
+        return {**out, "tipo": "vuota"}
+    return {**out, "tipo": "altro", "sottocartella": str(p / NOME_SOTTOCARTELLA),
+            "leggibile_sottocartella": percorso_leggibile(p / NOME_SOTTOCARTELLA)}
+
+
+def imposta_cartella(nuova: Path) -> int:
+    """Usa `nuova` come libreria (senza spostare niente) e ricostruisce il catalogo. Ritorna il n. di articoli."""
+    global LIBRERIA
+    nuova = Path(nuova).expanduser()
+    nuova.mkdir(parents=True, exist_ok=True)
+    marcatore = nuova / MARCATORE
+    if not marcatore.exists():
+        marcatore.write_text(json.dumps({"app": "ABA Libreria", "creata": datetime.now().isoformat(timespec="seconds")}),
+                             encoding="utf-8")
+    impostazioni.salva({"cartella_libreria": "" if nuova == LIBRERIA_PREDEFINITA else str(nuova)})
+    LIBRERIA = nuova
+    (LIBRERIA / TOPIC_DEFAULT).mkdir(exist_ok=True)
+    return ricostruisci_catalogo()
+
+
+def sposta_libreria(nuova: Path, avanzamento=None) -> dict:
+    """Sposta tutte le raccolte della libreria attuale dentro `nuova`, poi la usa come libreria.
+
+    Non cancella niente: se nella nuova cartella esiste già una raccolta con lo stesso nome, gli articoli
+    vengono aggiunti a quella (con " (2)" se c'è già una cartella uguale). Alla fine nella vecchia cartella
+    restano solo le raccolte vuote, che tolgo.
+    """
+    vecchia = LIBRERIA
+    nuova = Path(nuova).expanduser()
+    nuova.mkdir(parents=True, exist_ok=True)
+    raccolte = [x for x in vecchia.iterdir() if x.is_dir() and not x.name.startswith(".")] if vecchia.is_dir() else []
+    articoli = [(r, a) for r in raccolte for a in r.iterdir() if not a.name.startswith(".")]
+    try:
+        _sposta(articoli, nuova, avanzamento)
+    except Exception as e:
+        ricostruisci_catalogo()   # la libreria resta quella vecchia, con gli articoli rimasti
+        raise RuntimeError(f"Mi sono fermato durante lo spostamento ({type(e).__name__}: {e}). La libreria resta "
+                           f"in {vecchia}; gli articoli già spostati sono in {nuova}. Riprova: sposto i rimanenti.") from e
+    _togli_raccolte_vuote(raccolte)
+    if avanzamento:
+        avanzamento(0.98, "Aggiorno il catalogo…")
+    n = imposta_cartella(nuova)
+    return {"spostati": len(articoli), "articoli": n, "vecchia": str(vecchia), "nuova": str(nuova)}
+
+
+def _sposta(articoli: list[tuple[Path, Path]], nuova: Path, avanzamento=None) -> None:
+    for i, (raccolta, art) in enumerate(articoli):
+        if avanzamento:
+            avanzamento(i / max(len(articoli), 1), f"Sposto {i + 1} di {len(articoli)} · {art.name[:60]}")
+        dest_raccolta = nuova / raccolta.name
+        dest_raccolta.mkdir(parents=True, exist_ok=True)
+        if art.is_dir() and art.name == DA_VERIFICARE:     # sottocartella "_Da verificare": sposto il contenuto
+            (dest_raccolta / DA_VERIFICARE).mkdir(exist_ok=True)
+            for x in art.iterdir():
+                if not x.name.startswith("."):
+                    shutil.move(str(x), str(percorso_libero(dest_raccolta / DA_VERIFICARE / x.name)))
+            continue
+        shutil.move(str(art), str(percorso_libero(dest_raccolta / art.name)))
+
+
+def _togli_raccolte_vuote(raccolte: list[Path]) -> None:
+    """Toglie dalla vecchia cartella solo le raccolte rimaste vuote (o con il solo .DS_Store del Finder)."""
+    for raccolta in raccolte:
+        for sotto in sorted(raccolta.rglob("*"), key=lambda x: -len(x.parts)):
+            if sotto.name == ".DS_Store":
+                sotto.unlink(missing_ok=True)
+            elif sotto.is_dir():
+                try:
+                    sotto.rmdir()
+                except OSError:
+                    pass
+        try:
+            raccolta.rmdir()
+        except OSError:
+            pass
