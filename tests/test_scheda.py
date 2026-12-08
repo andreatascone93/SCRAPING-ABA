@@ -199,8 +199,9 @@ class Compila(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         radice = Path(self.tmp.name)
+        (radice / "Libreria").mkdir()      # la libreria deve esistere (lib.richiedi_disponibile)
         self.patch = [mock.patch.object(lib, "LIBRERIA", radice / "Libreria"),
-                      mock.patch.object(lib, "DB_PATH", radice / "Libreria" / "catalogo.db"),
+                      mock.patch.object(lib, "DB_PATH", radice / "dati" / "catalogo.db"),
                       mock.patch.object(tx, "estrai", lambda cartella, forza=False: {"pagine": PAGINE, "scansionato": False})]
         for p in self.patch:
             p.start()
