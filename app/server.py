@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,7 @@ import testo as tx  # noqa: E402
 import libreria as lib  # noqa: E402
 import report  # noqa: E402
 import ricerca  # noqa: E402
+import scheda  # noqa: E402
 import riviste  # noqa: E402
 import raccoglitore  # noqa: E402
 import scaricatore  # noqa: E402
@@ -221,6 +223,26 @@ def lettura(request: Request, uid: str, tipo: str):
     return pagina(request, "lettura.html", attivo="elaborazioni", a=a, meta=meta, tipo=tipo,
                   testo_md=f.read_text(encoding="utf-8"), info=meta.get(tipo) or {},
                   ha_altro=(cartella / ("traduzione.md" if tipo == "riassunto" else "riassunto.md")).exists())
+
+
+@app.get("/scheda/{uid}", response_class=HTMLResponse)
+def scheda_pagina(request: Request, uid: str, n: int = 1):
+    a = lib.articolo(uid)
+    if not a:
+        return RedirectResponse("/libreria")
+    cartella = lib.LIBRERIA / a["cartella"]
+    files = scheda.file_schede(cartella)
+    if not files:
+        return RedirectResponse(f"/articolo/{uid}")
+    n = min(max(n, 1), len(files))
+    testo_md = files[n - 1].read_text(encoding="utf-8")
+    dati, corpo = scheda.leggi_file(testo_md)
+    titolo = re.search(r"^# (.+)$", corpo, re.MULTILINE)
+    corpo = corpo[corpo.find("## "):] if "## " in corpo else corpo   # titolo e fonte li dice già la pagina
+    meta = lib.leggi_meta(cartella)
+    return pagina(request, "scheda.html", attivo="elaborazioni", a=a, meta=meta, info=meta.get("scheda_procedura") or {},
+                  files=[f.name for f in files], n=n, dati=dati, corpo=corpo, testo_md=testo_md,
+                  titolo=titolo.group(1) if titolo else "Scheda procedura")
 
 
 @app.get("/importa", response_class=HTMLResponse)
@@ -613,6 +635,23 @@ async def ia_traduzione(uid: str, request: Request):
     _art(uid)
     d = await request.json()
     return {"lavoro": lavoro(ia.traduci, uid, d.get("cosa", "abstract"), d.get("lingua") or "italiano")}
+
+
+@app.post("/api/ia/{uid}/scheda")
+async def ia_scheda(uid: str):
+    _art(uid)
+    return {"lavoro": lavoro(scheda.compila, uid)}
+
+
+@app.get("/scarica/{uid}/{nome}")
+def scarica_scheda(uid: str, nome: str):
+    a = _art(uid)
+    cartella = lib.LIBRERIA / a["cartella"]
+    f = next((x for x in scheda.file_schede(cartella) if x.name == nome), None)
+    if not f:
+        raise HTTPException(404)
+    base = lib.pulisci_nome(f"Scheda procedura - {a.get('year') or ''} {a['title']}", 90)
+    return FileResponse(f, filename=f"{base}{nome[len(scheda.FILE_BASE):]}", media_type="text/markdown")
 
 
 @app.post("/api/ia/{uid}/chiedi")
