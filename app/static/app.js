@@ -12,31 +12,130 @@ async function api(url, dati, metodo = "POST") {
   const opz = { method: metodo, headers: {} };
   if (dati instanceof FormData) opz.body = dati;
   else if (dati !== undefined) { opz.body = JSON.stringify(dati); opz.headers["Content-Type"] = "application/json"; }
-  const r = await fetch(url, opz);
+  let r;
+  try { r = await fetch(url, opz); }
+  catch (e) { throw new Error("Non riesco a parlare con ABA Libreria: forse l'app si è chiusa. Riaprila e riprova."); }
   let corpo = null;
   try { corpo = await r.json(); } catch (e) { /* risposta vuota */ }
-  if (!r.ok) throw new Error((corpo && (corpo.errore || corpo.detail)) || "Qualcosa non ha funzionato");
+  if (!r.ok) {
+    const err = new Error((corpo && (corpo.errore || corpo.detail)) || "Qualcosa non ha funzionato");
+    if (corpo && corpo.dettaglio) err.dettaglio = corpo.dettaglio;
+    throw err;
+  }
   return corpo;
 }
 
-// Segue un lavoro lungo e aggiorna una barra di avanzamento
-function seguiLavoro(id, box, { indeterminato = false } = {}) {
+// "1 min 05 s" a partire dai secondi
+function durata(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  const m = Math.floor(sec / 60);
+  return m ? `${m} min ${String(sec % 60).padStart(2, "0")} s` : `${sec} s`;
+}
+
+// Lavori seguiti da questa pagina: il loro esito lo mostra la pagina, non serve un avviso
+const LAVORI_SEGUITI = new Set();
+
+// Segue un lavoro lungo e aggiorna una barra di avanzamento (con il tempo trascorso)
+function seguiLavoro(id, box, { indeterminato = false, suggerimento = "" } = {}) {
+  LAVORI_SEGUITI.add(id);
   box.classList.remove("nascosto");
-  box.innerHTML = `<div class="barra ${indeterminato ? "indeterminata" : ""}"><div></div></div><div class="msg">Inizio…</div>`;
-  const barra = box.querySelector(".barra div"), msg = box.querySelector(".msg");
+  box.innerHTML = `<div class="barra ${indeterminato ? "indeterminata" : ""}"><div></div></div>
+    <div class="msg-riga"><span class="msg">Inizio…</span><span class="tempo"></span></div>
+    ${suggerimento ? `<div class="suggerimento">${esc(suggerimento)}</div>` : ""}`;
+  const barra = box.querySelector(".barra div"), msg = box.querySelector(".msg"), tempo = box.querySelector(".tempo");
+  let primo = true, falliti = 0;
   return new Promise((ok, ko) => {
+    const fine = () => { box.classList.add("nascosto"); segnaNotificato(id); setTimeout(controllaAttivita, 150); };
     const giro = async () => {
-      try {
-        const s = await api(`/api/lavori/${id}`, undefined, "GET");
-        barra.style.width = Math.max(4, s.progresso * 100) + "%";
-        msg.textContent = s.messaggio || "";
-        if (s.stato === "fatto") { box.classList.add("nascosto"); return ok(s.risultato); }
-        if (s.stato === "errore") { box.classList.add("nascosto"); return ko(new Error(s.messaggio)); }
-        setTimeout(giro, 600);
-      } catch (e) { box.classList.add("nascosto"); ko(e); }
+      let s;
+      try { s = await api(`/api/lavori/${id}`, undefined, "GET"); falliti = 0; }
+      catch (e) {   // un intoppo di rete passeggero non deve far sparire tutto
+        if (++falliti < 4 && !/non c'è più/.test(e.message)) return setTimeout(giro, 1500);
+        fine(); return ko(e);
+      }
+      barra.style.width = Math.max(4, s.progresso * 100) + "%";
+      msg.textContent = s.messaggio || "";
+      tempo.textContent = s.trascorsi >= 2 ? durata(s.trascorsi) : "";
+      if (primo && s.ia) { primo = false; controllaAttivita(); }
+      if (s.stato === "fatto") { fine(); return ok(s.risultato); }
+      if (s.stato === "errore") {
+        fine();
+        const err = new Error(s.messaggio); err.dettaglio = s.dettaglio || "";
+        return ko(err);
+      }
+      setTimeout(giro, 800);
     };
     giro();
   });
+}
+
+// ---------------------------------------------------------------------------
+// Attività dell'agente: indicatore nella barra laterale e avvisi quando un lavoro finisce
+// ---------------------------------------------------------------------------
+const ATTIVITA = { timer: null, avviata: false };
+const TIPI_AVVISO = ["riassunto", "traduzione", "scheda", "domanda"];
+
+function notificati() {
+  try { return JSON.parse(localStorage.getItem("aba_notificati") || "[]"); } catch (e) { return []; }
+}
+function segnaNotificato(id) {
+  const l = notificati().filter(x => x !== id);
+  l.push(id);
+  try { localStorage.setItem("aba_notificati", JSON.stringify(l.slice(-200))); } catch (e) { /* niente */ }
+}
+
+function disegnaIndicatore(inCorso) {
+  const el = document.getElementById("ia-indicatore");
+  if (!el) return;
+  if (!inCorso.length) { el.classList.add("nascosto"); return; }
+  const v = inCorso[0];
+  el.classList.remove("nascosto");
+  el.querySelector(".testo").innerHTML = inCorso.length > 1
+    ? `<b>${esc(v.motore || "Claude")} sta lavorando</b><small>${inCorso.length} richieste in corso</small>`
+    : `<b>${esc(v.motore || "Claude")} sta lavorando</b><small>${esc(v.etichetta)}${v.trascorsi ? " · " + durata(v.trascorsi) : ""}</small>`;
+  el.title = inCorso.map(x => `${x.etichetta}${x.titolo ? " – " + x.titolo : ""}: ${x.messaggio || ""}`).join("\n");
+}
+
+async function controllaAttivita() {
+  clearTimeout(ATTIVITA.timer);
+  let d;
+  try { d = await api("/api/ia/attivita?n=15", undefined, "GET"); }
+  catch (e) { ATTIVITA.timer = setTimeout(controllaAttivita, 15000); return; }
+  disegnaIndicatore(d.in_corso);
+  const gia = new Set(notificati()), ora = Date.now();
+  for (const v of d.voci) {
+    if (!TIPI_AVVISO.includes(v.tipo) || !v.fine || gia.has(v.id) || LAVORI_SEGUITI.has(v.id)) continue;
+    if (!["fatto", "errore"].includes(v.stato) || ora - Date.parse(v.fine) > 15 * 60 * 1000) continue;
+    avviso(v);
+    segnaNotificato(v.id);
+  }
+  if (d.in_corso.length) ATTIVITA.timer = setTimeout(controllaAttivita, 3000);
+}
+
+function avviaAttivita(inCorso) {
+  disegnaIndicatore(inCorso || []);
+  controllaAttivita();
+}
+
+// Avviso in basso a destra: i successi spariscono da soli, gli errori restano finché non li chiudi
+function avviso(v) {
+  const box = document.getElementById("notifiche");
+  if (!box) return;
+  const ok = v.stato === "fatto";
+  const n = document.createElement("div");
+  n.className = "notifica " + (ok ? "ok" : "ko");
+  n.setAttribute("role", ok ? "status" : "alert");
+  const titolo = ok ? (v.messaggio || "Fatto") : `${v.etichetta}: non riuscito`;
+  const link = ok && v.link ? `<a class="btn piccolo primario" href="${esc(v.link)}">Apri</a>`
+    : (v.uid ? `<a class="btn piccolo" href="/articolo/${esc(v.uid)}#attivita">Vai all'articolo</a>` : "");
+  n.innerHTML = `<div class="icona-n"><svg class="ico" viewBox="0 0 24 24">${ok ? '<path d="m5 12.5 4.5 4.5L19 7.5"/>' : '<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/>'}</svg></div>
+    <div class="corpo"><b>${esc(titolo)}</b>${v.titolo ? `<div class="sotto">${esc(v.titolo)}</div>` : ""}
+    ${!ok && v.messaggio ? `<div class="errore-n">${esc(v.messaggio)}</div>` : ""}
+    <div class="azioni-n">${link}<a class="btn piccolo leggero" href="/elaborazioni#registro">Registro</a></div></div>
+    <button type="button" class="chiudi" aria-label="Chiudi">×</button>`;
+  n.querySelector(".chiudi").onclick = () => n.remove();
+  box.appendChild(n);
+  if (ok) setTimeout(() => n.remove(), 20000);
 }
 
 // Finestra di dialogo semplice (sostituisce prompt(), che nella finestra dell'app non è disponibile)

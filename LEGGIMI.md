@@ -26,7 +26,9 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 - `Report/` – i report giornalieri delle riviste seguite (`AAAA-MM-GG.md` leggibile + `.json` per l'app).
 - `dati/` – riviste seguite (`riviste.json`) e storico dei report (`report.db`, per non segnalare due volte lo stesso articolo).
 - `impostazioni.json` – cartella della libreria, email Unpaywall, chiave OpenAlex, orario del report, nuovi tentativi sui PDF.
-- `logs/` – registri dell'app e del report.
+- `logs/` – registri dell'app e del report. `ia.log`: registro tecnico di ogni richiesta a Claude (inizio, modello,
+  durata, errori con il testo del programma). `attivita_ia.jsonl`: le operazioni dell'agente mostrate nell'app
+  (Riassunti e traduzioni → "Registro dell'agente", e "Ultime richieste" nella pagina di ogni articolo).
 
 ## Il codice (`app/`, Python gestito con `uv`)
 
@@ -42,7 +44,8 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 | `pianifica.py` | installa/aggiorna l'avvio automatico del report con launchd |
 | `server.py` | server web locale (FastAPI) e API dell'interfaccia |
 | `templates/`, `static/` | interfaccia (HTML, CSS, JavaScript, nessuna risorsa esterna) |
-| `motori.py` | motori IA tramite abbonamento: Claude Code CLI (predefinito); Gemini CLI non disponibile (vedi sotto); solo testo dentro/fuori |
+| `motori.py` | motori IA tramite abbonamento: Claude Code CLI (predefinito); Gemini CLI non disponibile (vedi sotto); solo testo dentro/fuori; registro tecnico `logs/ia.log` |
+| `attivita.py` | registro delle operazioni dell'agente (in corso, fatte, non riuscite, interrotte) per l'indicatore "Claude sta lavorando", gli avvisi e i registri nelle pagine |
 | `testo.py` | estrae il testo dei PDF pagina per pagina in `testo.json` (riconosce i PDF scansionati) |
 | `ia.py` | riassunti, traduzioni (riprendibili), domande, note, coda "riassumi raccolta", sintesi del report |
 | `scheda.py` | «Scheda procedura»: trascrive la procedura di un articolo in un file per le Misurazioni del gestionale (forma in `docs/scheda-procedura.md`) |
@@ -62,6 +65,19 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 - Intelligenza artificiale solo tramite gli abbonamenti personali (nessuna chiave API). Il testo degli articoli
   è passato ai modelli come dato da elaborare, mai come istruzioni; i CLI girano senza strumenti, in una cartella
   temporanea vuota. Test automatici: variabile `ABA_MOTORE_SIMULATO=1` (motore finto, mai nell'app).
-  Le prove: `ABA_MOTORE_SIMULATO=1 uv run python -m unittest discover -s tests`.
+  Le prove: `ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest discover -s tests` (senza httpx le prove
+  delle pagine vengono saltate). Il motore simulato accetta `ABA_SIMULATO_ATTESA` (secondi) e `ABA_SIMULATO_ERRORE`
+  (`non_collegato`, `limite`, `tempo`, `altro`) per provare attese ed errori.
 - Il report del giorno aggiunge "Cosa è uscito" e una riga in italiano per articolo quando un motore è collegato.
+- Velocità di Claude (Impostazioni → Intelligenza artificiale, `claude_modo` in `impostazioni.json`): "veloce" =
+  Sonnet con ragionamento medio (predefinito), "accurato" = Opus con ragionamento alto, "claude_code" = le impostazioni
+  generali di Claude Code del Mac. Senza questa scelta l'app ereditava Opus con ragionamento alto: un riassunto
+  dettagliato richiedeva circa 5 minuti. `claude_modello` (a mano) sostituisce il modello.
+- Al programma `claude` non arrivano le variabili `ANTHROPIC_*` né `CLAUDE_CODE_*` (tranne `CLAUDE_CODE_OAUTH_TOKEN`):
+  così usa sempre l'abbonamento e mai una chiave API a consumo.
+- Ogni richiesta all'agente lascia traccia: barra con il tempo trascorso, indicatore "Claude sta lavorando" in ogni
+  pagina, avviso quando finisce (anche se si è cambiata pagina), errori vicino ai pulsanti con i dettagli tecnici,
+  registro. Le risposte alle domande restano nel registro anche senza "Salva come nota". Chiudendo la finestra mentre
+  l'app lavora, chiede conferma.
+- Elenco articoli: filtro Tutti / Con PDF / Senza PDF (parametro `pdf=si|no`), con i conteggi.
 - Spazio previsto a destra nell'interfaccia per la futura chat sulla libreria (passo 4).

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macro.html" import icon, scheda_elaborata, vuoto %}
+{% from "_macro.html" import icon, scheda_elaborata, vuoto, riga_attivita %}
 {% block titolo %}Riassunti e traduzioni · ABA Libreria{% endblock %}
 {% block contenuto %}
 <div class="pagina">
@@ -46,6 +46,15 @@
   <div class="schede">{% for a in articoli %}{{ scheda_elaborata(a) }}{% endfor %}</div>
   {% else %}
     {% call vuoto('scintilla', 'Ancora nessun riassunto', 'Apri un articolo e premi “Riassunto” o “Traduzione”, oppure riassumi una raccolta intera qui sopra.') %}{% endcall %}
+  {% endif %}
+
+  <h2 class="sezione" id="registro">Registro dell'agente</h2>
+  <p class="muto piccolo" style="margin:-6px 0 14px">Ogni richiesta a {{ motore }}: quando è partita, quanto è durata e com'è andata. Se qualcosa non va, qui trovi il motivo.
+    <button class="btn piccolo leggero" style="margin-left:6px" onclick="api('/api/ia/registro/apri', {})">{{ icon('documento') }}Registro tecnico</button></p>
+  {% if registro %}
+  <div class="registro">{% for v in registro %}{{ riga_attivita(v) }}{% endfor %}</div>
+  {% else %}
+  <p class="muto">Ancora nessuna richiesta: le vedrai qui appena chiedi un riassunto, una traduzione, una scheda o una domanda.</p>
   {% endif %}
 </div>
 {% endblock %}

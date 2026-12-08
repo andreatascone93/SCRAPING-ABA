@@ -4,13 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titolo %}ABA Libreria{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css?v=6">
+<link rel="stylesheet" href="/static/style.css?v=7">
 <link rel="icon" href="/static/icona.png">
 </head>
 <body>
 <div class="app">
   <aside class="laterale">
     <div class="marchio"><div class="logo">{{ icon('libri') }}</div><b>ABA Libreria</b></div>
+    <a id="ia-indicatore" class="ia-indicatore {{ 'nascosto' if not ia_in_corso }}" href="/elaborazioni#registro">
+      <span class="rotella"></span><span class="testo"><b>Claude sta lavorando</b></span></a>
     <nav class="nav">
       <a href="/" class="{{ 'attivo' if attivo == 'oggi' }}">{{ icon('casa') }}Oggi</a>
       <a href="/libreria" class="{{ 'attivo' if attivo == 'libreria' }}">{{ icon('libri') }}Tutta la libreria<span class="conta">{{ filtri.totale }}</span></a>
@@ -50,7 +52,9 @@
   {# Spazio riservato al futuro pannello di chat/sintesi (passo 4) #}
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="/static/app.js?v=6"></script>
+<div id="notifiche" aria-live="polite"></div>
+<script src="/static/app.js?v=7"></script>
+<script>avviaAttivita({{ ia_in_corso|tojson }});</script>
 {% block script %}{% endblock %}
 </body>
 </html>

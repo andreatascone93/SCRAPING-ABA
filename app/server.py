@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import uuid
 from dataclasses import asdict
 from datetime import date, datetime
@@ -25,6 +26,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import attivita  # noqa: E402
 import ia  # noqa: E402
 import importa  # noqa: E402
 import impostazioni  # noqa: E402
@@ -82,7 +84,33 @@ def senza_intestazione(testo_md: str) -> str:
     return "\n".join(righe[i:])
 
 
-T.env.globals.update(tinta=tinta, autori_breve=autori_breve, data_lunga=data_lunga)
+def durata(secondi) -> str:
+    """'45 s', '3 min 05 s', '1 h 02 min'."""
+    try:
+        s = max(0, int(round(float(secondi))))
+    except (TypeError, ValueError):
+        return ""
+    if s < 60:
+        return f"{s} s"
+    if s < 3600:
+        return f"{s // 60} min {s % 60:02d} s"
+    return f"{s // 3600} h {s % 3600 // 60:02d} min"
+
+
+def quando(iso: str | None) -> str:
+    """'oggi 20:35', 'ieri 18:02', '05/12 09:14'."""
+    if not iso:
+        return ""
+    try:
+        d = datetime.fromisoformat(iso)
+    except ValueError:
+        return iso
+    giorni = (date.today() - d.date()).days
+    giorno = "oggi" if giorni == 0 else "ieri" if giorni == 1 else d.strftime("%d/%m")
+    return f"{giorno} {d:%H:%M}"
+
+
+T.env.globals.update(tinta=tinta, autori_breve=autori_breve, data_lunga=data_lunga, durata=durata, quando=quando)
 T.env.filters.update(md=md, senza_intestazione=senza_intestazione)
 
 
@@ -91,6 +119,7 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     topics = lib.elenco_topic()
     ctx.setdefault("attivo", "")
     ctx.setdefault("libreria_assente", None if lib.disponibile() else str(lib.LIBRERIA))
+    ctx.setdefault("ia_in_corso", attivita.in_corso())
     return T.TemplateResponse(request, nome, {"filtri": filtri, "topics": topics, **ctx})
 
 
@@ -101,23 +130,63 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
 LAVORI: dict[str, dict] = {}
 
 
-def lavoro(funzione, *args, **kwargs) -> str:
+def _esito_ia(info: dict, risultato) -> dict:
+    """Messaggio e collegamento da mostrare quando un'operazione dell'agente è finita bene."""
+    uid, tipo = info.get("uid"), info["tipo"]
+    if tipo == "riassunto":
+        return {"messaggio": "Riassunto pronto", "link": f"/lettura/{uid}/riassunto"}
+    if tipo == "traduzione":
+        return {"messaggio": "Traduzione pronta", "link": f"/lettura/{uid}/traduzione"}
+    if tipo == "scheda":
+        n = (risultato or {}).get("schede") or 0
+        if n:
+            return {"messaggio": "Scheda procedura pronta" if n == 1 else f"{n} schede procedura pronte",
+                    "link": f"/scheda/{uid}"}
+        return {"messaggio": "Nessuna procedura da trascrivere: " + ((risultato or {}).get("motivo") or
+                "l'articolo non ne descrive una."), "link": f"/articolo/{uid}"}
+    if tipo == "domanda":
+        return {"messaggio": "Risposta pronta", "link": f"/articolo/{uid}#attivita",
+                "risposta": (risultato or {}).get("risposta", "")}
+    return {"messaggio": "Fatto"}
+
+
+def lavoro(funzione, *args, ia_info: dict | None = None, **kwargs) -> str:
+    """Esegue `funzione` in un thread. Con `ia_info` l'operazione finisce anche nel registro dell'agente."""
     jid = uuid.uuid4().hex[:10]
-    stato = {"stato": "in corso", "progresso": 0.0, "messaggio": "Inizio…", "risultato": None}
+    stato = {"stato": "in corso", "progresso": 0.0, "messaggio": "Inizio…", "risultato": None, "dettaglio": "",
+             "inizio": time.time(), "ia": bool(ia_info)}
     LAVORI[jid] = stato
+    if ia_info:
+        attivita.inizia(id=jid, **ia_info)
 
     def avanzamento(frazione: float, messaggio: str) -> None:
         stato["progresso"], stato["messaggio"] = round(float(frazione), 3), messaggio
+        if ia_info:
+            attivita.progresso(jid, messaggio)
 
     def corri():
         try:
-            stato["risultato"] = funzione(*args, avanzamento=avanzamento, **kwargs)
-            stato["stato"] = "fatto"
+            risultato = funzione(*args, avanzamento=avanzamento, **kwargs)
+            if ia_info:
+                attivita.concludi(jid, "fatto", **_esito_ia(ia_info, risultato))
+            stato["risultato"], stato["stato"] = risultato, "fatto"
         except motori.ErroreMotore as e:
+            if ia_info:
+                motori.registro().warning("%s non riuscito (%s): %s", ia_info["etichetta"], ia_info.get("titolo", "")[:70],
+                                          e.messaggio)
+                attivita.concludi(jid, "errore", e.messaggio, e.dettaglio)
+            stato["dettaglio"] = e.dettaglio
             stato["stato"], stato["messaggio"] = "errore", e.messaggio
         except Exception as e:  # mostrato all'utente in modo leggibile
             logging.exception("Lavoro fallito")
-            stato["stato"], stato["messaggio"] = "errore", f"Qualcosa non ha funzionato: {e}"
+            messaggio = f"Qualcosa non ha funzionato: {e}"
+            if ia_info:
+                motori.registro().exception("%s: errore inatteso", ia_info["etichetta"])
+                attivita.concludi(jid, "errore", messaggio, repr(e))
+            stato["dettaglio"] = repr(e)[:2000]
+            stato["stato"], stato["messaggio"] = "errore", messaggio
+        finally:
+            stato["fine"] = time.time()
 
     threading.Thread(target=corri, daemon=True).start()
     return jid
@@ -136,8 +205,8 @@ def libreria_non_trovata(request: Request, e: lib.LibreriaNonTrovata):
 def stato_lavoro(jid: str):
     s = LAVORI.get(jid)
     if not s:
-        raise HTTPException(404)
-    return s
+        raise HTTPException(404, "Questo lavoro non c'è più: forse l'app è stata riaperta nel frattempo.")
+    return {**s, "trascorsi": round((s.get("fine") or time.time()) - s["inizio"])}
 
 
 # --------------------------------------------------------------------------- #
@@ -160,7 +229,7 @@ def oggi(request: Request):
 
 @app.get("/libreria", response_class=HTMLResponse)
 def libreria_pagina(request: Request, raccolta: str = "", stato: str = "", q: str = "", tag: list[str] | None = None,
-                    rivista: str = "", anno_da: str = "", anno_a: str = ""):
+                    rivista: str = "", anno_da: str = "", anno_a: str = "", pdf: str = ""):
     anni = None
     if anno_da.isdigit() or anno_a.isdigit():
         anni = (int(anno_da) if anno_da.isdigit() else 0, int(anno_a) if anno_a.isdigit() else 9999)
@@ -168,6 +237,12 @@ def libreria_pagina(request: Request, raccolta: str = "", stato: str = "", q: st
         topic=raccolta or None, tags=tag or [], anni=anni, riviste=[rivista] if rivista else None, testo=q,
         solo_da_verificare=stato == "verificare", solo_da_procurare=stato == "procurare",
     )
+    # Filtro "con PDF / senza PDF": i conteggi valgono per gli altri filtri già scelti
+    pdf = pdf if pdf in ("si", "no") and stato != "procurare" else ""
+    conta_pdf = {"tutti": len(articoli), "si": sum(not x["da_procurare"] for x in articoli),
+                 "no": sum(bool(x["da_procurare"]) for x in articoli)}
+    if pdf:
+        articoli = [x for x in articoli if bool(x["da_procurare"]) == (pdf == "no")]
     if stato == "verificare":
         titolo, sotto = "Da verificare", "Articoli che non ho riconosciuto con sicurezza: aprili per confermarli."
     elif stato == "procurare":
@@ -176,7 +251,7 @@ def libreria_pagina(request: Request, raccolta: str = "", stato: str = "", q: st
         titolo, sotto = raccolta, "Raccolta"
     else:
         titolo, sotto = "Tutta la libreria", "Tutti gli articoli che hai salvato"
-    filtri_attivi = bool(q or tag or rivista or anni)
+    filtri_attivi = bool(q or tag or rivista or anni or pdf)
     if stato == "procurare":
         for x in articoli:
             try:
@@ -185,7 +260,8 @@ def libreria_pagina(request: Request, raccolta: str = "", stato: str = "", q: st
                 x["ricerca_pdf"] = {}
     return pagina(request, "libreria.html", attivo=f"r:{raccolta}" if raccolta else (f"s:{stato}" if stato else "libreria"),
                   articoli=articoli, titolo=titolo, sotto=sotto, raccolta=raccolta, stato=stato, q=q,
-                  tag_scelti=tag or [], rivista=rivista, anno_da=anno_da, anno_a=anno_a, filtri_attivi=filtri_attivi)
+                  tag_scelti=tag or [], rivista=rivista, anno_da=anno_da, anno_a=anno_a, filtri_attivi=filtri_attivi,
+                  pdf=pdf, conta_pdf=conta_pdf)
 
 
 @app.get("/articolo/{uid}", response_class=HTMLResponse)
@@ -200,14 +276,17 @@ def articolo_pagina(request: Request, uid: str):
                   ricerca_pdf=meta.get("ricerca_pdf") or {}, attesa=raccoglitore.stato(uid),
                   attivo=f"r:{a['topic']}", scansionato=info_testo.get("scansionato"),
                   n_pagine=info_testo.get("n_pagine"), sospesa=ia.traduzione_in_sospeso(cartella),
-                  motore=motori.attivo().nome, preset=ia.PRESET)
+                  motore=motori.attivo().nome, preset=ia.PRESET,
+                  attivita_articolo=attivita.elenco(uid, n=8, tipi=("riassunto", "traduzione", "scheda", "domanda", "coda")),
+                  lavoro_in_corso=next((v for v in attivita.in_corso()
+                                        if v.get("uid") == uid and v["id"] in LAVORI), None))
 
 
 @app.get("/elaborazioni", response_class=HTMLResponse)
 def elaborazioni(request: Request, raccolta: str = ""):
     articoli = lib.cerca_articoli(topic=raccolta or None, solo_elaborati=True)
     return pagina(request, "elaborazioni.html", attivo="elaborazioni", articoli=articoli, raccolta=raccolta,
-                  coda=ia.CODA.istantanea(), motore=motori.attivo().nome)
+                  coda=ia.CODA.istantanea(), motore=motori.attivo().nome, registro=attivita.elenco(n=40))
 
 
 @app.get("/lettura/{uid}/{tipo}", response_class=HTMLResponse)
@@ -467,7 +546,9 @@ async def salva_impostazioni(request: Request):
     d = await request.json()
     prima = impostazioni.leggi()
     nuove = {k: d[k] for k in ("email_unpaywall", "openalex_api_key", "report_attivo", "report_ora", "motore_ia",
-                               "riprova_pdf") if k in d}
+                               "riprova_pdf", "claude_modo") if k in d}
+    if "claude_modo" in nuove and nuove["claude_modo"] not in motori.MODI_CLAUDE:
+        return JSONResponse({"errore": "Scelta non valida."}, status_code=400)
     impostazioni.salva(nuove)
     messaggio = "Impostazioni salvate"
     cambiato = any(k in nuove and nuove[k] != prima.get(k) for k in ("report_attivo", "report_ora"))
@@ -623,24 +704,33 @@ async def cambia_cartella_libreria(request: Request):
 # API: intelligenza artificiale
 # --------------------------------------------------------------------------- #
 
+def _info_ia(tipo: str, etichetta: str, uid: str, **extra) -> dict:
+    a = lib.articolo(uid) or {}
+    return {"tipo": tipo, "etichetta": etichetta, "uid": uid, "titolo": a.get("title") or "",
+            "motore": motori.attivo().nome, **extra}
+
+
 @app.post("/api/ia/{uid}/riassunto")
 async def ia_riassunto(uid: str, request: Request):
     _art(uid)
     d = await request.json()
-    return {"lavoro": lavoro(ia.riassumi, uid, d.get("lunghezza", "dettagliato"))}
+    lunghezza = d.get("lunghezza", "dettagliato")
+    return {"lavoro": lavoro(ia.riassumi, uid, lunghezza, ia_info=_info_ia("riassunto", f"Riassunto {lunghezza}", uid))}
 
 
 @app.post("/api/ia/{uid}/traduzione")
 async def ia_traduzione(uid: str, request: Request):
     _art(uid)
     d = await request.json()
-    return {"lavoro": lavoro(ia.traduci, uid, d.get("cosa", "abstract"), d.get("lingua") or "italiano")}
+    cosa, lingua = d.get("cosa", "abstract"), d.get("lingua") or "italiano"
+    etichetta = f"Traduzione {'completa' if cosa == 'completo' else 'dell’abstract'} ({lingua})"
+    return {"lavoro": lavoro(ia.traduci, uid, cosa, lingua, ia_info=_info_ia("traduzione", etichetta, uid))}
 
 
 @app.post("/api/ia/{uid}/scheda")
 async def ia_scheda(uid: str):
     _art(uid)
-    return {"lavoro": lavoro(scheda.compila, uid)}
+    return {"lavoro": lavoro(scheda.compila, uid, ia_info=_info_ia("scheda", "Scheda procedura per Misurazioni", uid))}
 
 
 @app.get("/scarica/{uid}/{nome}")
@@ -658,10 +748,12 @@ def scarica_scheda(uid: str, nome: str):
 async def ia_chiedi(uid: str, request: Request):
     _art(uid)
     d = await request.json()
-    domanda = ia.PRESET.get(d.get("preset", ""), "") or (d.get("domanda") or "").strip()
+    preset = d.get("preset", "")
+    domanda = ia.PRESET.get(preset, "") or (d.get("domanda") or "").strip()
     if not domanda:
         return JSONResponse({"errore": "Scrivi una domanda."}, status_code=400)
-    return {"lavoro": lavoro(ia.chiedi, uid, domanda)}
+    etichetta = ia.PRESET_NOMI.get(preset) or "Domanda: " + (domanda[:80] + ("…" if len(domanda) > 80 else ""))
+    return {"lavoro": lavoro(ia.chiedi, uid, domanda, ia_info=_info_ia("domanda", etichetta, uid, domanda=domanda))}
 
 
 @app.post("/api/ia/{uid}/nota")
@@ -685,6 +777,23 @@ async def ia_tag(uid: str, request: Request):
         meta = lib.leggi_meta(cartella)
         meta["tag_proposti"] = [t for t in meta.get("tag_proposti") or [] if t != d["scarta"]]
         lib.scrivi_meta(cartella, meta)
+    return {"ok": True}
+
+
+@app.get("/api/ia/attivita")
+def ia_attivita(uid: str = "", n: int = 20):
+    """Le operazioni dell'agente: quelle in corso e le ultime concluse (di un articolo o di tutti)."""
+    voci = attivita.elenco(uid or None, n=min(max(n, 1), 200))
+    return {"in_corso": attivita.in_corso(), "voci": voci}
+
+
+@app.post("/api/ia/registro/apri")
+def ia_registro_apri():
+    """Apre il registro tecnico (logs/ia.log) in TextEdit."""
+    f = motori.LOG / "ia.log"
+    if not f.exists():
+        motori.registro().info("Registro creato: qui compaiono le richieste a Claude (inizio, fine, errori).")
+    subprocess.run(["open", "-e", str(f)], check=False)
     return {"ok": True}
 
 
@@ -738,11 +847,17 @@ def motori_prova(mid: str):
     m = motori.MOTORI.get(mid)
     if not m:
         raise HTTPException(404)
+    voce = attivita.inizia("prova", f"Prova di {m.nome}", motore=m.nome)
+    inizio = time.time()
     try:
-        r = m.chiedi("<documento>\nprova\n</documento>\n\nRispondi solo con la parola: funziona", timeout=120)
-        return {"ok": True, "risposta": r[:80]}
+        r = m.chiedi("<documento>\nprova\n</documento>\n\nRispondi solo con la parola: funziona", timeout=180,
+                     etichetta="prova di collegamento")
     except motori.ErroreMotore as e:
-        return JSONResponse({"errore": e.messaggio}, status_code=400)
+        attivita.concludi(voce, "errore", e.messaggio, e.dettaglio)
+        return JSONResponse({"errore": e.messaggio, "dettaglio": e.dettaglio}, status_code=400)
+    secondi = round(time.time() - inizio, 1)
+    attivita.concludi(voce, "fatto", f"Ha risposto in {secondi} secondi")
+    return {"ok": True, "risposta": r[:80], "secondi": secondi}
 
 
 @app.get("/esporta/{uid}/{tipo}.docx")

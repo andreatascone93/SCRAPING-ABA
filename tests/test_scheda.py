@@ -199,6 +199,7 @@ class Compila(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         radice = Path(self.tmp.name)
+        (radice / "Libreria").mkdir()   # la libreria deve esistere (se manca l'app si ferma e lo dice)
         self.patch = [mock.patch.object(lib, "LIBRERIA", radice / "Libreria"),
                       mock.patch.object(lib, "DB_PATH", radice / "Libreria" / "catalogo.db"),
                       mock.patch.object(tx, "estrai", lambda cartella, forza=False: {"pagine": PAGINE, "scansionato": False})]
@@ -235,7 +236,7 @@ class Compila(unittest.TestCase):
         risposte = [json.dumps({"schede": [sbagliata]}), json.dumps({"schede": [scheda_valida()]})]
         prompt_ricevuti = []
 
-        def chiedi(prompt, timeout=300, pdf=None):
+        def chiedi(prompt, timeout=300, pdf=None, **_):
             prompt_ricevuti.append(prompt)
             return risposte.pop(0)
 

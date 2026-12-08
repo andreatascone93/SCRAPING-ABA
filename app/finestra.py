@@ -37,6 +37,38 @@ def icona_dock() -> None:
         pass
 
 
+# Testi della finestra in italiano (il resto lo traduce già macOS)
+ITALIANO = {
+    "global.quitConfirmation": "ABA Libreria sta ancora lavorando (per esempio Claude sta scrivendo un riassunto). "
+                               "Se chiudi adesso, il lavoro in corso si perde. Chiudere comunque?",
+    "global.quit": "Chiudi comunque",
+    "global.cancel": "Annulla",
+    "global.ok": "OK",
+    "cocoa.menu.about": "Informazioni su ABA Libreria",
+    "cocoa.menu.hide": "Nascondi",
+    "cocoa.menu.hideOthers": "Nascondi altre",
+    "cocoa.menu.showAll": "Mostra tutte",
+    "cocoa.menu.quit": "Esci",
+    "cocoa.menu.edit": "Modifica",
+    "cocoa.menu.view": "Vista",
+    "cocoa.menu.cut": "Taglia",
+    "cocoa.menu.copy": "Copia",
+    "cocoa.menu.paste": "Incolla",
+    "cocoa.menu.selectAll": "Seleziona tutto",
+    "cocoa.menu.fullscreen": "Schermo intero",
+}
+
+
+def chiedi_prima_di_chiudere(finestra) -> None:
+    """Se c'è un lavoro in corso (riassunto, download…), chiudendo la finestra l'app chiede conferma."""
+    while True:
+        try:
+            finestra.confirm_close = server.lavori_in_corso()
+        except Exception:
+            pass
+        time.sleep(1)
+
+
 def main() -> None:
     if not gia_attivo():
         threading.Thread(target=server.avvia, daemon=True).start()
@@ -44,9 +76,10 @@ def main() -> None:
             if gia_attivo():
                 break
             time.sleep(0.1)
-    webview.create_window("ABA Libreria", URL, width=1380, height=900, min_size=(960, 640),
-                          background_color="#f6f5f2", text_select=True)
-    webview.start(icona_dock, private_mode=False)
+    finestra = webview.create_window("ABA Libreria", URL, width=1380, height=900, min_size=(960, 640),
+                                     background_color="#f6f5f2", text_select=True, localization=ITALIANO)
+    threading.Thread(target=chiedi_prima_di_chiudere, args=(finestra,), daemon=True).start()
+    webview.start(icona_dock, private_mode=False, localization=ITALIANO)
 
 
 if __name__ == "__main__":

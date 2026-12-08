@@ -80,3 +80,30 @@
 {% macro vuoto(icona, titolo, testo) -%}
 <div class="vuoto"><div class="icona-grande">{{ icon(icona) }}</div><b>{{ titolo }}</b><div>{{ testo|safe }}</div>{{ caller() if caller }}</div>
 {%- endmacro %}
+
+{% macro riga_attivita(v, mostra_titolo=True, nota=False) -%}
+{% set etichette = {'in corso': ('b-oa', 'In corso'), 'fatto': ('b-pdf', 'Fatto'), 'errore': ('b-errore', 'Non riuscito'),
+                    'interrotto': ('b-verificare', 'Interrotto'), 'annullato': ('b-neutro', 'Annullato')} %}
+{% set cl, nome = etichette.get(v.stato, ('b-neutro', v.stato)) %}
+<details class="voce-att" data-id="{{ v.id }}" {{ 'open' if v.stato in ('errore', 'interrotto') and not mostra_titolo }}>
+  <summary>
+    <span class="badge {{ cl }}">{% if v.stato == 'in corso' %}<span class="rotella-piccola"></span>{% endif %}{{ nome }}</span>
+    <span class="cosa"><b>{{ v.etichetta }}</b>
+      {% if mostra_titolo and v.titolo %}{% if v.uid %}<a class="titolo" href="/articolo/{{ v.uid }}">{{ v.titolo }}</a>{% else %}<small>{{ v.titolo }}</small>{% endif %}{% endif %}</span>
+    <span class="quando">{{ quando(v.inizio) }}{% if v.durata %} · {{ durata(v.durata) }}{% elif v.trascorsi %} · da {{ durata(v.trascorsi) }}{% endif %}{% if v.motore and mostra_titolo %} · {{ v.motore }}{% endif %}</span>
+  </summary>
+  <div class="dentro">
+    {% if v.messaggio %}<div>{{ v.messaggio }}</div>{% endif %}
+    {% if v.stato == 'fatto' and v.risposta %}
+      <div class="documento piccolo-doc" style="margin-top:8px">{{ v.risposta|md }}</div>
+    {% endif %}
+    {% if v.dettaglio %}<details class="dettagli-tecnici"><summary>Dettagli tecnici</summary><pre>{{ v.dettaglio }}</pre></details>{% endif %}
+    <div class="azioni-v">
+      {% if v.stato == 'fatto' and v.link and not v.risposta %}<a class="btn piccolo primario" href="{{ v.link }}">Apri</a>{% endif %}
+      {% if v.stato == 'fatto' and v.risposta and nota %}<button class="btn piccolo primario" onclick='salvaNotaDa({{ {"domanda": v.domanda or v.etichetta, "risposta": v.risposta, "motore": v.motore}|tojson|forceescape }})'>Salva come nota</button>{% endif %}
+      {% if v.stato == 'fatto' and v.risposta %}<button class="btn piccolo" onclick="copia(this.closest('.dentro').querySelector('.documento').innerText)">Copia</button>{% endif %}
+      {% if mostra_titolo and v.uid and v.stato != 'fatto' %}<a class="btn piccolo" href="/articolo/{{ v.uid }}">Vai all'articolo</a>{% endif %}
+    </div>
+  </div>
+</details>
+{%- endmacro %}

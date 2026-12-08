@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macro.html" import icon, badge_stato %}
+{% from "_macro.html" import icon, badge_stato, riga_attivita %}
 {% block titolo %}{{ a.title }} · ABA Libreria{% endblock %}
 {% block contenuto %}
 <div class="pagina {{ 'larga' if ha_pdf }}">
@@ -106,26 +106,27 @@
             {% if sospesa %}<div class="muto piccolo" style="margin-top:6px">Traduzione interrotta: {{ sospesa.fatti }} parti su {{ sospesa.totale }} già fatte, riparto da lì.</div>{% endif %}
           </div>
           <div class="gruppo">
-            <div class="etichetta">Scheda procedura per Misurazioni</div>
+            <div class="etichetta">Procedura per le Misurazioni del gestionale</div>
             <div class="pulsanti">
-              <button class="btn" onclick="schedaProcedura(this)" {{ 'disabled' if not ha_pdf or scansionato }}>{{ 'Rifai la scheda' if meta.scheda_procedura else 'Compila la scheda' }}</button>
+              <button class="btn" onclick="schedaProcedura(this)" {{ 'disabled' if not ha_pdf or scansionato }}>{{ icon('documento') }}{{ 'Estrai di nuovo la procedura' if meta.scheda_procedura else 'Estrai la procedura' }}</button>
             </div>
             {% if not ha_pdf or scansionato %}<div class="muto piccolo" style="margin-top:6px">Serve il PDF con il testo: la procedura sta nel Metodo.</div>
             {% elif meta.scheda_procedura and not meta.scheda_procedura.schede %}<div class="muto piccolo" style="margin-top:6px">Nessuna procedura trascrivibile: {{ meta.scheda_procedura.motivo }}</div>{% endif %}
           </div>
         </div>
         <div class="avanzamento nascosto" id="av-ia"></div>
+        <div class="esito-ia" id="esito-ia"></div>
 
         <div class="chiedi">
           <div class="etichetta" style="margin-bottom:8px">{{ icon('chat') }} Chiedi all'agente su questo articolo</div>
           <div class="preset">
-            <button class="btn piccolo" onclick="chiedi('semplice')">Spiegamelo in parole semplici</button>
-            <button class="btn piccolo" onclick="chiedi('procedura')">Estrai la procedura passo passo</button>
-            <button class="btn piccolo" onclick="chiedi('genitori')">Punti utili per genitori e insegnanti</button>
+            <button class="btn piccolo" onclick="chiediAgente('semplice')">Spiegamelo in parole semplici</button>
+            <button class="btn piccolo" onclick="chiediAgente('procedura')">Descrivi la procedura passo passo</button>
+            <button class="btn piccolo" onclick="chiediAgente('genitori')">Punti utili per genitori e insegnanti</button>
           </div>
           <div style="display:flex;gap:8px;margin-top:10px">
             <textarea id="domanda" rows="2" placeholder="Scrivi una domanda, es. Quanti partecipanti c'erano e con quale diagnosi?" style="min-height:46px"></textarea>
-            <button class="btn primario" onclick="chiedi()" style="align-self:flex-end">Chiedi</button>
+            <button class="btn primario" onclick="chiediAgente()" style="align-self:flex-end">Chiedi</button>
           </div>
           <div class="avanzamento nascosto" id="av-chiedi"></div>
           <div id="risposta"></div>
@@ -141,6 +142,13 @@
             <div style="display:flex;gap:8px;margin-top:8px"><button class="btn piccolo leggero" onclick="copia(this.closest('details').querySelector('.documento').innerText)">{{ icon('copia') }}Copia</button><button class="btn piccolo leggero" onclick="togliNota('{{ n.id }}')">{{ icon('cestino') }}Togli</button></div>
           </details>
           {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if attivita_articolo %}
+        <div class="registro-art" id="attivita">
+          <div class="etichetta" style="margin-bottom:8px">Ultime richieste per questo articolo</div>
+          <div class="registro">{% for v in attivita_articolo %}{{ riga_attivita(v, mostra_titolo=False, nota=True) }}{% endfor %}</div>
         </div>
         {% endif %}
       </section>
@@ -263,39 +271,63 @@ async function scegli(i) {
   catch (e) { toast(e.message, 5000); }
 }
 
-async function lavoroIA(url, dati, boxId, btn) {
-  document.querySelectorAll(".agente button").forEach(b => b.disabled = true);
+// ---- Riassunti, traduzioni, scheda e domande: avanzamento visibile, errori chiari, si riprende cambiando pagina ----
+const SUGGERIMENTO = "Di solito ci vuole un minuto o due, di più per gli articoli lunghi. Puoi cambiare pagina: quando ha finito ti avviso.";
+document.querySelectorAll(".agente button[disabled]").forEach(b => b.dataset.spento = "1");
+function bottoniIA(attivi) {
+  document.querySelectorAll(".agente button").forEach(b => { b.disabled = !attivi || b.dataset.spento === "1"; });
+}
+function mostraErrore(e, boxId = "esito-ia", colore = "giallo") {
+  const box = document.getElementById(boxId);
+  const msg = typeof e === "string" ? e : e.message;
+  const det = e.dettaglio ? `<details class="dettagli-tecnici"><summary>Dettagli tecnici</summary><pre>${esc(e.dettaglio)}</pre></details>` : "";
+  const reg = colore === "giallo" ? ` <a href="/elaborazioni#registro" style="color:var(--accento);white-space:nowrap">Vedi il registro</a>` : "";
+  box.innerHTML = `<div class="avviso ${colore}" style="margin-top:12px"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/></svg><div>${esc(msg)}${reg}${det}</div></div>`;
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+const DOPO = {
+  riassunto: () => { location.href = `/lettura/${UID}/riassunto`; },
+  traduzione: () => { location.href = `/lettura/${UID}/traduzione`; },
+  scheda: r => {
+    if (r.schede) location.href = `/scheda/${UID}`;
+    else mostraErrore("Nessuna procedura da trascrivere: " + (r.motivo || "l'articolo non ne descrive una."), "esito-ia", "blu");
+  },
+  domanda: r => mostraRisposta(r),
+};
+async function seguiIA(jid, tipo) {
+  bottoniIA(false);
+  const domanda = tipo === "domanda";
+  document.getElementById(domanda ? "risposta" : "esito-ia").innerHTML = "";
   try {
-    const { lavoro } = await api(url, dati);
-    return await seguiLavoro(lavoro, document.getElementById(boxId), { indeterminato: true });
-  } catch (e) { mostraErrore(e.message); return null; }
-  finally { document.querySelectorAll(".agente button").forEach(b => b.disabled = false); }
+    const r = await seguiLavoro(jid, document.getElementById(domanda ? "av-chiedi" : "av-ia"), { indeterminato: true, suggerimento: SUGGERIMENTO });
+    rigaFinita(jid, true);
+    (DOPO[tipo] || (() => location.reload()))(r);
+  } catch (e) { rigaFinita(jid, false); mostraErrore(e, domanda ? "risposta" : "esito-ia"); }
+  finally { bottoniIA(true); }
 }
-function mostraErrore(msg) {
-  const r = document.getElementById("risposta");
-  r.innerHTML = `<div class="avviso giallo" style="margin-top:12px"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/></svg><div>${esc(msg)}</div></div>`;
+// La riga "In corso" delle ultime richieste diventa "Fatto" o "Non riuscito" senza ricaricare la pagina
+function rigaFinita(jid, ok) {
+  const b = document.querySelector(`.voce-att[data-id="${jid}"] .badge`);
+  if (b) { b.className = "badge " + (ok ? "b-pdf" : "b-errore"); b.textContent = ok ? "Fatto" : "Non riuscito"; }
 }
-async function riassumi(lunghezza) {
-  const r = await lavoroIA(`/api/ia/${UID}/riassunto`, { lunghezza }, "av-ia");
-  if (r) location.href = `/lettura/${UID}/riassunto`;
+async function avviaIA(url, dati, tipo) {
+  bottoniIA(false);
+  let jid;
+  try { jid = (await api(url, dati)).lavoro; }
+  catch (e) { bottoniIA(true); mostraErrore(e, tipo === "domanda" ? "risposta" : "esito-ia"); return; }
+  await seguiIA(jid, tipo);
 }
-async function traduci(cosa) {
-  const r = await lavoroIA(`/api/ia/${UID}/traduzione`, { cosa, lingua: document.getElementById("lingua").value }, "av-ia");
-  if (r) location.href = `/lettura/${UID}/traduzione`;
-}
-async function schedaProcedura() {
-  const r = await lavoroIA(`/api/ia/${UID}/scheda`, {}, "av-ia");
-  if (!r) return;
-  if (r.schede) location.href = `/scheda/${UID}`;
-  else { mostraErrore("Nessuna procedura da trascrivere: " + (r.motivo || "l'articolo non ne descrive una.")); }
-}
+function riassumi(lunghezza) { return avviaIA(`/api/ia/${UID}/riassunto`, { lunghezza }, "riassunto"); }
+function traduci(cosa) { return avviaIA(`/api/ia/${UID}/traduzione`, { cosa, lingua: document.getElementById("lingua").value }, "traduzione"); }
+function schedaProcedura() { return avviaIA(`/api/ia/${UID}/scheda`, {}, "scheda"); }
 let ULTIMA = null;
-async function chiedi(preset) {
+// (non si chiama chiedi: quel nome è la finestra "Nuova raccolta" di app.js)
+function chiediAgente(preset) {
   const domanda = document.getElementById("domanda").value.trim();
   if (!preset && !domanda) return toast("Scrivi una domanda");
-  document.getElementById("risposta").innerHTML = "";
-  const r = await lavoroIA(`/api/ia/${UID}/chiedi`, preset ? { preset } : { domanda }, "av-chiedi");
-  if (!r) return;
+  return avviaIA(`/api/ia/${UID}/chiedi`, preset ? { preset } : { domanda }, "domanda");
+}
+function mostraRisposta(r) {
   ULTIMA = r;
   document.getElementById("risposta").innerHTML = `<div class="risposta">
     <div class="muto piccolo" style="margin-bottom:8px">Risposta di ${esc(r.motore)}${r.fonte !== "testo completo" ? " · basata su: " + esc(r.fonte) : ""}</div>
@@ -304,6 +336,11 @@ async function chiedi(preset) {
     <button class="btn piccolo" onclick="copia(document.getElementById('testo-risposta').innerText)">Copia</button></div></div>`;
   document.getElementById("testo-risposta").innerHTML = mdSemplice(r.risposta);
 }
+async function salvaNotaDa(dati) {
+  try { await api(`/api/ia/${UID}/nota`, dati); toast("Nota salvata"); setTimeout(() => location.reload(), 600); }
+  catch (e) { toast(e.message, 5000); }
+}
+{% if lavoro_in_corso %}seguiIA({{ lavoro_in_corso.id|tojson }}, {{ lavoro_in_corso.tipo|tojson }});{% endif %}
 async function salvaNota() {
   await api(`/api/ia/${UID}/nota`, ULTIMA); toast("Nota salvata"); setTimeout(() => location.reload(), 600);
 }
