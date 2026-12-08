@@ -17,6 +17,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import attivita
 import libreria as lib
 import motori
 import testo as tx
@@ -35,6 +36,8 @@ PRESET = {
     "genitori": "Elenca i punti utili per genitori e insegnanti: cosa possono fare in pratica a casa o a scuola "
                 "sulla base di questo articolo, con un linguaggio semplice e senza gergo tecnico.",
 }
+PRESET_NOMI = {"semplice": "Spiegamelo in parole semplici", "procedura": "Procedura passo passo (testo)",
+               "genitori": "Punti utili per genitori e insegnanti"}
 
 
 def _ora() -> str:
@@ -96,7 +99,7 @@ def riassumi(uid: str, lunghezza: str = "dettagliato", avanzamento=None) -> dict
     )
     if avanzamento:
         avanzamento(0.3, f"{motore.nome} sta scrivendo il riassunto…")
-    risposta = motore.chiedi(prompt, timeout=420, pdf=pdf)
+    risposta = motore.chiedi(prompt, timeout=900, pdf=pdf, etichetta=f"riassunto {lunghezza} · {a['title'][:70]}")
     tags = []
     m = re.search(r"^\s*\**TAG\**\s*:\s*(.+)$", risposta, re.IGNORECASE | re.MULTILINE)
     if m:
@@ -145,7 +148,8 @@ def traduci(uid: str, cosa: str = "abstract", lingua: str = "italiano", avanzame
         if not sorgente:
             raise ErroreMotore("altro", "Questo articolo non ha un abstract da tradurre.")
         avanza(0.3, f"{motore.nome} sta traducendo l'abstract…")
-        corpo = motore.chiedi(f"<documento>\n{sorgente}\n</documento>\n\n{_regole_traduzione(lingua)}", timeout=240)
+        corpo = motore.chiedi(f"<documento>\n{sorgente}\n</documento>\n\n{_regole_traduzione(lingua)}", timeout=420,
+                              etichetta=f"traduzione abstract · {a['title'][:70]}")
         testo_md = _intestazione(a, f"Traduzione dell'abstract ({lingua})", motore.nome) + "## Abstract\n\n" + corpo.strip() + "\n"
         parziale = None
     else:
@@ -168,7 +172,8 @@ def traduci(uid: str, cosa: str = "abstract", lingua: str = "italiano", avanzame
                         + ("Nelle parti precedenti i termini tecnici principali sono già stati presentati con l'originale "
                            "inglese: ripetilo solo per termini nuovi. " if i else ""))
             stato["fatti"][i] = motore.chiedi(f"<documento>\n{p['testo']}\n</documento>\n\n{contesto}{_regole_traduzione(lingua)}",
-                                              timeout=420).strip()
+                                              timeout=600,
+                                              etichetta=f"traduzione parte {i + 1}/{len(pezzi)} · {a['title'][:60]}").strip()
             parziale.write_text(json.dumps(stato, ensure_ascii=False), encoding="utf-8")
         testo_md = (_intestazione(a, f"Traduzione completa ({lingua})", motore.nome, " · bibliografia esclusa")
                     + "\n\n".join(stato["fatti"]) + "\n")
@@ -206,7 +211,7 @@ def chiedi(uid: str, domanda: str, avanzamento=None) -> dict:
               "Rispondi in italiano alla domanda dell'utente usando solo il contenuto dell'articolo. "
               "Quando puoi, indica la pagina tra parentesi, per esempio (p. 4), usando i segnaposto [p. N] del testo. "
               f"Se la risposta non è nell'articolo, dillo chiaramente.\n\nDOMANDA DELL'UTENTE: {domanda.strip()}")
-    risposta = motore.chiedi(prompt, timeout=300, pdf=pdf)
+    risposta = motore.chiedi(prompt, timeout=600, pdf=pdf, etichetta=f"domanda · {a['title'][:70]}")
     return {"domanda": domanda.strip(), "risposta": risposta, "motore": motore.nome, "fonte": fonte}
 
 
@@ -312,10 +317,13 @@ class Coda:
             voce["stato"], self.stato = "in corso", "in corso"
             self.messaggio = f"Riassumo: {voce['titolo'][:80]}"
             tentativi = 0
+            traccia = attivita.inizia("coda", f"Riassunto {voce['lunghezza']} (raccolta)", voce["uid"], voce["titolo"],
+                                      motori.attivo().nome)
             while True:
                 try:
-                    riassumi(voce["uid"], voce["lunghezza"])
+                    riassumi(voce["uid"], voce["lunghezza"], avanzamento=lambda f, m: attivita.progresso(traccia, m))
                     voce["stato"] = "fatto"
+                    attivita.concludi(traccia, "fatto", "Riassunto pronto", link=f"/lettura/{voce['uid']}/riassunto")
                     break
                 except ErroreMotore as e:
                     if e.tipo == "limite" and tentativi < len(self.ATTESE):
@@ -323,18 +331,23 @@ class Coda:
                         tentativi += 1
                         self.stato = "attesa"
                         self.messaggio = f"Il motore ha raggiunto un limite: riprovo tra {attesa // 60} minuti."
+                        attivita.progresso(traccia, self.messaggio)
                         if not self._attendi(attesa):
                             voce["stato"] = "annullato"
+                            attivita.concludi(traccia, "annullato", "Coda fermata")
                             break
                         self.stato = "in corso"
                         continue
                     voce["stato"], voce["errore"] = "errore", e.messaggio
+                    attivita.concludi(traccia, "errore", e.messaggio, e.dettaglio)
                     if e.tipo in ("non_collegato", "limite"):
                         self.pausa()
                         self.messaggio = e.messaggio + " La coda è in pausa."
                     break
                 except Exception as e:
                     voce["stato"], voce["errore"] = "errore", str(e)[:200]
+                    motori.registro().exception("Coda: riassunto non riuscito (%s)", voce["titolo"][:80])
+                    attivita.concludi(traccia, "errore", f"Qualcosa non ha funzionato: {e}"[:300], repr(e))
                     break
             time.sleep(2)  # un piccolo respiro tra un articolo e l'altro
         if self.stato not in ("in pausa",):
@@ -371,7 +384,13 @@ def digest_report(articoli: list[dict]) -> str | None:
               "\"digest\": un testo in italiano di 4-8 frasi intitolabile 'Cosa è uscito', che raggruppa le novità per "
               "temi e segnala le più utili per la pratica clinica; \"righe\": un oggetto che a ogni DOI associa una sola "
               "frase in italiano (massimo 30 parole) che dice di cosa parla l'articolo. Basati solo su titoli e abstract.")
-    risposta = motore.chiedi(prompt, timeout=420)
+    voce = attivita.inizia("report", f"Sintesi del report ({len(articoli)} articoli)", motore=motore.nome)
+    try:
+        risposta = motore.chiedi(prompt, timeout=600, etichetta=f"sintesi del report ({len(articoli)} articoli)")
+    except ErroreMotore as e:
+        attivita.concludi(voce, "errore", e.messaggio, e.dettaglio)
+        raise
+    attivita.concludi(voce, "fatto", "Sintesi scritta", link="/report")
     m = re.search(r"\{.*\}", risposta, re.DOTALL)
     dati = json.loads(m.group(0)) if m else {}
     righe = {k.lower(): v for k, v in (dati.get("righe") or {}).items()}

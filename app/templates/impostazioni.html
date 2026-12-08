@@ -29,10 +29,11 @@
     {% set c = motori_stato.claude %}
     <div class="riga-imp motore">
       <div class="info"><b>Claude <span class="muto piccolo">(il tuo abbonamento Claude)</span></b>
-        <small>{{ c.dettaglio }}</small></div>
+        <small>{{ c.dettaglio }}{% if c.versione %} · {{ c.versione }}{% endif %}</small></div>
       {% if c.collegato %}
-        <span class="badge b-pdf">{{ icon('spunta') }}Collegato</span>
+        <span class="badge {{ 'b-verificare' if c.a_consumo else 'b-pdf' }}">{{ icon('spunta') }}Collegato</span>
         <button class="btn piccolo" onclick="prova('claude', this)">Prova</button>
+        {% if c.a_consumo %}<button class="btn piccolo primario" onclick="collega('claude', this)">Collega Claude</button>{% endif %}
       {% elif c.installato %}
         <span class="badge b-verificare">Non collegato</span>
         <button class="btn primario" onclick="collega('claude', this)">Collega Claude</button>
@@ -47,7 +48,24 @@
       <li>Quando la finestra dice “Login successful” chiudila: qui lo stato diventa “Collegato” da solo.</li>
     </ol>
     {% endif %}
+    <div id="esito-prova" class="esito-prova"></div>
     <div id="collega-aiuto" class="nascosto"></div>
+    {% if c.installato %}
+    <div style="margin-top:14px">
+      <div class="etichetta" style="margin-bottom:8px">Velocità di Claude in questa app</div>
+      <div class="scelte" style="display:grid;gap:8px">
+        {% set modo = imp.claude_modo or 'veloce' %}
+        <label class="scelta"><input type="radio" name="claude_modo" value="veloce" {{ 'checked' if modo == 'veloce' }} onchange="salvaModo(this.value)">
+          <span><b>Veloce</b> <span class="badge b-oa">Consigliato</span><small>Modello Sonnet: molto più rapido, va benissimo per riassunti, traduzioni, domande e schede.</small></span></label>
+        <label class="scelta"><input type="radio" name="claude_modo" value="accurato" {{ 'checked' if modo == 'accurato' }} onchange="salvaModo(this.value)">
+          <span><b>Più accurato, più lento</b><small>Modello Opus con ragionamento lungo: un riassunto dettagliato può richiedere circa 5 minuti.</small></span></label>
+        <label class="scelta"><input type="radio" name="claude_modo" value="claude_code" {{ 'checked' if modo == 'claude_code' }} onchange="salvaModo(this.value)">
+          <span><b>Come Claude Code sul Mac</b><small>Usa il modello scelto nelle impostazioni generali di Claude Code.</small></span></label>
+      </div>
+    </div>
+    <div class="muto piccolo" style="margin-top:12px">Ogni richiesta resta nel <a href="/elaborazioni#registro" style="color:var(--accento)">registro dell'agente</a>.
+      <button class="btn piccolo leggero" onclick="api('/api/ia/registro/apri', {})">Registro tecnico</button></div>
+    {% endif %}
     <div class="riga-imp" style="margin-top:6px">
       <div class="info"><b>Gemini <span class="muto piccolo">(Google)</span></b>
         <small>Da giugno 2026 Google non permette più di accedere a questo programma con un account personale, anche se hai un abbonamento Google. Se in futuro vuoi usare Gemini si può aggiungere con una chiave a consumo (a pagamento): chiedimelo.</small></div>
@@ -121,10 +139,20 @@
 <script>
 async function scegliMotore(v) { const r = await api("/api/impostazioni", { motore_ia: v }); toast("Motore scelto: " + (v === "gemini" ? "Gemini" : "Claude")); }
 async function prova(mid, b) {
+  const box = document.getElementById("esito-prova");
   b.disabled = true; b.textContent = "Provo…";
-  try { await api(`/api/motori/${mid}/prova`, {}); toast("Funziona!"); }
-  catch (e) { toast(e.message, 6000); }
+  box.innerHTML = '<div class="avanzamento"><div class="barra indeterminata"><div></div></div><div class="msg">Chiedo a Claude di rispondere con una parola…</div></div>';
+  try {
+    const r = await api(`/api/motori/${mid}/prova`, {});
+    box.innerHTML = `<div class="avviso verde"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><div><b>Funziona.</b> Claude ha risposto “${esc(r.risposta)}” in ${String(r.secondi).replace(".", ",")} secondi.</div></div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="avviso giallo"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/></svg><div>${esc(e.message)}${e.dettaglio ? `<details class="dettagli-tecnici"><summary>Dettagli tecnici</summary><pre>${esc(e.dettaglio)}</pre></details>` : ""}</div></div>`;
+  }
   b.disabled = false; b.textContent = "Prova";
+}
+async function salvaModo(v) {
+  try { await api("/api/impostazioni", { claude_modo: v }); toast(v === "veloce" ? "Claude: veloce" : v === "accurato" ? "Claude: più accurato" : "Claude: come Claude Code"); }
+  catch (e) { toast(e.message, 5000); }
 }
 async function collega(mid, b) {
   b.disabled = true; b.textContent = "Attendo l'accesso…";

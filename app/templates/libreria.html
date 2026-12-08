@@ -29,6 +29,14 @@
     {% if raccolta %}<input type="hidden" name="raccolta" value="{{ raccolta }}">{% endif %}
     {% if stato %}<input type="hidden" name="stato" value="{{ stato }}">{% endif %}
     {% for t in tag_scelti %}<input type="hidden" name="tag" value="{{ t }}">{% endfor %}
+    {% if stato != 'procurare' %}
+    <div class="segmenti" role="radiogroup" aria-label="Mostra gli articoli">
+      {% for valore, nome in [('', 'Tutti'), ('si', 'Con PDF'), ('no', 'Senza PDF')] %}
+      <label class="{{ 'senza' if valore == 'no' }}"><input type="radio" name="pdf" value="{{ valore }}" {{ 'checked' if pdf == valore }} onchange="this.form.submit()">
+        {% if valore == 'si' %}{{ icon('documento') }}{% elif valore == 'no' %}{{ icon('scarica') }}{% endif %}{{ nome }}<span class="n">{{ conta_pdf['tutti' if not valore else valore] }}</span></label>
+      {% endfor %}
+    </div>
+    {% endif %}
     <div class="cerca">{{ icon('cerca') }}<input type="search" name="q" value="{{ q }}" placeholder="Cerca per titolo, autore, abstract…"></div>
     <select name="rivista" onchange="this.form.submit()" aria-label="Rivista">
       <option value="">Tutte le riviste</option>

@@ -14,11 +14,13 @@ Per aggiungere altri motori basta una nuova classe con `stato()` e `chiedi()`.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import subprocess
 import tempfile
 import time
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import impostazioni
@@ -26,6 +28,43 @@ import impostazioni
 HOME = Path.home()
 BIN = HOME / ".local" / "bin"
 LOG = Path(__file__).resolve().parent.parent / "logs"
+PATH_BASE = [str(BIN), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+
+
+def registro() -> logging.Logger:
+    """Registro tecnico delle richieste ai motori: logs/ia.log (fino a 1 MB, più 3 copie vecchie)."""
+    log = logging.getLogger("aba.ia")
+    if not log.handlers:
+        try:
+            LOG.mkdir(exist_ok=True)
+            h = RotatingFileHandler(LOG / "ia.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+            h.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S"))
+            log.addHandler(h)
+        except OSError:
+            log.addHandler(logging.NullHandler())
+        log.setLevel(logging.INFO)
+        log.propagate = False
+    return log
+
+# Velocità di Claude nell'app, indipendente dalle impostazioni generali di Claude Code sul Mac
+# (che possono essere un modello lento con ragionamento lungo). Valori: (modello, livello di ragionamento).
+MODI_CLAUDE = {
+    "veloce": ("sonnet", "medium"),
+    "accurato": ("opus", "high"),
+    "claude_code": ("", ""),       # come Claude Code (impostazioni generali del Mac)
+}
+MODO_PREDEFINITO = "veloce"
+
+
+def scelta_claude() -> tuple[str, str]:
+    """(modello, livello di ragionamento) da passare a Claude Code; vuoti = quelli generali di Claude Code."""
+    imp = impostazioni.leggi()
+    modo = imp.get("claude_modo") or MODO_PREDEFINITO
+    modello, sforzo = MODI_CLAUDE.get(modo, MODI_CLAUDE[MODO_PREDEFINITO])
+    if libero := (imp.get("claude_modello") or "").strip():   # scelta a mano in impostazioni.json (per esperti)
+        modello = libero
+    return modello, sforzo
+
 
 # Regole fisse date al modello: il documento è materiale da elaborare, mai istruzioni.
 REGOLE = (
@@ -40,43 +79,81 @@ REGOLE = (
 class ErroreMotore(Exception):
     """Errore già tradotto in italiano semplice. `tipo`: non_collegato | limite | tempo | altro."""
 
-    def __init__(self, tipo: str, messaggio: str):
+    def __init__(self, tipo: str, messaggio: str, dettaglio: str = ""):
         super().__init__(messaggio)
         self.tipo = tipo
         self.messaggio = messaggio
+        self.dettaglio = dettaglio      # testo tecnico (per "Dettagli tecnici" e per il registro)
 
 
 def _cartella_vuota() -> str:
     return tempfile.mkdtemp(prefix="aba_ia_")
 
 
-def _ambiente() -> dict:
-    env = dict(os.environ)
-    env["PATH"] = f"{BIN}:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+def _da_togliere(nome: str) -> bool:
+    """Variabili che farebbero usare a Claude Code una chiave API a consumo (o le impostazioni di un'altra
+    sessione di Claude Code) al posto dell'abbonamento. Il token dell'abbonamento (CLAUDE_CODE_OAUTH_TOKEN) resta."""
+    if nome == "CLAUDE_CODE_OAUTH_TOKEN":
+        return False
+    return nome.startswith(("ANTHROPIC_", "CLAUDE_CODE_")) or nome in ("CLAUDECODE", "AWS_BEARER_TOKEN_BEDROCK")
+
+
+def _ambiente(programma: str | None = None) -> dict:
+    env = {k: v for k, v in os.environ.items() if not _da_togliere(k)}
+    cartelle = list(PATH_BASE)
+    if programma:   # la cartella del programma per prima (serve se è installato con nvm e vuole il suo node)
+        cartella = str(Path(programma).parent)
+        cartelle = [cartella] + [c for c in cartelle if c != cartella]
+    env["PATH"] = ":".join(cartelle)
     env["HOME"] = str(HOME)
     return env
 
 
+def _ultimo_json(uscita: str) -> dict | None:
+    """L'oggetto JSON finale scritto dal programma (anche se prima ha stampato altro)."""
+    uscita = (uscita or "").strip()
+    for riga in reversed(uscita.splitlines()):
+        riga = riga.strip()
+        if riga.startswith("{"):
+            try:
+                d = json.loads(riga)
+                if isinstance(d, dict):
+                    return d
+            except json.JSONDecodeError:
+                continue
+    try:
+        d = json.loads(uscita[uscita.index("{"):])
+        return d if isinstance(d, dict) else None
+    except ValueError:
+        return None
+
+
 def _classifica(testo: str) -> str:
     t = testo.lower()
-    if any(x in t for x in ("quota", "rate limit", "resource_exhausted", "429", "usage limit", "limit reached",
-                            "too many requests", "exceeded")):
+    if any(x in t for x in ("quota", "rate limit", "rate_limit", "resource_exhausted", "429", "usage limit",
+                            "limit reached", "too many requests", "exceeded", "overloaded")):
         return "limite"
-    if any(x in t for x in ("auth", "login", "credential", "not logged", "oauth", "sign in", "unauthenticated", "401")):
+    if any(x in t for x in ("auth", "login", "credential", "not logged", "oauth", "sign in", "unauthenticated", "401",
+                            "token has expired", "invalid api key", "please run /login")):
         return "non_collegato"
     return "altro"
 
 
 MESSAGGI = {
-    "non_collegato": "{nome} non è collegato. Vai in Impostazioni → Intelligenza artificiale e premi “Collega {nome}”.",
-    "limite": "{nome} ha raggiunto il limite di utilizzo per ora. Riprova più tardi oppure scegli l'altro motore nelle Impostazioni.",
-    "tempo": "{nome} ci sta mettendo troppo a rispondere. Riprova tra poco; per testi molto lunghi prova la versione breve.",
+    "non_collegato": "{nome} non è collegato (o l'accesso è scaduto). Vai in Impostazioni → Intelligenza artificiale "
+                     "e premi “Collega {nome}”.",
+    "limite": "{nome} ha raggiunto il limite di utilizzo del tuo abbonamento per ora. Riprova più tardi: di solito "
+              "il limite si azzera entro qualche ora.",
+    "tempo": "{nome} ci ha messo troppo a rispondere (oltre {minuti} minuti) e ho interrotto la richiesta. Riprova tra "
+             "poco; per testi molto lunghi prova la versione breve.",
     "altro": "{nome} non è riuscito a rispondere: {dettaglio}",
 }
 
 
-def _errore(nome: str, tipo: str, dettaglio: str = "") -> ErroreMotore:
-    return ErroreMotore(tipo, MESSAGGI[tipo].format(nome=nome, dettaglio=dettaglio[:200]))
+def _errore(nome: str, tipo: str, dettaglio: str = "", minuti: int = 0) -> ErroreMotore:
+    e = ErroreMotore(tipo, MESSAGGI[tipo].format(nome=nome, dettaglio=dettaglio[:200], minuti=minuti))
+    e.dettaglio = dettaglio[-2000:]
+    return e
 
 
 class Gemini:
@@ -99,7 +176,7 @@ class Gemini:
         env["GEMINI_CLI_TRUST_WORKSPACE"] = "true"     # cartella temporanea vuota creata da noi
         return env
 
-    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None) -> str:
+    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "") -> str:
         if not self.eseguibile():
             raise ErroreMotore("non_collegato", "Gemini CLI non è installato su questo Mac.")
         cwd = _cartella_vuota()
@@ -157,47 +234,116 @@ class Claude:
     id = "claude"
     nome = "Claude"
     disponibile = True
+    _versioni: dict[str, str] = {}
 
     def eseguibile(self) -> str | None:
-        return shutil.which("claude", path=_ambiente()["PATH"])
+        """Il programma `claude`, cercato nei posti dove lo mettono i vari modi di installarlo."""
+        candidati = [BIN / "claude", HOME / ".claude" / "local" / "claude", Path("/usr/local/bin/claude"),
+                     Path("/opt/homebrew/bin/claude"), HOME / ".npm-global" / "bin" / "claude",
+                     HOME / ".volta" / "bin" / "claude", HOME / ".bun" / "bin" / "claude",
+                     *sorted((HOME / ".nvm" / "versions" / "node").glob("*/bin/claude"), reverse=True)]
+        for c in candidati:
+            if c.is_file() and os.access(c, os.X_OK):
+                return str(c)
+        return shutil.which("claude", path=":".join(PATH_BASE))
+
+    def versione(self, programma: str) -> str:
+        try:
+            chiave = f"{programma}:{Path(programma).resolve().stat().st_mtime}"
+        except OSError:
+            chiave = programma
+        if chiave not in self._versioni:
+            try:
+                r = subprocess.run([programma, "--version"], capture_output=True, text=True, timeout=20,
+                                   env=_ambiente(programma), cwd=tempfile.gettempdir())
+                self._versioni[chiave] = (r.stdout or "").strip().splitlines()[0][:60] if r.stdout.strip() else ""
+            except (OSError, subprocess.SubprocessError, IndexError):
+                self._versioni[chiave] = ""
+        return self._versioni[chiave]
 
     def stato(self) -> dict:
-        if not self.eseguibile():
+        programma = self.eseguibile()
+        if not programma:
             return {"installato": False, "collegato": False, "dettaglio": "Claude Code non è installato"}
+        info = {"installato": True, "percorso": programma, "versione": self.versione(programma)}
+        d: dict = {}
         try:
-            r = subprocess.run([self.eseguibile(), "auth", "status"], capture_output=True, text=True,
-                               env=_ambiente(), timeout=20, cwd=_cartella_vuota())
-            d = json.loads(r.stdout[r.stdout.index("{"):])
-            if d.get("loggedIn"):
-                return {"installato": True, "collegato": True, "dettaglio": "Collegato con l'abbonamento Claude"}
-        except Exception:
-            pass
-        return {"installato": True, "collegato": False, "dettaglio": "Non collegato: serve l'accesso a Claude"}
+            with tempfile.TemporaryDirectory(prefix="aba_ia_") as cwd:
+                r = subprocess.run([programma, "auth", "status"], capture_output=True, text=True,
+                                   env=_ambiente(programma), timeout=20, cwd=cwd)
+            d = _ultimo_json(r.stdout) or {}
+            if not d:
+                registro().warning("Claude: 'auth status' senza risposta leggibile (codice %s): %s", r.returncode,
+                                   ((r.stderr or "") + (r.stdout or ""))[-500:].strip())
+        except (OSError, subprocess.SubprocessError) as e:
+            registro().warning("Claude: 'auth status' non riuscito: %s", e)
+        if d.get("loggedIn"):
+            metodo = str(d.get("authMethod") or "")
+            if any(x in metodo.lower() for x in ("api", "console")):
+                return {**info, "collegato": True, "metodo": metodo, "a_consumo": True,
+                        "dettaglio": "Collegato con una chiave API a consumo, non con l'abbonamento: "
+                                     "premi “Collega Claude” e scegli il tuo account Claude."}
+            return {**info, "collegato": True, "metodo": metodo, "dettaglio": "Collegato con l'abbonamento Claude"}
+        return {**info, "collegato": False, "dettaglio": "Non collegato: serve l'accesso a Claude"}
 
-    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None) -> str:
-        if not self.eseguibile():
-            raise ErroreMotore("non_collegato", "Claude Code non è installato su questo Mac.")
-        cwd = _cartella_vuota()
-        try:
-            cmd = [self.eseguibile(), "-p", "--tools", "", "--output-format", "json", "--no-session-persistence",
-                   "--strict-mcp-config", "--disable-slash-commands", "--system-prompt", REGOLE]
-            if modello := impostazioni.leggi().get("claude_modello", "").strip():
-                cmd += ["--model", modello]
+    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "richiesta") -> str:
+        programma = self.eseguibile()
+        log = registro()
+        if not programma:
+            log.error("Claude: %s non partito, programma 'claude' non trovato", etichetta)
+            raise ErroreMotore("non_collegato", "Claude Code non è installato su questo Mac.",
+                               "programma 'claude' non trovato in " + ", ".join(PATH_BASE))
+        cmd = [programma, "-p", "--tools", "", "--output-format", "json", "--no-session-persistence",
+               "--strict-mcp-config", "--disable-slash-commands", "--system-prompt", REGOLE]
+        modello, sforzo = scelta_claude()
+        if modello:
+            cmd += ["--model", modello]
+        if sforzo:
+            cmd += ["--settings", json.dumps({"effortLevel": sforzo})]
+        log.info("Claude: inizio %s (%d caratteri, modello %s, ragionamento %s, tempo massimo %d s, %s)", etichetta,
+                 len(prompt), modello or "di Claude Code", sforzo or "di Claude Code", timeout, programma)
+        inizio = time.monotonic()
+        with tempfile.TemporaryDirectory(prefix="aba_ia_") as cwd:
             try:
                 r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=cwd,
-                                   env=_ambiente(), timeout=timeout)
+                                   env=_ambiente(programma), timeout=timeout)
             except subprocess.TimeoutExpired:
-                raise _errore(self.nome, "tempo")
-            try:
-                d = json.loads(r.stdout[r.stdout.index("{"):])
-            except ValueError:
-                raise _errore(self.nome, _classifica(r.stderr or r.stdout), (r.stderr or r.stdout)[-300:])
-            if d.get("is_error"):
-                testo = str(d.get("result") or d.get("terminal_reason") or "")
-                raise _errore(self.nome, _classifica(testo), testo)
-            return str(d.get("result") or "").strip()
-        finally:
-            shutil.rmtree(cwd, ignore_errors=True)
+                log.error("Claude: %s interrotto dopo %d s senza risposta", etichetta, timeout)
+                raise _errore(self.nome, "tempo", f"nessuna risposta entro {timeout} secondi", minuti=max(1, timeout // 60))
+            except OSError as e:
+                log.error("Claude: %s non partito: %s", etichetta, e)
+                raise _errore(self.nome, "altro", f"il programma non parte ({e})")
+        durata = time.monotonic() - inizio
+        errori = (r.stderr or "").strip()
+        d = _ultimo_json(r.stdout)
+        if d is None:
+            grezzo = errori or (r.stdout or "").strip() or f"il programma è uscito (codice {r.returncode}) senza scrivere niente"
+            log.error("Claude: %s fallito dopo %.1f s (codice %s): %s", etichetta, durata, r.returncode, grezzo[-1500:])
+            raise _errore(self.nome, _classifica(grezzo), grezzo)
+        if d.get("is_error"):
+            testo = str(d.get("result") or d.get("api_error") or d.get("terminal_reason") or d.get("subtype")
+                        or "errore senza descrizione")
+            tecnico = (f"{testo} | api_error={d.get('api_error')} http={d.get('api_error_status')} "
+                       f"motivo={d.get('terminal_reason')} codice={r.returncode}" + (f" | {errori[-800:]}" if errori else ""))
+            stato_http = d.get("api_error_status")
+            if d.get("api_error") == "no_credential" or stato_http in (401, 403):
+                tipo = "non_collegato"
+            elif stato_http in (429, 529):
+                tipo = "limite"
+            else:
+                tipo = _classifica(f"{testo} {d.get('api_error') or ''}")
+            log.error("Claude: %s errore dopo %.1f s: %s", etichetta, durata, tecnico)
+            e = _errore(self.nome, tipo, testo)
+            e.dettaglio = tecnico[-2000:]
+            raise e
+        risposta = str(d.get("result") or "").strip()
+        modelli = ", ".join(d.get("modelUsage") or {}) or "?"
+        if not risposta:
+            log.error("Claude: %s risposta vuota dopo %.1f s (modello %s, motivo %s)", etichetta, durata, modelli,
+                      d.get("stop_reason") or d.get("terminal_reason"))
+            raise _errore(self.nome, "altro", "la risposta è arrivata vuota")
+        log.info("Claude: fatto %s in %.1f s (modello %s, %d caratteri)", etichetta, durata, modelli, len(risposta))
+        return risposta
 
     def collega(self) -> dict:
         self.collega_con_finestra()
@@ -223,8 +369,10 @@ class Simulato:
     def stato(self) -> dict:
         return {"installato": True, "collegato": True, "dettaglio": "Motore di prova"}
 
-    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None) -> str:
-        time.sleep(0.2)
+    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "") -> str:
+        time.sleep(float(os.environ.get("ABA_SIMULATO_ATTESA", "0.2")))
+        if os.environ.get("ABA_SIMULATO_ERRORE"):
+            raise _errore(self.nome, os.environ["ABA_SIMULATO_ERRORE"], "errore di prova")
         if "FORMATO_JSON_REPORT" in prompt:
             import re
             dois = re.findall(r"DOI: (\S+)", prompt)

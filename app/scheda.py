@@ -22,7 +22,6 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-import impostazioni
 import libreria as lib
 import motori
 import testo as tx
@@ -32,7 +31,7 @@ FORMA = "misurazioni-procedura/1"
 VERSIONE_AGENTE = "ABA Libreria, scheda 1"
 FILE_BASE = "scheda-procedura"
 MAX_TESTO = 90_000
-TEMPO_MASSIMO = 600          # secondi per una risposta: la scheda è lunga
+TEMPO_MASSIMO = 900          # secondi per una risposta: la scheda è lunga
 
 # --------------------------------------------------------------------------- #
 # I valori ammessi: gli stessi elenchi del gestionale
@@ -642,12 +641,13 @@ def compila(uid: str, avanzamento=None) -> dict:
     motore = motori.attivo()
     if avanzamento:
         avanzamento(0.15, f"{motore.nome} sta leggendo il Metodo e compila la scheda…")
-    risposta = motore.chiedi(prompt, timeout=TEMPO_MASSIMO)
+    risposta = motore.chiedi(prompt, timeout=TEMPO_MASSIMO, etichetta=f"scheda procedura · {a['title'][:70]}")
     schede, motivo, problemi = controlla(leggi_json(risposta))
     if problemi:
         if avanzamento:
             avanzamento(0.55, f"Qualcosa non torna ({len(problemi)} punti): chiedo di correggere…")
-        risposta = motore.chiedi(_prompt_correzione(prompt, risposta, problemi), timeout=TEMPO_MASSIMO)
+        risposta = motore.chiedi(_prompt_correzione(prompt, risposta, problemi), timeout=TEMPO_MASSIMO,
+                                 etichetta=f"scheda procedura, correzione · {a['title'][:60]}")
         nuove, nuovo_motivo, problemi = controlla(leggi_json(risposta))
         if nuove or nuovo_motivo or not schede:
             schede, motivo = nuove, nuovo_motivo
@@ -657,7 +657,7 @@ def compila(uid: str, avanzamento=None) -> dict:
     if avanzamento:
         avanzamento(0.85, "Controllo le frasi citate nel testo…")
     adesso = _ora()
-    modello = impostazioni.leggi().get("claude_modello", "").strip() if motore.nome == "Claude" else ""
+    modello = motori.scelta_claude()[0] if motore.nome == "Claude" else ""
     estrazione = {"agente": VERSIONE_AGENTE, "motore": motore.nome, "modello": modello or "predefinito",
                   "il": adesso[:10], "rivista_da": ""}
     fonte = _fonte(a)

@@ -236,7 +236,7 @@ class Compila(unittest.TestCase):
         risposte = [json.dumps({"schede": [sbagliata]}), json.dumps({"schede": [scheda_valida()]})]
         prompt_ricevuti = []
 
-        def chiedi(prompt, timeout=300, pdf=None):
+        def chiedi(prompt, timeout=300, pdf=None, **_):
             prompt_ricevuti.append(prompt)
             return risposte.pop(0)
 
