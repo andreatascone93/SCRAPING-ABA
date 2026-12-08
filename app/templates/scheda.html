@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}Scheda procedura · {{ a.title }}{% endblock %}
+{% block contenuto %}
+<style>.scheda-doc .documento th:last-child, .scheda-doc .documento td:last-child { white-space: nowrap; }</style>
+<div class="pagina scheda-doc">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <a class="btn leggero piccolo" href="/articolo/{{ a.uid }}" style="margin-left:-10px">{{ icon('indietro') }}Scheda articolo</a>
+    <span style="flex:1"></span>
+    <button class="btn piccolo" onclick="copia(document.getElementById('file-intero').textContent)">{{ icon('copia') }}Copia il file</button>
+    <a class="btn piccolo" href="/scarica/{{ a.uid }}/{{ files[n - 1] }}">{{ icon('scarica') }}Scarica .md</a>
+  </div>
+
+  <div class="lettura-doc">
+    <article class="foglio">
+      <div class="riga-badge" style="display:flex;gap:6px;flex-wrap:wrap">
+        <span class="badge b-oa">{{ icon('scintilla') }}Scheda procedura per Misurazioni</span>
+        {% for f in files %}
+          {% if loop.index == n %}<span class="badge b-procurare">{{ loop.index }} di {{ files|length }}</span>
+          {% else %}<a class="badge b-neutro" href="/scheda/{{ a.uid }}?n={{ loop.index }}">Scheda {{ loop.index }} →</a>{% endif %}
+        {% endfor %}
+      </div>
+      <h1 class="articolo-titolo">{{ titolo }}</h1>
+      <div class="articolo-autori">Da: {{ autori_breve(a.authors, 6) }} ({{ a.year or 's.d.' }}), <i>{{ a.title }}</i></div>
+      {% if a.journal %}<div class="articolo-fonte"><i>{{ a.journal }}</i>{% if a.doi %} · <a href="https://doi.org/{{ a.doi }}" target="_blank" rel="noopener" style="color:var(--accento)">doi:{{ a.doi }}</a>{% endif %}</div>{% endif %}
+      <div class="muto piccolo" style="margin-top:10px">Compilata da {{ info.motore or 'IA' }} il {{ (info.creato or '')[8:10] }}/{{ (info.creato or '')[5:7] }}/{{ (info.creato or '')[:4] }}. È una bozza: rileggila sull'originale prima di usarla con un bambino.</div>
+      {% if info.frasi_assenti %}
+      <div class="avviso giallo" style="margin-top:14px">{{ icon('attenzione') }}<div><b>{{ info.frasi_assenti }} {{ 'frase citata non è' if info.frasi_assenti == 1 else 'frasi citate non sono' }} nel testo dell'articolo.</b> I dati che giustificano sono in «Da verificare».</div></div>
+      {% endif %}
+      <div class="documento" id="documento">{{ corpo|md }}</div>
+      <details style="margin-top:24px">
+        <summary class="etichetta" style="cursor:pointer">I dati che leggono le Misurazioni</summary>
+        <pre style="white-space:pre-wrap;font-size:13px;background:var(--accento-tenue);padding:14px;border-radius:12px;overflow:auto">{{ dati }}</pre>
+      </details>
+      <pre id="file-intero" hidden>{{ testo_md }}</pre>
+    </article>
+  </div>
+</div>
+{% endblock %}

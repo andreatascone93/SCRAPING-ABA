@@ -229,6 +229,28 @@ class Simulato:
             import re
             dois = re.findall(r"DOI: (\S+)", prompt)
             return json.dumps({"digest": "Testo di prova del digest.", "righe": {d: "Riga di prova." for d in dois}})
+        if "FORMATO_JSON_SCHEDA" in prompt:
+            import re
+            corpo = prompt.split("<documento>")[-1].split("</documento>")[0]
+            m = re.search(r"\[p\. (\d+)\]\n(.+)", corpo)
+            pagina, riga = (int(m.group(1)), m.group(2)) if m else (1, "")
+            frase = " ".join(riga.split()[:10])
+            return json.dumps({"schede": [{
+                "titolo": "Procedura di prova", "area": "comunicazione", "definizione": "Risposta di prova.",
+                "tipo": "procedura", "avanza": "criterio", "target": {"esempio": True, "elenco": ["Uno", "Due"]},
+                "fasi": [
+                    {"nome": "Baseline", "condizione": "baseline",
+                     "strumenti": [{"tipo": "trial", "nome": "Risposta", "prove": 3}], "prompt": [], "criterio": None},
+                    {"nome": "Intervento", "condizione": "intervento",
+                     "strumenti": [{"tipo": "trial", "nome": "Risposta", "prove": 3}],
+                     "prompt": [{"livello": "pt", "tipo": "fisico", "descrizione": "guido la mano"}],
+                     "sfuma": "ritardo-costante", "ritardo": 3, "rinforzo": {"tipo": "continuo"},
+                     "criterio": {"strumento": "Risposta", "soglia": 80, "unita": "percento", "verso": "almeno",
+                                  "sedute": 2}},
+                ],
+                "prove": [{"campo": "definizione", "frase": frase, "pagina": pagina, "sezione": "Method"}],
+                "da_verificare": [], "non_importato": ["Accordo fra osservatori"],
+            }], "motivo": ""})
         if "TAG:" in prompt:
             return ("## Obiettivo\nTesto di prova.\n\n## Partecipanti e setting\nNon indicato.\n\n"
                     "## Risultati\nTesto di prova.\n\nTAG: stereotipia vocale, RIRD, autismo")
