@@ -33,6 +33,8 @@ import libreria as lib  # noqa: E402
 import report  # noqa: E402
 import ricerca  # noqa: E402
 import riviste  # noqa: E402
+import raccoglitore  # noqa: E402
+import scaricatore  # noqa: E402
 
 logging.getLogger("pypdf").setLevel(logging.ERROR)
 
@@ -86,6 +88,7 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     filtri = lib.valori_filtri()
     topics = lib.elenco_topic()
     ctx.setdefault("attivo", "")
+    ctx.setdefault("libreria_assente", None if lib.disponibile() else str(lib.LIBRERIA))
     return T.TemplateResponse(request, nome, {"filtri": filtri, "topics": topics, **ctx})
 
 
@@ -116,6 +119,15 @@ def lavoro(funzione, *args, **kwargs) -> str:
 
     threading.Thread(target=corri, daemon=True).start()
     return jid
+
+
+def lavori_in_corso() -> bool:
+    return any(x["stato"] == "in corso" for x in LAVORI.values()) or ia.CODA.stato == "in corso"
+
+
+@app.exception_handler(lib.LibreriaNonTrovata)
+def libreria_non_trovata(request: Request, e: lib.LibreriaNonTrovata):
+    return JSONResponse({"errore": str(e)}, status_code=409)
 
 
 @app.get("/api/lavori/{jid}")
@@ -157,12 +169,18 @@ def libreria_pagina(request: Request, raccolta: str = "", stato: str = "", q: st
     if stato == "verificare":
         titolo, sotto = "Da verificare", "Articoli che non ho riconosciuto con sicurezza: aprili per confermarli."
     elif stato == "procurare":
-        titolo, sotto = "Da procurare", "Articoli di cui manca il PDF: aprili e trascina il file quando lo hai."
+        titolo, sotto = "Da procurare", "Articoli di cui manca il PDF: cerco da solo le copie gratuite, oppure trascina il file nella loro scheda."
     elif raccolta:
         titolo, sotto = raccolta, "Raccolta"
     else:
         titolo, sotto = "Tutta la libreria", "Tutti gli articoli che hai salvato"
     filtri_attivi = bool(q or tag or rivista or anni)
+    if stato == "procurare":
+        for x in articoli:
+            try:
+                x["ricerca_pdf"] = lib.leggi_meta(lib.LIBRERIA / x["cartella"]).get("ricerca_pdf") or {}
+            except (OSError, ValueError):
+                x["ricerca_pdf"] = {}
     return pagina(request, "libreria.html", attivo=f"r:{raccolta}" if raccolta else (f"s:{stato}" if stato else "libreria"),
                   articoli=articoli, titolo=titolo, sotto=sotto, raccolta=raccolta, stato=stato, q=q,
                   tag_scelti=tag or [], rivista=rivista, anno_da=anno_da, anno_a=anno_a, filtri_attivi=filtri_attivi)
@@ -177,6 +195,7 @@ def articolo_pagina(request: Request, uid: str):
     meta = lib.leggi_meta(cartella)
     info_testo = tx.estrai(cartella)
     return pagina(request, "articolo.html", a=a, meta=meta, ha_pdf=bool(lib.trova_pdf(cartella)),
+                  ricerca_pdf=meta.get("ricerca_pdf") or {}, attesa=raccoglitore.stato(uid),
                   attivo=f"r:{a['topic']}", scansionato=info_testo.get("scansionato"),
                   n_pagine=info_testo.get("n_pagine"), sospesa=ia.traduzione_in_sospeso(cartella),
                   motore=motori.attivo().nome, preset=ia.PRESET)
@@ -235,7 +254,9 @@ def report_pagina(request: Request, giorno: str = ""):
 def impostazioni_pagina(request: Request):
     import pianifica
     return pagina(request, "impostazioni.html", attivo="impostazioni", imp=impostazioni.leggi(),
-                  riviste=riviste.elenco(), agente=pianifica.caricato(), motori_stato=motori.stati())
+                  riviste=riviste.elenco(), agente=pianifica.caricato(), motori_stato=motori.stati(),
+                  cartella=str(lib.LIBRERIA), cartella_leggibile=lib.percorso_leggibile(lib.LIBRERIA),
+                  predefinita=lib.LIBRERIA == lib.LIBRERIA_PREDEFINITA)
 
 
 # --------------------------------------------------------------------------- #
@@ -406,12 +427,6 @@ async def aggiungi_da_report(request: Request):
     ris = ricerca.Risultato(title=art["title"], authors=art["authors"], year=art.get("year"), journal=art["rivista"],
                             doi=art["doi"], abstract=art.get("abstract", ""), fonti=["Report riviste"],
                             pmcid=art.get("pmcid") or "")
-    ricerca.arricchisci_europepmc([ris])
-    # link PDF liberi da OpenAlex (per DOI)
-    try:
-        ris.pdf_urls = ricerca.pdf_openalex(ris.doi)
-    except Exception:
-        pass
     topic = lib.crea_topic(d.get("topic") or lib.TOPIC_DEFAULT)
     return {"lavoro": lavoro(ricerca.aggiungi_risultati, [ris], topic, d.get("tags", []), "Report " + d["giorno"])}
 
@@ -429,7 +444,8 @@ async def salva_impostazioni(request: Request):
     import pianifica
     d = await request.json()
     prima = impostazioni.leggi()
-    nuove = {k: d[k] for k in ("email_unpaywall", "openalex_api_key", "report_attivo", "report_ora", "motore_ia") if k in d}
+    nuove = {k: d[k] for k in ("email_unpaywall", "openalex_api_key", "report_attivo", "report_ora", "motore_ia",
+                               "riprova_pdf") if k in d}
     impostazioni.salva(nuove)
     messaggio = "Impostazioni salvate"
     cambiato = any(k in nuove and nuove[k] != prima.get(k) for k in ("report_attivo", "report_ora"))
@@ -476,6 +492,109 @@ def ricostruisci():
 def apri_cartella():
     subprocess.run(["open", str(lib.LIBRERIA)], check=False)
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------- #
+# API: PDF gratuiti (nuovo tentativo, copia da aprire nel browser)
+# --------------------------------------------------------------------------- #
+
+@app.post("/api/pdf/cerca")
+async def pdf_cerca(request: Request):
+    """Cerca di nuovo i PDF: di tutti gli articoli da procurare, o solo di quelli indicati."""
+    try:
+        d = await request.json()
+    except Exception:
+        d = {}
+    lib.richiedi_disponibile()
+    return {"lavoro": lavoro(scaricatore.cerca_mancanti, d.get("uids"))}
+
+
+@app.post("/api/articolo/{uid}/cerca-pdf")
+def articolo_cerca_pdf(uid: str):
+    _art(uid)
+    return {"lavoro": lavoro(scaricatore.cerca_per_articolo, uid)}
+
+
+@app.post("/api/articolo/{uid}/apri-copia")
+def apri_copia_gratuita(uid: str):
+    """Apre nel browser la copia gratuita e aspetta il PDF nella cartella Download."""
+    a = _art(uid)
+    meta = lib.leggi_meta(lib.LIBRERIA / a["cartella"])
+    url = (meta.get("ricerca_pdf") or {}).get("link_gratuito")
+    if not url and meta.get("pmcid"):
+        url = f"https://pmc.ncbi.nlm.nih.gov/articles/{meta['pmcid']}/"
+    if not url:
+        return JSONResponse({"errore": "Non conosco una copia gratuita di questo articolo."}, status_code=404)
+    subprocess.run(["open", url], check=False)
+    return raccoglitore.attendi(uid)
+
+
+@app.get("/api/articolo/{uid}/attesa")
+def attesa_download(uid: str):
+    return raccoglitore.stato(uid)
+
+
+@app.post("/api/articolo/{uid}/attesa/annulla")
+def annulla_attesa(uid: str):
+    raccoglitore.annulla(uid)
+    return {"ok": True}
+
+
+# --------------------------------------------------------------------------- #
+# API: cartella della libreria
+# --------------------------------------------------------------------------- #
+
+def _dialogo_cartella(iniziale: str) -> str | None:
+    """Finestra di macOS per scegliere una cartella (si possono anche creare cartelle nuove)."""
+    try:
+        import webview
+        if webview.windows:   # dentro ABA Libreria.app: finestra nativa della app
+            scelta = webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER, directory=iniziale)
+            return scelta[0] if scelta else None
+    except Exception:
+        logging.exception("Finestra di scelta cartella non disponibile, uso AppleScript")
+    # avvio di riserva nel browser: finestra di macOS tramite AppleScript
+    script = ('POSIX path of (choose folder with prompt "Scegli la cartella dove salvare gli articoli" '
+              f'default location (POSIX file "{iniziale}"))')
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=900)
+    if r.returncode != 0:      # annullato
+        return None
+    return r.stdout.strip().rstrip("/") or None
+
+
+@app.post("/api/libreria/scegli")
+def scegli_cartella_libreria():
+    iniziale = str(lib.LIBRERIA.parent if lib.LIBRERIA.parent.is_dir() else Path.home())
+    scelta = _dialogo_cartella(iniziale)
+    if not scelta:
+        return {"annullato": True}
+    return {**lib.valuta_cartella(scelta), "n_attuali": lib.valori_filtri()["totale"]}
+
+
+@app.post("/api/libreria/cambia")
+async def cambia_cartella_libreria(request: Request):
+    d = await request.json()
+    modo = d.get("modo")                       # "sposta" | "usa"
+    p = Path(d.get("percorso") or "").expanduser()
+    if not p.is_absolute() or modo not in ("sposta", "usa"):
+        return JSONResponse({"errore": "Cartella non valida."}, status_code=400)
+    if lavori_in_corso():
+        return JSONResponse({"errore": "Sto ancora lavorando (download, ricerca o riassunti): riprova quando ho finito."},
+                            status_code=409)
+    if not p.exists():                         # sottocartella proposta da me: la creo
+        if not p.parent.is_dir() or lib.valuta_cartella(str(p.parent))["tipo"] == "errore":
+            return JSONResponse({"errore": "Non posso creare la cartella lì."}, status_code=400)
+        p.mkdir()
+    v = lib.valuta_cartella(str(p))
+    if v["tipo"] == "errore":
+        return JSONResponse({"errore": v["motivo"]}, status_code=400)
+    if v["tipo"] == "attuale":
+        return {"lavoro": lavoro(lambda avanzamento: {"articoli": lib.valori_filtri()["totale"], "nuova": str(p)})}
+    if v["tipo"] == "altro":
+        return JSONResponse({"errore": "La cartella contiene altri file: scegline una vuota."}, status_code=400)
+    if modo == "sposta" and lib.disponibile():
+        return {"lavoro": lavoro(lib.sposta_libreria, p)}
+    return {"lavoro": lavoro(lambda avanzamento: {"articoli": lib.imposta_cartella(p), "nuova": str(p)})}
 
 
 # --------------------------------------------------------------------------- #
@@ -632,8 +751,7 @@ def stato():
 
 @app.on_event("startup")
 def all_avvio():
-    if not lib.DB_PATH.exists():
-        lib.ricostruisci_catalogo()
+    lib.allinea_catalogo()   # catalogo mancante o di un'altra cartella: lo ricostruisco
     riviste.elenco()  # crea l'elenco predefinito al primo avvio
     # Recupero: se il report programmato è saltato (Mac spento), lo faccio ora in background
     if impostazioni.leggi().get("report_attivo", True) and report.serve_recupero(24):

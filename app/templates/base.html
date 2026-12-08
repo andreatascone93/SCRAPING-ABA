@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titolo %}ABA Libreria{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css?v=5">
+<link rel="stylesheet" href="/static/style.css?v=6">
 <link rel="icon" href="/static/icona.png">
 </head>
 <body>
@@ -41,12 +41,16 @@
   </aside>
 
   <main class="contenuto" id="contenuto">
+    {% if libreria_assente %}
+    <div class="pagina" style="padding-bottom:0"><div class="avviso rosso" style="margin:0">{{ icon('attenzione') }}<div><b>Non trovo la cartella della libreria</b> ({{ libreria_assente }}).
+      Se è su un disco esterno o in iCloud Drive, controlla che sia collegato. Altrimenti <a href="/impostazioni#cartella" style="color:var(--accento);font-weight:600">scegli un'altra cartella</a>.</div></div></div>
+    {% endif %}
     {% block contenuto %}{% endblock %}
   </main>
   {# Spazio riservato al futuro pannello di chat/sintesi (passo 4) #}
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="/static/app.js?v=5"></script>
+<script src="/static/app.js?v=6"></script>
 {% block script %}{% endblock %}
 </body>
 </html>

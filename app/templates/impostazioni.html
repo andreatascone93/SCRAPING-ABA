@@ -5,6 +5,24 @@
 <div class="pagina" style="max-width:860px">
   <div class="intestazione"><div class="titoli"><div class="sopratitolo">ABA Libreria</div><h1>Impostazioni</h1></div></div>
 
+  <section class="riquadro" id="cartella">
+    <h3>{{ icon('cartella') }} Dove salvo gli articoli</h3>
+    <p class="descr">Ogni PDF che scarico o importi finisce sempre qui, ordinato per raccolta: <b>Raccolta › Anno_Autori_Titolo_Rivista</b>.</p>
+    <div class="cartella-scelta">
+      <div class="cartella-icona">{{ icon('cartella') }}</div>
+      <div class="info">
+        <b>{{ cartella_leggibile[-1] }}</b>
+        <div class="percorso">{% for parte in cartella_leggibile %}<span>{{ parte }}</span>{% endfor %}</div>
+        <small>{% if libreria_assente %}Non la trovo: se è su un disco esterno collegalo, oppure scegline un'altra.
+          {% else %}{{ filtri.totale }} {{ 'articolo' if filtri.totale == 1 else 'articoli' }}{% if predefinita %} · cartella predefinita{% endif %}{% endif %}</small>
+      </div>
+      <div class="pulsanti">
+        <button class="btn" onclick="api('/api/apri-cartella', {})" {{ 'disabled' if libreria_assente }}>Apri nel Finder</button>
+        <button class="btn primario" id="cambia-cartella" onclick="scegliCartella(this)">{{ icon('cartella') }}Cambia cartella…</button>
+      </div>
+    </div>
+  </section>
+
   <section class="riquadro" id="ia">
     <h3>{{ icon('scintilla') }} Intelligenza artificiale</h3>
     <p class="descr">Per riassunti, traduzioni e domande uso il tuo abbonamento Claude, senza chiavi a pagamento.</p>
@@ -69,12 +87,24 @@
     </div>
   </section>
 
-  <section class="riquadro">
+  <section class="riquadro" id="pdf">
     <h3>{{ icon('scarica') }} Download dei PDF gratuiti</h3>
-    <p class="descr">Servizi gratuiti e legali che mi aiutano a trovare copie open access degli articoli. Sono facoltativi.</p>
-    <div class="campo" style="margin-bottom:16px"><label for="email">Email per Unpaywall</label>
+    <p class="descr">Scarico il PDF ogni volta che ne esiste una copia gratuita e legale. Cerco in quest'ordine:</p>
+    <div class="fonti-pdf">
+      <span class="chip" style="--h:160">PubMed Central</span><span class="chip" style="--h:200">OpenAlex</span>
+      <span class="chip" style="--h:30">Unpaywall</span><span class="chip" style="--h:260">Semantic Scholar</span>
+      <span class="chip" style="--h:100">ERIC</span><span class="chip" style="--h:340">Sito dell'editore</span>
+      <span class="chip" style="--h:180">Europe PMC</span>
+    </div>
+    <p class="muto piccolo" style="margin:10px 0 4px">Niente Sci-Hub né siti pirata. Controllo sempre che il file sia davvero l'articolo (non un supplemento o una pagina di accesso).</p>
+    <div class="riga-imp">
+      <div class="info"><b>Riprova ogni giorno gli articoli da procurare</b>
+        <small>Insieme al report: con il tempo molti articoli diventano gratuiti (per esempio dopo 12 mesi su PubMed Central). Al massimo 25 al giorno, ognuno una volta a settimana.</small></div>
+      <label class="interruttore"><input type="checkbox" id="riprova_pdf" {{ 'checked' if imp.riprova_pdf }} onchange="salvaRiprova(this)"><span></span></label>
+    </div>
+    <div class="campo" style="margin:14px 0 16px"><label for="email">Email per Unpaywall <span class="muto piccolo">(consigliata)</span></label>
       <input type="email" id="email" value="{{ imp.email_unpaywall }}" placeholder="nome@esempio.it">
-      <span class="aiuto">Unpaywall è gratuito ma chiede un indirizzo email in ogni richiesta, solo per sapere chi lo usa. Non manda messaggi. Se lo lasci vuoto, lo salto.</span></div>
+      <span class="aiuto">Unpaywall è gratuito ma vuole un indirizzo email nelle richieste, solo per sapere chi lo usa: non manda messaggi. Con l'email trovo qualche PDF in più; se lo lasci vuoto, lo salto.</span></div>
     <div class="campo"><label for="chiave">Chiave OpenAlex (facoltativa)</label>
       <input type="password" id="chiave" value="{{ imp.openalex_api_key }}" placeholder="Incolla qui la chiave">
       <span class="aiuto">Senza chiave OpenAlex a volte rallenta le ricerche. Una chiave gratuita si chiede su openalex.org/settings/api.</span></div>
@@ -82,8 +112,7 @@
   </section>
 
   <section class="riquadro">
-    <h3>{{ icon('cartella') }} Libreria</h3>
-    <div class="riga-imp"><div class="info"><b>Apri la cartella della libreria</b><small>Le cartelle con i PDF e i metadati: sono loro l'archivio vero.</small></div><button class="btn" onclick="api('/api/apri-cartella', {})">Apri nel Finder</button></div>
+    <h3>{{ icon('libri') }} Catalogo</h3>
     <div class="riga-imp"><div class="info"><b>Ricostruisci il catalogo</b><small>Se hai spostato o modificato cartelle a mano, rileggo tutto.</small></div><button class="btn" onclick="ricostruisci(this)">{{ icon('aggiorna') }}Ricostruisci</button></div>
   </section>
 </div>
@@ -122,6 +151,73 @@ async function salvaServizi() {
   try { const r = await api("/api/impostazioni", { email_unpaywall: document.getElementById("email").value.trim(), openalex_api_key: document.getElementById("chiave").value.trim() }); toast(r.messaggio); }
   catch (e) { toast(e.message); }
 }
+async function salvaRiprova(el) {
+  try { await api("/api/impostazioni", { riprova_pdf: el.checked }); toast(el.checked ? "Riprovo ogni giorno i PDF mancanti" : "Non riprovo più in automatico"); }
+  catch (e) { toast(e.message); }
+}
+
+// ---- Cartella della libreria ----
+const N_ARTICOLI = {{ filtri.totale }};
+function percorsoHtml(parti) { return parti.map(p => `<span>${esc(p)}</span>`).join(""); }
+async function scegliCartella(btn) {
+  btn.disabled = true;
+  let v;
+  try { v = await api("/api/libreria/scegli", {}); }
+  catch (e) { toast(e.message, 6000); btn.disabled = false; return; }
+  btn.disabled = false;
+  if (v.annullato) return;
+  if (v.tipo === "attuale") return toast("È già la cartella della libreria");
+  dialogoCartella(v);
+}
+function dialogoCartella(v) {
+  const d = document.createElement("dialog");
+  d.className = "dialogo largo";
+  const percorso = v.tipo === "altro" ? v.sottocartella : v.percorso;
+  const leggibile = v.tipo === "altro" ? v.leggibile_sottocartella : v.leggibile;
+  const icona = `<svg class="ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>`;
+  let corpo = "", scelte = [];
+  if (v.tipo === "errore") {
+    corpo = `<div class="avviso giallo" style="margin:14px 0 0"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/></svg><div>${esc(v.motivo)}</div></div>`;
+  } else {
+    if (v.tipo === "altro") corpo = `<p class="muto">Questa cartella contiene già altri file. Per tenere tutto in ordine creo dentro una cartella apposta:</p>`;
+    if (v.tipo === "libreria") corpo = `<p class="muto">Qui c'è già una libreria con <b>${v.n_articoli}</b> ${v.n_articoli === 1 ? "articolo" : "articoli"}.</p>`;
+    if (v.tipo === "vuota") corpo = `<p class="muto">La cartella è vuota.</p>`;
+    corpo += `<div class="cartella-scelta piccola"><div class="cartella-icona">${icona}</div><div class="info"><b>${esc(leggibile[leggibile.length - 1])}</b><div class="percorso">${percorsoHtml(leggibile)}</div></div></div>`;
+    if (N_ARTICOLI > 0) {
+      const n = `${N_ARTICOLI} ${N_ARTICOLI === 1 ? "articolo" : "articoli"}`;
+      scelte = v.tipo === "libreria"
+        ? [["usa", "Usa questa libreria", `I tuoi ${n} attuali restano dove sono: potrai tornarci quando vuoi.`],
+           ["sposta", `Unisci: sposta qui anche i miei ${n}`, "Sposto PDF, riassunti e note. Nella vecchia cartella non resta niente."]]
+        : [["sposta", `Sposta qui i miei ${n}`, "Sposto PDF, riassunti, traduzioni e note. Nella vecchia cartella non resta niente."],
+           ["usa", "Inizia una libreria nuova, vuota", `I ${n} restano nella cartella attuale: potrai tornarci quando vuoi.`]];
+      corpo += `<div class="scelte">${scelte.map(([val, tit, sub], i) => `<label class="scelta"><input type="radio" name="modo" value="${val}" ${i === 0 ? "checked" : ""}><span><b>${esc(tit)}</b>${i === 0 ? ' <span class="badge b-oa">Consigliato</span>' : ""}<small>${esc(sub)}</small></span></label>`).join("")}</div>`;
+    }
+  }
+  d.innerHTML = `<h3>${v.tipo === "errore" ? "Questa cartella non va bene" : "Salvare gli articoli qui?"}</h3>${corpo}
+    <div class="avanzamento nascosto" id="av-cartella" style="margin-top:14px"></div>
+    <div class="piede-dialogo">
+      <button class="btn leggero" data-a="annulla">Annulla</button>
+      ${v.tipo === "errore" ? `<button class="btn primario" data-a="altra">Scegli un'altra cartella</button>` : `<button class="btn primario" data-a="ok">Conferma</button>`}
+    </div>`;
+  document.body.appendChild(d); d.showModal();
+  d.addEventListener("close", () => d.remove());
+  d.querySelector('[data-a="annulla"]').onclick = () => d.close();
+  const altra = d.querySelector('[data-a="altra"]');
+  if (altra) altra.onclick = () => { d.close(); scegliCartella(document.getElementById("cambia-cartella")); };
+  const ok = d.querySelector('[data-a="ok"]');
+  if (ok) ok.onclick = async () => {
+    const modo = (d.querySelector("input[name=modo]:checked") || {}).value || "usa";
+    d.querySelectorAll("button, input").forEach(x => x.disabled = true);
+    try {
+      const { lavoro } = await api("/api/libreria/cambia", { percorso, modo });
+      const r = await seguiLavoro(lavoro, d.querySelector("#av-cartella"));
+      d.close();
+      toast(modo === "sposta" && N_ARTICOLI ? `Fatto: ${r.articoli} articoli nella nuova cartella` : "Fatto: da ora salvo gli articoli lì", 4000);
+      setTimeout(() => location.reload(), 1200);
+    } catch (e) { toast(e.message, 7000); d.querySelectorAll("button, input").forEach(x => x.disabled = false); }
+  };
+}
+
 async function rivista(azione, issn, valore) {
   if (azione === "rimuovi" && !confirm("Smetto di seguire questa rivista?")) return;
   await api("/api/riviste", { azione, issn, valore });

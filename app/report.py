@@ -7,6 +7,8 @@ Funziona anche ad app chiusa (lanciato alle 20:00 da launchd, vedi pianifica.py)
   esecuzione riuscita (include online-first / early view). Primo giro: 30 giorni.
 - Un DOI già segnalato non viene mai ripetuto (tabella in dati/report.db).
 - Scrive Report/AAAA-MM-GG.md (leggibile) e Report/AAAA-MM-GG.json (per l'app).
+- Riprova a scaricare i PDF degli articoli "da procurare" (al massimo 25 al giorno, ognuno
+  non più di una volta a settimana): con il tempo molte copie diventano gratuite.
 - Notifica macOS a fine lavoro. Errori in logs/report.log.
 """
 
@@ -142,6 +144,9 @@ def _md(report: dict) -> str:
         righe.append(f"{n} articoli nuovi da {report['riviste_controllate']} riviste controllate.")
     for err in report.get("errori", []):
         righe.append(f"\n> ⚠️ {err}")
+    if report.get("pdf_trovati"):
+        righe += ["", "## PDF trovati per gli articoli da procurare", ""]
+        righe += [f"- {x['titolo']}" + (f" (da {x['fonte']})" if x.get("fonte") else "") for x in report["pdf_trovati"]]
     per_rivista: dict[str, list[dict]] = {}
     for a in report["articoli"]:
         per_rivista.setdefault(a["rivista"], []).append(a)
@@ -177,6 +182,7 @@ def salva_report(report: dict) -> Path:
         prec["riviste_controllate"] = report["riviste_controllate"]
         prec["generato"] = report["generato"]
         prec["sintesi"] = report.get("sintesi") or prec.get("sintesi")
+        prec["pdf_trovati"] = (prec.get("pdf_trovati") or []) + (report.get("pdf_trovati") or [])
         report = prec
     jpath.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     md = REPORT_DIR / f"{giorno}.md"
@@ -189,8 +195,21 @@ def notifica(titolo: str, testo: str) -> None:
     subprocess.run(["osascript", "-e", script], check=False, capture_output=True)
 
 
+def riprova_pdf_mancanti() -> list[dict]:
+    """PDF trovati oggi per articoli che erano "da procurare"."""
+    import impostazioni
+    import scaricatore
+    if not impostazioni.leggi().get("riprova_pdf", True) or not lib.disponibile():
+        return []
+    esiti = scaricatore.cerca_mancanti(giorni=7, limite=25)
+    trovati = [{"uid": e["uid"], "titolo": e["titolo"], "fonte": e.get("fonte")} for e in esiti if e["stato"] == "scaricato"]
+    log.info("PDF mancanti: %d controllati, %d trovati", len(esiti), len(trovati))
+    return trovati
+
+
 def esegui(notifiche: bool = True) -> dict:
     inizio = datetime.now()
+    lib.allinea_catalogo()
     ultima = ultima_riuscita()
     dal = (ultima.date() - timedelta(days=1)) if ultima else (inizio.date() - timedelta(days=GIORNI_PRIMO_GIRO))
     log.info("Report: cerco novità dal %s", dal)
@@ -246,6 +265,11 @@ def esegui(notifiche: bool = True) -> dict:
         report["sintesi"] = riassunto_ia(nuovi)
     except Exception:
         log.exception("Sintesi IA non riuscita")
+    try:
+        report["pdf_trovati"] = riprova_pdf_mancanti()
+    except Exception:
+        log.exception("Nuovo tentativo sui PDF mancanti non riuscito")
+        report["pdf_trovati"] = []
     percorso = salva_report(report)
 
     tutto_ko = elenco and len(errori) == len(elenco)
@@ -259,6 +283,8 @@ def esegui(notifiche: bool = True) -> dict:
         affini = sum(bool(a["topic_affini"]) for a in nuovi)
         testo = (f"{len(nuovi)} articoli nuovi" + (f", {affini} affini ai tuoi topic" if affini else "")
                  if nuovi else "Nessun articolo nuovo oggi")
+        if n_pdf := len(report["pdf_trovati"]):
+            testo += f" · {n_pdf} PDF trovati per articoli da procurare"
         notifica("ABA Libreria – Report del giorno", testo)
     log.info("Report scritto in %s (%d nuovi, %d errori)", percorso, len(nuovi), len(errori))
     return {"percorso": str(percorso), "nuovi": len(nuovi), "errori": errori, "riviste": len(elenco)}

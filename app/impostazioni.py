@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 
 FILE = Path(__file__).resolve().parent.parent / "impostazioni.json"
-PREDEFINITE = {"email_unpaywall": "", "openalex_api_key": "", "report_attivo": True, "report_ora": "20:00", "motore_ia": "claude"}
+PREDEFINITE = {"email_unpaywall": "", "openalex_api_key": "", "report_attivo": True, "report_ora": "20:00", "motore_ia": "claude",
+               "cartella_libreria": "",      # vuota = ~/ABA Libreria/Libreria
+               "riprova_pdf": True}          # ogni giorno, col report, riprovo i PDF degli articoli da procurare
 
 
 def leggi() -> dict:

@@ -53,6 +53,11 @@
   <h3>{{ a.title or 'Senza titolo' }}</h3>
   <div class="autori">{{ autori_breve(a.authors) or 'Autori non indicati' }}</div>
   <div class="fonte">{% if a.year %}<span>{{ a.year }}</span>{% endif %}{% if a.year and a.journal %}<span>·</span>{% endif %}{% if a.journal %}<span class="rivista">{{ a.journal }}</span>{% endif %}</div>
+  {% if a.da_procurare and a.ricerca_pdf is defined %}{% set r = a.ricerca_pdf %}
+    {% if r.stato == 'gratis da scaricare a mano' %}<div class="nota-pdf gratis">Gratis su {{ r.fonte_link or 'PubMed Central' }}: aprilo e scaricalo dal browser</div>
+    {% elif r.stato %}<div class="nota-pdf">Nessuna copia gratuita al {{ r.data[8:10] }}/{{ r.data[5:7] }}</div>
+    {% else %}<div class="nota-pdf">PDF non ancora cercato</div>{% endif %}
+  {% endif %}
   {% if a.tags %}<div class="piede-scheda">{% for t in a.tags[:5] %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}</span>{% endfor %}{% if a.tags|length > 5 %}<span class="muto piccolo">+{{ a.tags|length - 5 }}</span>{% endif %}</div>{% endif %}
 </a>
 {%- endmacro %}

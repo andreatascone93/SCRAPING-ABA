@@ -12,6 +12,19 @@
     {% if raccolta %}<a class="btn" href="/cerca?raccolta={{ raccolta|urlencode }}">{{ icon('cerca') }}Trova articoli per questa raccolta</a>{% endif %}
   </div>
 
+  {% if stato == 'procurare' and articoli %}
+  <div class="riquadro" id="box-mancanti" style="margin-bottom:22px">
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+      <div class="cartella-icona">{{ icon('scarica') }}</div>
+      <div style="flex:1;min-width:240px"><h3 style="margin:0 0 2px">Cerco di nuovo i PDF gratuiti?</h3>
+        <div class="muto piccolo">Provo PubMed Central, OpenAlex, Unpaywall, Semantic Scholar, ERIC e i siti degli editori per {{ articoli|length }} {{ 'articolo' if articoli|length == 1 else 'articoli' }}. Lo faccio anche da solo ogni giorno, insieme al report.</div></div>
+      <button class="btn primario" id="cerca-tutti" onclick="cercaTutti(this)">{{ icon('aggiorna') }}Cerca i PDF</button>
+    </div>
+    <div class="avanzamento nascosto" id="av-mancanti" style="margin-top:16px"></div>
+    <div id="esiti-mancanti"></div>
+  </div>
+  {% endif %}
+
   <form class="filtri" method="get" id="filtri">
     {% if raccolta %}<input type="hidden" name="raccolta" value="{{ raccolta }}">{% endif %}
     {% if stato %}<input type="hidden" name="stato" value="{{ stato }}">{% endif %}
@@ -51,6 +64,27 @@
 {% endblock %}
 {% block script %}
 <script>
+async function cercaTutti(btn) {
+  btn.disabled = true;
+  const box = document.getElementById("esiti-mancanti");
+  box.innerHTML = "";
+  try {
+    const { lavoro } = await api("/api/pdf/cerca", {});
+    const esiti = await seguiLavoro(lavoro, document.getElementById("av-mancanti"));
+    const n = s => esiti.filter(e => e.stato === s).length;
+    const ico = { scaricato: '<span class="badge b-pdf">Scaricato</span>', "gratis da scaricare a mano": '<span class="badge b-oa">Gratis, dal browser</span>',
+                  "nessuna copia gratuita": '<span class="badge b-neutro">Non gratuito</span>', errore: '<span class="badge b-verificare">Errore</span>' };
+    box.innerHTML = `<div class="avviso ${n("scaricato") ? "verde" : "blu"}" style="margin:16px 0 0"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+      <div><b>${n("scaricato")} PDF scaricati</b> su ${esiti.length}.
+      ${n("gratis da scaricare a mano") ? ` ${n("gratis da scaricare a mano")} si leggono gratis ma il sito vuole il browser: aprili dalla loro scheda con “Apri la copia gratuita”.` : ""}
+      ${n("nessuna copia gratuita") ? ` ${n("nessuna copia gratuita")} per ora non hanno una copia gratuita.` : ""}</div></div>
+      <div class="esiti-pdf">${esiti.map(e => `<div class="esito">${ico[e.stato] || ""}<a class="titolo" href="/articolo/${e.uid}">${esc(e.titolo)}</a>
+        <span class="muto piccolo">${e.stato === "scaricato" && e.fonte ? esc(e.fonte) : e.stato === "gratis da scaricare a mano" && e.fonte_link ? esc(e.fonte_link) : ""}</span></div>`).join("")}</div>
+      <div style="margin-top:14px"><button class="btn" onclick="location.reload()">Aggiorna l'elenco</button></div>`;
+  } catch (e) { toast(e.message, 6000); }
+  btn.disabled = false;
+}
+
 function togliTag(t) {
   const u = new URL(location.href);
   const resto = u.searchParams.getAll("tag").filter(x => x !== t);

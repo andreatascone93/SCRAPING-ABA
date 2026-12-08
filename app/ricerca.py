@@ -1,8 +1,7 @@
 """Ricerca di nuovi articoli su fonti ufficiali e gratuite, e download dei soli PDF open access.
 
-Fonti: PubMed (NCBI E-utilities), OpenAlex, ERIC, Crossref. Per i PDF: OpenAlex,
-Unpaywall (serve un'email), archivio Open Access di PubMed Central (dataset ufficiale
-su AWS, individuato tramite Europe PMC), ERIC full text.
+Fonti: PubMed (NCBI E-utilities), OpenAlex, ERIC, Crossref. Per i PDF vedi scaricatore.py
+(PubMed Central, OpenAlex, Unpaywall, Semantic Scholar, ERIC, editore, Europe PMC).
 Nessun aggiramento di paywall: se non esiste una copia libera e legale, l'articolo
 viene salvato come "da procurare".
 """
@@ -385,95 +384,47 @@ def cerca(q: str, anni: tuple[int, int], n: int, fonti: list[str], solo_aba: boo
 
 
 # --------------------------------------------------------------------------- #
-# Download dei PDF open access
+# Download dei PDF open access (il lavoro vero è in scaricatore.py)
 # --------------------------------------------------------------------------- #
 
-def _unpaywall(doi: str) -> list[str]:
-    email = impostazioni.leggi().get("email_unpaywall", "").strip()
-    if not doi or not email:
-        return []
-    try:
-        r = S.get(f"https://api.unpaywall.org/v2/{doi}", params={"email": email}, timeout=TIMEOUT)
-        if r.status_code != 200:
-            return []
-        d = r.json()
-        urls = []
-        for loc in [d.get("best_oa_location")] + (d.get("oa_locations") or []):
-            if loc and loc.get("url_for_pdf") and loc["url_for_pdf"] not in urls:
-                urls.append(loc["url_for_pdf"])
-        return urls
-    except Exception:
-        return []
-
-
-def _pdf_pmc_oa(pmcid: str) -> list[str]:
-    """PDF dal dataset ufficiale PMC Open Access (https://registry.opendata.aws/ncbi-pmc/)."""
-    base = "https://pmc-oa-opendata.s3.amazonaws.com/"
-    try:
-        r = S.get(base, params={"list-type": "2", "prefix": f"{pmcid}.", "max-keys": "50"}, timeout=TIMEOUT)
-        chiavi = re.findall(r"<Key>([^<]+\.pdf)</Key>", r.text)
-        return [base + k for k in sorted(chiavi, reverse=True)[:1]]  # versione più recente
-    except requests.RequestException:
-        return []
-
-
-def link_pdf(r: Risultato) -> list[str]:
-    urls = list(r.pdf_urls)
-    if r.pmcid and r.pmc_oa:
-        urls += _pdf_pmc_oa(r.pmcid)
-    urls += [u for u in _unpaywall(r.doi) if u not in urls]
-    return urls
-
-
-def scarica_pdf(r: Risultato, cartella_tmp: Path) -> tuple[Path | None, str]:
-    """Prova i link liberi uno alla volta. Ritorna (file PDF, url) oppure (None, "")."""
-    for url in link_pdf(r):
-        try:
-            with S.get(url, timeout=40, stream=True, allow_redirects=True,
-                       headers={"Accept": "application/pdf,*/*;q=0.8"}) as resp:
-                if resp.status_code != 200:
-                    continue
-                dati = bytearray()
-                for blocco in resp.iter_content(1 << 16):
-                    dati += blocco
-                    if len(dati) > 150 * 1024 * 1024:
-                        break
-            # deve essere davvero un PDF (non una pagina HTML di login)
-            if b"%PDF-" not in bytes(dati[:1024]):
-                continue
-            dest = cartella_tmp / f"scaricato_{abs(hash(url))}.pdf"
-            dest.write_bytes(dati)
-            return dest, url
-        except requests.RequestException:
-            continue
-    return None, ""
+def info_download(r: Risultato) -> dict:
+    return {"doi": r.doi, "title": r.title, "pmcid": r.pmcid, "eric_id": r.eric_id, "pdf_urls": r.pdf_urls}
 
 
 def aggiungi_risultati(risultati: list[Risultato], topic: str, tags: list[str], query: str,
                        avanzamento=None) -> list[dict]:
     """Scarica (se possibile) e salva in libreria i risultati scelti."""
+    import scaricatore
+    from importa import hash_file
     esiti = []
     with tempfile.TemporaryDirectory() as tmp:
         for i, r in enumerate(risultati):
+            etichetta = f"{i + 1} di {len(risultati)} · {r.title[:60]}{'…' if len(r.title) > 60 else ''}"
             if avanzamento:
-                avanzamento(i / max(len(risultati), 1), f"{i + 1}/{len(risultati)} · {r.title[:70]}…")
+                avanzamento(i / max(len(risultati), 1), etichetta)
             try:
                 if dup := (lib.esiste_duplicato(r.doi, None) or titoli_libreria().get(normalizza(r.title))):
                     esiti.append({"titolo": r.title, "stato": "già in libreria", "cartella": dup})
                     continue
-                pdf, url = scarica_pdf(r, Path(tmp))
+                messaggio = (lambda m, i=i, e=etichetta: avanzamento(i / max(len(risultati), 1), f"{e} — {m}")) if avanzamento else None
+                esito = scaricatore.trova_e_scarica(info_download(r), Path(tmp), messaggio)
                 meta = {
                     **r.meta(),
+                    "pmcid": r.pmcid or esito.pmcid or None,
+                    "eric_id": r.eric_id or None,
                     "topic": topic, "tags": tags,
                     "source": "Ricerca: " + ", ".join(r.fonti),
                     "search_query": query,
-                    "oa_url": url or None,
+                    "oa_url": esito.url or None,
+                    "pdf_fonte": esito.fonte or None,
+                    "ricerca_pdf": esito.riepilogo(),
                 }
-                if pdf:
-                    from importa import hash_file
-                    meta["file_hash"] = hash_file(pdf)
-                dest = lib.aggiungi_articolo(pdf, meta)
-                esiti.append({"titolo": r.title, "stato": "scaricato" if pdf else "da procurare",
+                if esito.pdf:
+                    meta["file_hash"] = hash_file(esito.pdf)
+                dest = lib.aggiungi_articolo(esito.pdf, meta)
+                esiti.append({"titolo": r.title, "stato": "scaricato" if esito.pdf else "da procurare",
+                              "gratis_a_mano": bool(esito.link_gratuito) and not esito.pdf,
+                              "fonte": esito.fonte, "uid": meta.get("id") or lib.leggi_meta(dest).get("id"),
                               "cartella": str(dest.relative_to(lib.LIBRERIA))})
             except Exception as e:
                 esiti.append({"titolo": r.title, "stato": "errore", "cartella": f"{type(e).__name__}: {e}"})
