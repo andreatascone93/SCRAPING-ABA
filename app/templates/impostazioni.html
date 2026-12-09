@@ -63,6 +63,13 @@
           <span><b>Come Claude Code sul Mac</b><small>Usa il modello scelto nelle impostazioni generali di Claude Code.</small></span></label>
       </div>
     </div>
+    <div class="riga-imp" id="consumi-imp" style="margin-top:16px">
+      <div class="info"><b>Barra dei consumi del piano</b>
+        <small>In basso vedi sempre quanto hai usato della sessione di 5 ore e della settimana, come in claude.ai. La barra si aggiorna da sola
+          ogni volta che l'app usa Claude. Con l'interruttore acceso, mentre l'app è aperta la rileggo anche ogni {{ consumi.ogni_minuti }} minuti
+          chiedendo a Claude una sola parola (consumo minimo). Spento: niente richieste extra, puoi aggiornarla a mano dal pulsante nella barra.</small></div>
+      <label class="interruttore"><input type="checkbox" id="consumi_auto" {{ 'checked' if imp.consumi_auto }} onchange="salvaConsumi(this)"><span></span></label>
+    </div>
     <div class="muto piccolo" style="margin-top:12px">Ogni richiesta resta nel <a href="/elaborazioni#registro" style="color:var(--accento)">registro dell'agente</a>.
       <button class="btn piccolo leggero" onclick="api('/api/ia/registro/apri', {})">Registro tecnico</button></div>
     {% endif %}
@@ -149,6 +156,13 @@ async function prova(mid, b) {
     box.innerHTML = `<div class="avviso giallo"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/></svg><div>${esc(e.message)}${e.dettaglio ? `<details class="dettagli-tecnici"><summary>Dettagli tecnici</summary><pre>${esc(e.dettaglio)}</pre></details>` : ""}</div></div>`;
   }
   b.disabled = false; b.textContent = "Prova";
+}
+async function salvaConsumi(c) {
+  try {
+    await api("/api/impostazioni", { consumi_auto: c.checked });
+    toast(c.checked ? "La barra dei consumi si aggiorna da sola" : "La barra dei consumi non fa più richieste da sola");
+    caricaConsumi(true);
+  } catch (e) { toast(e.message, 5000); c.checked = !c.checked; }
 }
 async function salvaModo(v) {
   try { await api("/api/impostazioni", { claude_modo: v }); toast(v === "veloce" ? "Claude: veloce" : v === "accurato" ? "Claude: più accurato" : "Claude: come Claude Code"); }

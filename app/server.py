@@ -27,6 +27,7 @@ from fastapi.templating import Jinja2Templates
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import attivita  # noqa: E402
+import consumi  # noqa: E402
 import ia  # noqa: E402
 import importa  # noqa: E402
 import impostazioni  # noqa: E402
@@ -120,6 +121,7 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     ctx.setdefault("attivo", "")
     ctx.setdefault("libreria_assente", None if lib.disponibile() else str(lib.LIBRERIA))
     ctx.setdefault("ia_in_corso", attivita.in_corso())
+    ctx.setdefault("consumi", consumi.stato())
     return T.TemplateResponse(request, nome, {"filtri": filtri, "topics": topics, **ctx})
 
 
@@ -546,7 +548,9 @@ async def salva_impostazioni(request: Request):
     d = await request.json()
     prima = impostazioni.leggi()
     nuove = {k: d[k] for k in ("email_unpaywall", "openalex_api_key", "report_attivo", "report_ora", "motore_ia",
-                               "riprova_pdf", "claude_modo") if k in d}
+                               "riprova_pdf", "claude_modo", "consumi_auto") if k in d}
+    if "consumi_auto" in nuove:
+        nuove["consumi_auto"] = bool(nuove["consumi_auto"])
     if "claude_modo" in nuove and nuove["claude_modo"] not in motori.MODI_CLAUDE:
         return JSONResponse({"errore": "Scelta non valida."}, status_code=400)
     impostazioni.salva(nuove)
@@ -822,6 +826,22 @@ async def coda_azione(request: Request):
     elif azione == "pulisci":
         ia.CODA.svuota_finiti()
     return ia.CODA.istantanea()
+
+
+@app.get("/api/consumi")
+def consumi_stato():
+    """Consumi del piano Claude (sessione di 5 ore e settimana) per la barra in basso."""
+    return consumi.stato()
+
+
+@app.post("/api/consumi/aggiorna")
+async def consumi_aggiorna(request: Request):
+    """Rilegge i consumi con una richiesta di una parola. `forza`: chiesto a mano, anche se la lettura è recente."""
+    try:
+        d = await request.json()
+    except Exception:
+        d = {}
+    return consumi.aggiorna(forza=bool(isinstance(d, dict) and d.get("forza")))
 
 
 @app.get("/api/motori")
