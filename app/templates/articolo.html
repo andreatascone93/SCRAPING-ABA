@@ -17,9 +17,10 @@
 
       <div class="azioni">
         {% if ha_pdf %}
-        <button class="btn primario" onclick="apri('anteprima')">{{ icon('occhio') }}Apri in Anteprima</button>
+        <button class="btn primario solo-mac" onclick="apri('anteprima')">{{ icon('occhio') }}Apri in Anteprima</button>
+        <a class="btn primario solo-fuori" href="/file/{{ a.uid }}.pdf" target="_blank" rel="noopener">{{ icon('occhio') }}Apri il PDF</a>
         {% endif %}
-        <button class="btn" onclick="apri('finder')">{{ icon('cartella') }}Mostra nel Finder</button>
+        <button class="btn solo-mac" onclick="apri('finder')">{{ icon('cartella') }}Mostra nel Finder</button>
         {% if a.doi %}<a class="btn" href="https://doi.org/{{ a.doi }}" target="_blank" rel="noopener">{{ icon('esterno') }}Pagina dell'editore</a>{% endif %}
         {% if meta.pmcid %}<a class="btn" href="https://pmc.ncbi.nlm.nih.gov/articles/{{ meta.pmcid }}/" target="_blank" rel="noopener">{{ icon('esterno') }}PubMed Central</a>{% endif %}
       </div>
@@ -31,7 +32,8 @@
         <h3>Manca il PDF</h3>
         {% if r.stato == 'gratis da scaricare a mano' or (meta.pmcid and not r.stato) %}
         <div class="stato-pdf gratis">{{ icon('aperto') }}<div><b>Si legge gratis su {{ r.fonte_link or 'PubMed Central' }}</b>, ma il sito non lascia scaricare il PDF ai programmi.
-          Premi <b>Apri la copia gratuita</b> e scarica il PDF dal browser: lo prendo io dalla cartella Download e lo metto al suo posto.</div></div>
+          <span class="solo-mac">Premi <b>Apri la copia gratuita</b> e scarica il PDF dal browser: lo prendo io dalla cartella Download e lo metto al suo posto.</span>
+          <span class="solo-fuori">Premi <b>Apri la copia gratuita</b>, scarica il PDF e poi caricalo qui sotto: lo metto io al suo posto sul Mac.</span></div></div>
         {% elif r.stato %}
         <div class="stato-pdf">{{ icon('lucchetto') }}<div><b>Non ho trovato una copia gratuita e legale</b>
           <small>Ultimo controllo il {{ r.data[8:10] }}/{{ r.data[5:7] }}/{{ r.data[:4] }}{% if r.tentativi %} · {{ r.tentativi|length }} {{ 'fonte provata' if r.tentativi|length == 1 else 'fonti provate' }}{% endif %} · riprovo da solo ogni settimana</small></div></div>
@@ -39,7 +41,8 @@
         <div class="stato-pdf">{{ icon('cerca') }}<div><b>Non ho ancora cercato il PDF con il nuovo sistema</b><small>Premi “Cerca il PDF gratuito”: provo PubMed Central, OpenAlex, Unpaywall, ERIC e il sito dell'editore.</small></div></div>
         {% endif %}
         <div class="azioni-pdf">
-          {% if gratis %}<button class="btn primario" onclick="apriCopia(this)">{{ icon('esterno') }}Apri la copia gratuita</button>{% endif %}
+          {% if gratis %}<button class="btn primario solo-mac" onclick="apriCopia(this)">{{ icon('esterno') }}Apri la copia gratuita</button>
+          <a class="btn primario solo-fuori" target="_blank" rel="noopener" href="{{ r.link_gratuito or ('https://pmc.ncbi.nlm.nih.gov/articles/' ~ meta.pmcid ~ '/') }}">{{ icon('esterno') }}Apri la copia gratuita</a>{% endif %}
           <button class="btn {{ '' if gratis else 'primario' }}" onclick="cercaPdf(this)">{{ icon('aggiorna') }}{{ 'Cerca di nuovo il PDF' if r.stato else 'Cerca il PDF gratuito' }}</button>
         </div>
         <div class="avanzamento nascosto" id="av-pdf"></div>

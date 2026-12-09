@@ -19,3 +19,6 @@ impostazioni.json
 dati/
 Report/
 logs/
+
+# programmi scaricati sul Mac (es. cloudflared)
+strumenti/
