@@ -371,6 +371,9 @@ class Pagine(_ConCartella):
         app = plistlib.loads((pianifica.AGENTI / "com.abalibreria.server.plist").read_bytes())
         self.assertEqual(app["ProgramArguments"][-2:], [str(self.radice / "app" / "server.py"), "--attendi"])
         self.assertTrue(app["KeepAlive"] and app["RunAtLoad"])
+        # Claude Code ritrova il login dell'abbonamento solo se sa chi è l'utente del Mac
+        self.assertTrue({"HOME", "PATH", "USER", "LOGNAME", "SHELL"} <= set(app["EnvironmentVariables"]))
+        self.assertEqual(app["EnvironmentVariables"][pianifica.VAR_AGENTE], "1")
         pagina = self.c.get("/impostazioni").text
         self.assertIn(INDIRIZZO, pagina)
         self.assertNotIn(TOKEN_TUNNEL, pagina)

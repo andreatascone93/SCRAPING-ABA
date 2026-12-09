@@ -56,6 +56,9 @@ I nomi dei menu sono quelli del pannello di Cloudflare al 9 dicembre 2026.
    codice AUD, email, e nel campo del token incollare il comando copiato al punto 1. Accendere l'interruttore.
 5. **Prova da fuori**: il pulsante bussa all'indirizzo senza login e controlla che risponda la portineria di Cloudflare.
    Poi provare dal telefono con la rete cellulare.
+6. **Claude dall'app in sottofondo**: chiudere la finestra dell'app e, dal telefono, chiedere un riassunto breve.
+   Se risponde "Claude non è collegato" mentre dalla finestra funziona, all'app avviata da launchd manca qualche
+   variabile dell'utente (`USER`, `LOGNAME`, `SHELL`, `TMPDIR`): si vede con `launchctl print gui/$(id -u)/com.abalibreria.server`.
 
 ## Dopo un aggiornamento del codice
 

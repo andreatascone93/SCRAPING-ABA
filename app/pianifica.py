@@ -42,7 +42,7 @@ def _plist(etichetta: str, argomenti: list[str], extra: dict) -> dict:
         "ProgramArguments": [str(UV), "run", "--quiet", "--project", str(BASE_DIR), "python",
                              str(BASE_DIR / "app" / "report.py"), *argomenti],
         "WorkingDirectory": str(BASE_DIR),
-        "EnvironmentVariables": {"PATH": f"{UV.parent}:/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(Path.home())},
+        "EnvironmentVariables": {"PATH": f"{UV.parent}:/usr/bin:/bin:/usr/sbin:/sbin", **_ambiente_utente()},
         "StandardOutPath": str(BASE_DIR / "logs" / "launchd.log"),
         "StandardErrorPath": str(BASE_DIR / "logs" / "launchd.log"),
         "ProcessType": "Background",
@@ -122,6 +122,20 @@ def trova_cloudflared() -> str | None:
     return shutil.which("cloudflared")
 
 
+def _ambiente_utente() -> dict:
+    """Le variabili che identificano l'utente del Mac.
+
+    Claude Code ne ha bisogno per ritrovare il login dell'abbonamento: con le sole HOME e PATH risponde
+    "Not logged in". launchd di solito le fornisce già; qui le scrivo comunque, così non dipende da lui.
+    """
+    import getpass
+    utente = getpass.getuser()
+    ambiente = {"HOME": str(Path.home()), "USER": utente, "LOGNAME": utente, "SHELL": os.environ.get("SHELL") or "/bin/zsh"}
+    if os.environ.get("TMPDIR"):
+        ambiente["TMPDIR"] = os.environ["TMPDIR"]
+    return ambiente
+
+
 def _agente(etichetta: str, comando: list[str], registro: str, ambiente: dict | None = None) -> dict:
     """Un programma che parte al login e che launchd riavvia se si ferma."""
     percorso = f"{UV.parent}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -129,7 +143,7 @@ def _agente(etichetta: str, comando: list[str], registro: str, ambiente: dict | 
         "Label": etichetta,
         "ProgramArguments": comando,
         "WorkingDirectory": str(BASE_DIR),
-        "EnvironmentVariables": {"PATH": percorso, "HOME": str(Path.home()), **(ambiente or {})},
+        "EnvironmentVariables": {"PATH": percorso, **_ambiente_utente(), **(ambiente or {})},
         "StandardOutPath": str(BASE_DIR / "logs" / registro),
         "StandardErrorPath": str(BASE_DIR / "logs" / registro),
         "RunAtLoad": True,
