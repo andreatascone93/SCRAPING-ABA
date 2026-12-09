@@ -45,7 +45,7 @@ function seguiLavoro(id, box, { indeterminato = false, suggerimento = "" } = {})
   const barra = box.querySelector(".barra div"), msg = box.querySelector(".msg"), tempo = box.querySelector(".tempo");
   let primo = true, falliti = 0;
   return new Promise((ok, ko) => {
-    const fine = () => { box.classList.add("nascosto"); segnaNotificato(id); setTimeout(controllaAttivita, 150); };
+    const fine = () => { box.classList.add("nascosto"); segnaNotificato(id); setTimeout(controllaAttivita, 150); setTimeout(() => caricaConsumi(false), 400); };
     const giro = async () => {
       let s;
       try { s = await api(`/api/lavori/${id}`, undefined, "GET"); falliti = 0; }
@@ -72,7 +72,7 @@ function seguiLavoro(id, box, { indeterminato = false, suggerimento = "" } = {})
 // ---------------------------------------------------------------------------
 // Attività dell'agente: indicatore nella barra laterale e avvisi quando un lavoro finisce
 // ---------------------------------------------------------------------------
-const ATTIVITA = { timer: null, avviata: false };
+const ATTIVITA = { timer: null, avviata: false, attivi: 0 };
 const TIPI_AVVISO = ["riassunto", "traduzione", "scheda", "domanda"];
 
 function notificati() {
@@ -102,6 +102,8 @@ async function controllaAttivita() {
   try { d = await api("/api/ia/attivita?n=15", undefined, "GET"); }
   catch (e) { ATTIVITA.timer = setTimeout(controllaAttivita, 15000); return; }
   disegnaIndicatore(d.in_corso);
+  if (ATTIVITA.attivi && !d.in_corso.length) caricaConsumi(false);   // Claude ha appena finito: consumi freschi
+  ATTIVITA.attivi = d.in_corso.length;
   const gia = new Set(notificati()), ora = Date.now();
   for (const v of d.voci) {
     if (!TIPI_AVVISO.includes(v.tipo) || !v.fine || gia.has(v.id) || LAVORI_SEGUITI.has(v.id)) continue;
@@ -113,6 +115,7 @@ async function controllaAttivita() {
 }
 
 function avviaAttivita(inCorso) {
+  ATTIVITA.attivi = (inCorso || []).length;
   disegnaIndicatore(inCorso || []);
   controllaAttivita();
 }
@@ -247,4 +250,175 @@ function mdSemplice(t) {
     else { chiudi(); html += `<p>${inline(l)}</p>`; }
   }
   chiudi(); return html;
+}
+
+// ---------------------------------------------------------------------------
+// Consumi del piano Claude: barra sempre in basso (sessione di 5 ore e settimana)
+// I numeri li dà Claude Code a ogni risposta (vedi app/consumi.py): percentuale usata e orario di azzeramento.
+// ---------------------------------------------------------------------------
+const CONSUMI = { dati: null, giro: null, manuale: false };
+const GIORNI_SETT = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
+const ICO_ATTENZIONE = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/></svg>';
+
+function oraBreve(d) { return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+
+// "oggi alle 18:30", "domani alle 09:00", "giovedì alle 09:00", "il 21/12 alle 09:00"
+function quandoSara(sec, breve = false) {
+  const d = new Date(sec * 1000), oggi = new Date();
+  const giorni = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate())) / 86400000);
+  if (giorni <= 0) return (breve ? "" : "oggi ") + "alle " + oraBreve(d);
+  if (giorni === 1) return "domani alle " + oraBreve(d);
+  if (giorni < 7) return (breve ? GIORNI_SETT[d.getDay()].slice(0, 3) : GIORNI_SETT[d.getDay()]) + " alle " + oraBreve(d);
+  return `il ${d.getDate()}/${d.getMonth() + 1} alle ${oraBreve(d)}`;
+}
+
+// "tra 2 h 10 min", "tra 45 min", "tra 3 giorni e 4 h"
+function traQuanto(sec) {
+  const s = Math.max(0, Math.round(sec - Date.now() / 1000));
+  if (s < 60) return "tra meno di un minuto";
+  const g = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  if (g) return `tra ${g} ${g === 1 ? "giorno" : "giorni"}${h ? ` e ${h} h` : ""}`;
+  if (h) return `tra ${h} h${m ? ` ${String(m).padStart(2, "0")} min` : ""}`;
+  return `tra ${m} min`;
+}
+
+// "adesso", "3 min fa", "2 h fa", "ieri alle 20:04"
+function faQuanto(sec) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - sec));
+  if (s < 90) return "adesso";
+  if (s < 3600) return `${Math.round(s / 60)} min fa`;
+  if (s < 6 * 3600) return `${Math.floor(s / 3600)} h fa`;
+  const d = new Date(sec * 1000), oggi = new Date();
+  if (d.toDateString() === oggi.toDateString()) return "oggi alle " + oraBreve(d);
+  return (Math.round((oggi - d) / 86400000) <= 1 ? "ieri" : `il ${d.getDate()}/${d.getMonth() + 1}`) + " alle " + oraBreve(d);
+}
+
+function scadenzaConsumi(f, breve) {
+  if (f.azzerata) return "riparte da zero al prossimo utilizzo";
+  if (!f.azzera) return "";
+  return (f.livello === "pieno" ? "riparte " : "si azzera ") + quandoSara(f.azzera, breve);
+}
+
+function misuraConsumi(f) {
+  const nota = scadenzaConsumi(f, true);
+  if (f.usato === null) {
+    return `<div class="misura liv-ignoto" title="${esc(f.nome)}: non ancora letto${nota ? ". " + esc(nota[0].toUpperCase() + nota.slice(1)) : ""}">
+      <span class="misura-nome">${esc(f.nome)}</span><span class="misura-traccia"></span>
+      <span class="misura-valore">${nota ? esc(nota) : "non ancora letto"}</span></div>`;
+  }
+  const pieno = f.livello === "pieno", avviso = ["attenzione", "critico", "pieno"].includes(f.livello);
+  const parole = pieno ? "limite raggiunto" : f.livello === "critico" ? "quasi finito" : f.livello === "attenzione" ? "oltre i tre quarti" : "";
+  const titolo = `${f.nome}: ${f.usato}% usato, resta il ${f.resta}%${parole ? " (" + parole + ")" : ""}`
+    + (f.azzera ? `. Si azzera ${quandoSara(f.azzera)} (${traQuanto(f.azzera)})` : f.azzerata ? ". Il periodo è finito: riparte da zero al prossimo utilizzo" : "");
+  return `<div class="misura liv-${f.livello}" title="${esc(titolo)}">
+    <span class="misura-nome">${esc(f.nome)}</span>
+    <span class="misura-traccia" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${f.usato}"
+          aria-label="${esc(f.nome)}: ${f.usato}% usato${parole ? ", " + parole : ""}"><span style="width:${f.usato}%"></span></span>
+    <span class="misura-valore">${avviso ? ICO_ATTENZIONE : ""}${pieno ? "<b>Limite raggiunto</b>" : `<b>${f.usato}%</b> usato`}</span>
+    ${nota ? `<span class="misura-azzera">${esc(nota)}</span>` : ""}</div>`;
+}
+
+function erroreConsumi(e, lungo = false) {
+  if (!e) return "";
+  if (e.tipo === "non_collegato") return lungo ? "Claude non è collegato (o l'accesso è scaduto): per leggere i consumi vai in Impostazioni e premi “Collega Claude”." : "Claude non è collegato";
+  if (e.tipo === "senza_dati") return lungo ? e.messaggio : "Claude Code non comunica i consumi";
+  if (e.tipo === "tempo") return lungo ? "Claude non ha risposto in tempo: riprovo più tardi da solo." : "Claude non ha risposto";
+  return lungo ? e.messaggio : "Lettura non riuscita";
+}
+
+function disegnaConsumi() {
+  const d = CONSUMI.dati, box = document.getElementById("consumi-misure");
+  if (!d || !box) return;
+  const principali = d.finestre.filter(f => f.id === "five_hour" || f.id === "seven_day");
+  let html;
+  if (d.letto === null) {
+    if (d.in_aggiornamento) html = `<span class="consumi-msg"><span class="rotella-piccola"></span>Leggo i consumi del tuo piano…</span>`;
+    else if (d.errore) html = `<span class="consumi-msg avviso-c">${ICO_ATTENZIONE}${esc(erroreConsumi(d.errore))}</span>`
+      + (d.errore.tipo === "non_collegato" ? `<a class="consumi-link" href="/impostazioni#ia">Collega Claude</a>` : `<button type="button" class="consumi-link" onclick="apriConsumi(true)">Perché?</button>`);
+    else html = `<span class="consumi-msg">Consumi del piano non ancora letti</span><button type="button" class="consumi-link" onclick="aggiornaConsumi(true)">Leggi ora</button>`;
+  } else {
+    html = principali.map(misuraConsumi).join("");
+    if (d.extra_in_uso) html += `<span class="consumi-msg avviso-c" title="Hai finito la quota del piano e stai usando il consumo extra a pagamento. Per non farti spendere, la barra non si aggiorna da sola finché il periodo non si azzera.">${ICO_ATTENZIONE}Consumo extra in uso</span>`;
+    else if (d.errore) html += `<span class="consumi-msg avviso-c" title="${esc(erroreConsumi(d.errore, true))}">${ICO_ATTENZIONE}${esc(erroreConsumi(d.errore))}</span>`;
+  }
+  box.innerHTML = html;
+  const eta = document.getElementById("consumi-eta");
+  eta.textContent = d.in_aggiornamento ? "aggiorno…" : d.letto === null ? "" : "aggiornato " + faQuanto(d.letto);
+  eta.title = d.letto === null ? "" : "Ultima lettura: " + new Date(d.letto * 1000).toLocaleString("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  document.getElementById("consumi-aggiorna").classList.toggle("gira", !!d.in_aggiornamento);
+  if (!document.getElementById("consumi-dettagli").classList.contains("nascosto")) disegnaDettagliConsumi();
+}
+
+function disegnaDettagliConsumi() {
+  const d = CONSUMI.dati, box = document.getElementById("consumi-dettagli");
+  const righe = d.finestre.map(f => {
+    if (f.usato === null) return `<div class="dett liv-ignoto"><div class="dett-riga"><b>${esc(f.nome)}</b><span>non ancora letto</span></div><div class="misura-traccia"></div></div>`;
+    const quando = f.azzerata ? "Il periodo è finito: riparte da zero al prossimo utilizzo."
+      : f.azzera ? `${f.livello === "pieno" ? "Riparte" : "Si azzera"} ${quandoSara(f.azzera)} (${traQuanto(f.azzera)}).` : "";
+    return `<div class="dett liv-${f.livello}"><div class="dett-riga"><b>${esc(f.nome)}</b>
+      <span>${f.livello === "pieno" ? ICO_ATTENZIONE + "<b>limite raggiunto</b>" : `${["attenzione", "critico"].includes(f.livello) ? ICO_ATTENZIONE : ""}<b>${f.usato}%</b> usato · resta il ${f.resta}%`}</span></div>
+      <div class="misura-traccia"><span style="width:${f.usato}%"></span></div>${quando ? `<small>${esc(quando)}</small>` : ""}</div>`;
+  }).join("");
+  const stato = d.letto === null ? (d.in_aggiornamento ? "Sto leggendo i consumi…" : "Non li ho ancora letti.")
+    : `Ultima lettura: ${faQuanto(d.letto)}.`;
+  const come = d.automatico
+    ? `La barra si aggiorna ogni volta che l'app usa Claude e, se l'ultima lettura ha più di ${d.ogni_minuti} minuti, chiedendo a Claude una sola parola (consumo minimo).`
+    : "L'aggiornamento automatico è spento: la barra si aggiorna quando l'app usa Claude o quando premi “Aggiorna adesso”.";
+  box.innerHTML = `<button type="button" class="chiudi" aria-label="Chiudi" onclick="apriConsumi(false)">×</button>
+    <h3>Consumi del tuo piano Claude</h3>
+    ${d.errore ? `<div class="avviso giallo">${ICO_ATTENZIONE}<div>${esc(erroreConsumi(d.errore, true))}</div></div>` : ""}
+    ${d.extra_in_uso ? `<div class="avviso giallo">${ICO_ATTENZIONE}<div>Hai finito la quota del piano e stai usando il <b>consumo extra a pagamento</b>. Per non farti spendere, la barra non si aggiorna da sola finché il periodo non si azzera.</div></div>` : ""}
+    ${righe}
+    <p class="consumi-nota">Sono le stesse percentuali che vedi in claude.ai, in Impostazioni → Utilizzo: contano tutto quello che fai con Claude (chat, Claude Code e questa app). Claude comunica la percentuale usata e quando si azzera, non il numero di token.</p>
+    <p class="consumi-nota">${esc(stato)} ${esc(come)}</p>
+    <div class="azioni-c"><button type="button" class="btn piccolo primario" onclick="aggiornaConsumi(true)" ${d.in_aggiornamento ? "disabled" : ""}>${d.in_aggiornamento ? "Aggiorno…" : "Aggiorna adesso"}</button>
+      <a class="btn piccolo leggero" href="/impostazioni#ia">Impostazioni</a></div>`;
+}
+
+function apriConsumi(apri) {
+  const box = document.getElementById("consumi-dettagli"), b = document.getElementById("consumi-apri");
+  const mostra = apri === undefined ? box.classList.contains("nascosto") : apri;
+  box.classList.toggle("nascosto", !mostra);
+  b.setAttribute("aria-expanded", mostra ? "true" : "false");
+  if (mostra) disegnaDettagliConsumi();
+}
+
+async function caricaConsumi(daSolo = true) {
+  let d;
+  try { d = await api("/api/consumi", undefined, "GET"); } catch (e) { return; }
+  const finito = CONSUMI.dati && CONSUMI.dati.in_aggiornamento && !d.in_aggiornamento;
+  CONSUMI.dati = d;
+  disegnaConsumi();
+  clearTimeout(CONSUMI.giro);
+  if (d.in_aggiornamento) { CONSUMI.giro = setTimeout(() => caricaConsumi(false), 1500); return; }
+  if (finito && CONSUMI.manuale) { CONSUMI.manuale = false; toast(d.errore ? erroreConsumi(d.errore, true) : "Consumi aggiornati", d.errore ? 7000 : 2200); }
+  if (daSolo && d.da_aggiornare && document.visibilityState === "visible") aggiornaConsumi(false);
+}
+
+// forza = chiesto a mano. Da solo parte solo se l'ultima lettura è vecchia e l'app è in primo piano.
+async function aggiornaConsumi(forza) {
+  if (forza) CONSUMI.manuale = true;
+  try { CONSUMI.dati = await api("/api/consumi/aggiorna", { forza: !!forza }); }
+  catch (e) { if (forza) toast(e.message, 5000); return; }
+  disegnaConsumi();
+  clearTimeout(CONSUMI.giro);
+  if (CONSUMI.dati.in_aggiornamento) CONSUMI.giro = setTimeout(() => caricaConsumi(false), 1500);
+  else if (forza) { CONSUMI.manuale = false; toast("Ho appena letto i consumi: riprova tra qualche secondo"); }
+}
+
+function avviaConsumi(iniziale) {
+  if (!document.getElementById("consumi")) return;
+  CONSUMI.dati = iniziale;
+  disegnaConsumi();
+  document.getElementById("consumi-apri").onclick = () => apriConsumi();
+  document.getElementById("consumi-aggiorna").onclick = () => aggiornaConsumi(true);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") apriConsumi(false); });
+  document.addEventListener("click", e => {
+    if (!e.target.closest("#consumi-dettagli, #consumi")) apriConsumi(false);
+  });
+  if (iniziale.in_aggiornamento) CONSUMI.giro = setTimeout(() => caricaConsumi(false), 1500);
+  else if (iniziale.da_aggiornare && document.visibilityState === "visible") aggiornaConsumi(false);
+  setInterval(disegnaConsumi, 30000);                 // "3 min fa" e "tra 2 h" scorrono da soli
+  setInterval(() => caricaConsumi(true), 60000);      // rilegge lo stato; a Claude chiede solo se la lettura è vecchia
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") caricaConsumi(true); });
 }

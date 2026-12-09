@@ -9,6 +9,9 @@
 Ogni motore è un semplice "testo dentro, testo fuori": nessuno strumento, nessuna
 approvazione automatica, cartella di lavoro vuota e temporanea, tempo massimo.
 Per aggiungere altri motori basta una nuova classe con `stato()` e `chiedi()`.
+
+Claude Code è avviato con `--output-format stream-json`: oltre alla risposta scrive a che punto sono i limiti
+dell'abbonamento (sessione di 5 ore e settimana), che `consumi.py` conserva per la barra in basso.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+import consumi
 import impostazioni
 
 HOME = Path.home()
@@ -54,6 +58,7 @@ MODI_CLAUDE = {
     "claude_code": ("", ""),       # come Claude Code (impostazioni generali del Mac)
 }
 MODO_PREDEFINITO = "veloce"
+MODELLO_CONSUMI = "haiku"          # il più piccolo: serve solo a farsi dire i consumi del piano
 
 
 def scelta_claude() -> tuple[str, str]:
@@ -126,6 +131,28 @@ def _ultimo_json(uscita: str) -> dict | None:
         return d if isinstance(d, dict) else None
     except ValueError:
         return None
+
+
+def _risultato(uscita: str) -> dict | None:
+    """Il messaggio finale di Claude Code (`type: result`) fra le righe che ha scritto, oppure None."""
+    for m in reversed(consumi.messaggi(uscita)):
+        if m.get("type") == "result":
+            return m
+    d = _ultimo_json(uscita)       # uscita di una sola riga senza tipo (versioni vecchie)
+    return d if d and "type" not in d and ("result" in d or "is_error" in d) else None
+
+
+def _token(d: dict) -> str:
+    """'1.234 token letti, 56 scritti' dal risultato di Claude Code (per il registro tecnico)."""
+    u = d.get("usage") if isinstance(d.get("usage"), dict) else {}
+    try:
+        letti = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+        scritti = int(u.get("output_tokens") or 0)
+    except (TypeError, ValueError):
+        return "token non indicati"
+    if not letti and not scritti:
+        return "token non indicati"
+    return f"{letti:,} token letti, {scritti:,} scritti".replace(",", ".")
 
 
 def _classifica(testo: str) -> str:
@@ -286,22 +313,15 @@ class Claude:
             return {**info, "collegato": True, "metodo": metodo, "dettaglio": "Collegato con l'abbonamento Claude"}
         return {**info, "collegato": False, "dettaglio": "Non collegato: serve l'accesso a Claude"}
 
-    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "richiesta") -> str:
-        programma = self.eseguibile()
+    def _comando(self, programma: str, regole: str) -> list[str]:
+        """Solo testo dentro e testo fuori: nessuno strumento, nessuna sessione salvata, nessun comando o server esterno."""
+        return [programma, "-p", "--tools", "", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
+                "--strict-mcp-config", "--disable-slash-commands", "--system-prompt", regole]
+
+    def _esegui(self, cmd: list[str], prompt: str, timeout: int, etichetta: str) -> tuple[dict, bool]:
+        """Avvia Claude Code e restituisce (risultato, consumi letti). Gli errori arrivano già in italiano semplice."""
         log = registro()
-        if not programma:
-            log.error("Claude: %s non partito, programma 'claude' non trovato", etichetta)
-            raise ErroreMotore("non_collegato", "Claude Code non è installato su questo Mac.",
-                               "programma 'claude' non trovato in " + ", ".join(PATH_BASE))
-        cmd = [programma, "-p", "--tools", "", "--output-format", "json", "--no-session-persistence",
-               "--strict-mcp-config", "--disable-slash-commands", "--system-prompt", REGOLE]
-        modello, sforzo = scelta_claude()
-        if modello:
-            cmd += ["--model", modello]
-        if sforzo:
-            cmd += ["--settings", json.dumps({"effortLevel": sforzo})]
-        log.info("Claude: inizio %s (%d caratteri, modello %s, ragionamento %s, tempo massimo %d s, %s)", etichetta,
-                 len(prompt), modello or "di Claude Code", sforzo or "di Claude Code", timeout, programma)
+        programma = cmd[0]
         inizio = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="aba_ia_") as cwd:
             try:
@@ -314,10 +334,17 @@ class Claude:
                 log.error("Claude: %s non partito: %s", etichetta, e)
                 raise _errore(self.nome, "altro", f"il programma non parte ({e})")
         durata = time.monotonic() - inizio
+        try:        # i consumi del piano arrivano insieme alla risposta: li conservo, senza mai disturbare la richiesta
+            letti = consumi.registra(r.stdout)
+        except Exception:
+            letti = False
+            log.exception("Claude: consumi del piano non registrati")
         errori = (r.stderr or "").strip()
-        d = _ultimo_json(r.stdout)
+        d = _risultato(r.stdout)
         if d is None:
-            grezzo = errori or (r.stdout or "").strip() or f"il programma è uscito (codice {r.returncode}) senza scrivere niente"
+            solo_flusso = bool(consumi.messaggi(r.stdout))      # ha scritto messaggi ma non il risultato finale
+            grezzo = (errori or ("" if solo_flusso else (r.stdout or "").strip())
+                      or f"il programma è uscito (codice {r.returncode}) senza dare un risultato")
             log.error("Claude: %s fallito dopo %.1f s (codice %s): %s", etichetta, durata, r.returncode, grezzo[-1500:])
             raise _errore(self.nome, _classifica(grezzo), grezzo)
         if d.get("is_error"):
@@ -336,14 +363,49 @@ class Claude:
             e = _errore(self.nome, tipo, testo)
             e.dettaglio = tecnico[-2000:]
             raise e
+        d["_durata"] = durata
+        return d, letti
+
+    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "richiesta") -> str:
+        programma = self.eseguibile()
+        log = registro()
+        if not programma:
+            log.error("Claude: %s non partito, programma 'claude' non trovato", etichetta)
+            raise ErroreMotore("non_collegato", "Claude Code non è installato su questo Mac.",
+                               "programma 'claude' non trovato in " + ", ".join(PATH_BASE))
+        cmd = self._comando(programma, REGOLE)
+        modello, sforzo = scelta_claude()
+        if modello:
+            cmd += ["--model", modello]
+        if sforzo:
+            cmd += ["--settings", json.dumps({"effortLevel": sforzo})]
+        log.info("Claude: inizio %s (%d caratteri, modello %s, ragionamento %s, tempo massimo %d s, %s)", etichetta,
+                 len(prompt), modello or "di Claude Code", sforzo or "di Claude Code", timeout, programma)
+        d, _ = self._esegui(cmd, prompt, timeout, etichetta)
+        durata = d["_durata"]
         risposta = str(d.get("result") or "").strip()
         modelli = ", ".join(d.get("modelUsage") or {}) or "?"
         if not risposta:
             log.error("Claude: %s risposta vuota dopo %.1f s (modello %s, motivo %s)", etichetta, durata, modelli,
                       d.get("stop_reason") or d.get("terminal_reason"))
             raise _errore(self.nome, "altro", "la risposta è arrivata vuota")
-        log.info("Claude: fatto %s in %.1f s (modello %s, %d caratteri)", etichetta, durata, modelli, len(risposta))
+        log.info("Claude: fatto %s in %.1f s (modello %s, %d caratteri, %s)", etichetta, durata, modelli, len(risposta),
+                 _token(d))
         return risposta
+
+    def leggi_consumi(self, timeout: int = 90) -> bool:
+        """Chiede a Claude una sola parola, solo perché Claude Code dica a che punto sono i limiti del piano.
+        True se i consumi sono arrivati. Usa il modello più piccolo con ragionamento minimo: costa pochissimo."""
+        programma = self.eseguibile()
+        if not programma:
+            raise ErroreMotore("non_collegato", "Claude Code non è installato su questo Mac.",
+                               "programma 'claude' non trovato in " + ", ".join(PATH_BASE))
+        cmd = self._comando(programma, "Rispondi solo con la parola: ok")
+        cmd += ["--model", MODELLO_CONSUMI, "--settings", json.dumps({"effortLevel": "low"})]
+        d, letti = self._esegui(cmd, "ok", timeout, "lettura dei consumi")
+        registro().info("Claude: lettura dei consumi in %.1f s (%s, %s)", d["_durata"],
+                        "arrivati" if letti else "NON comunicati da questa versione di Claude Code", _token(d))
+        return letti
 
     def collega(self) -> dict:
         self.collega_con_finestra()
@@ -404,6 +466,23 @@ class Simulato:
                     "## Risultati\nTesto di prova.\n\nTAG: stereotipia vocale, RIRD, autismo")
         corpo = prompt.split("<documento>")[-1].split("</documento>")[0].strip()
         return "[TRADUZIONE DI PROVA]\n\n" + corpo[:400]
+
+    def leggi_consumi(self, timeout: int = 90) -> bool:
+        """Consumi finti: ABA_SIMULATO_CONSUMI="sessione,settimana" in percentuale (predefinito 24,13)."""
+        time.sleep(float(os.environ.get("ABA_SIMULATO_ATTESA", "0.2")))
+        if os.environ.get("ABA_SIMULATO_ERRORE"):
+            raise _errore(self.nome, os.environ["ABA_SIMULATO_ERRORE"], "errore di prova")
+        if os.environ.get("ABA_SIMULATO_CONSUMI") == "nessuno":
+            return False
+        sessione, settimana = (float(x) for x in os.environ.get("ABA_SIMULATO_CONSUMI", "24,13").split(","))
+        ora = time.time()
+        pieno = sessione >= 100 or settimana >= 100
+        evento = {"type": "rate_limit_event", "rate_limit_info": {
+            "status": "rejected" if pieno else "allowed", "rateLimitType": "seven_day" if settimana >= 100 else "five_hour",
+            "resetsAt": ora + 2.2 * 3600, "isUsingOverage": False,
+            "unifiedWindows": {"five_hour": {"utilization": sessione / 100, "resetsAt": ora + 2.2 * 3600},
+                               "seven_day": {"utilization": settimana / 100, "resetsAt": ora + 3.4 * 86400}}}}
+        return consumi.registra(json.dumps(evento), origine="controllo")
 
 
 def _finestra_login(titolo: str, spiegazione: str, comando: str) -> None:
