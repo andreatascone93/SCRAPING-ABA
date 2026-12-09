@@ -43,5 +43,18 @@ body.da-fuori .solo-mac { display: none !important; }
   .riga-imp { flex-wrap: wrap; }
   .cartella-scelta { flex-wrap: wrap; }
   .visore { height: 70vh; }
+  /* La barra dei consumi resta attaccata in basso anche qui, dove la pagina scorre tutta intera */
+  .consumi { position: sticky; bottom: 0; z-index: 30; padding-bottom: env(safe-area-inset-bottom); height: auto;
+    min-height: var(--h-consumi); }
+}
+/* Telefono: nella barra dei consumi restano il nome e la percentuale (il resto è nei dettagli, toccando la barra) */
+@media (max-width: 520px) {
+  .consumi { gap: 6px; padding-left: 6px; padding-right: 4px; }
+  .consumi-misure { gap: 14px; }
+  .misura { gap: 6px; }
+  .misura-nome { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .misura-valore { font-size: 0; }             /* nasconde la parola "usato", resta il numero */
+  .misura-valore b { font-size: 13px; }
+  .misura-valore svg.ico { margin-right: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { .laterale { transition: none; } }

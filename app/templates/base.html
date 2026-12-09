@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titolo %}ABA Libreria{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css?v=7">
-<link rel="stylesheet" href="/static/fuori.css?v=1">
+<link rel="stylesheet" href="/static/style.css?v=8">
+<link rel="stylesheet" href="/static/fuori.css?v=2">
 <link rel="icon" href="/static/icona.png">
 </head>
 <body class="{{ 'da-fuori' if da_fuori }}">
@@ -60,11 +60,24 @@
     {% block contenuto %}{% endblock %}
   </main>
   {# Spazio riservato al futuro pannello di chat/sintesi (passo 4) #}
+
+  {# Consumi del piano Claude: sempre visibili in basso (li disegna app.js, vedi consumi.py) #}
+  <footer class="consumi" id="consumi" aria-label="Consumi del piano Claude">
+    <button type="button" class="consumi-titolo" id="consumi-apri" aria-expanded="false" aria-controls="consumi-dettagli"
+            title="Apri i dettagli sui consumi del piano">{{ icon('scintilla') }}<span>Piano Claude</span></button>
+    <div class="consumi-misure" id="consumi-misure" role="group" aria-label="Quanto hai usato del piano"></div>
+    <div class="consumi-coda">
+      <span class="consumi-eta" id="consumi-eta"></span>
+      <button type="button" class="consumi-aggiorna" id="consumi-aggiorna" title="Aggiorna adesso"
+              aria-label="Aggiorna adesso i consumi del piano">{{ icon('aggiorna') }}</button>
+    </div>
+  </footer>
 </div>
+<div class="consumi-dettagli nascosto" id="consumi-dettagli" role="dialog" aria-label="Consumi del tuo piano Claude"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="notifiche" aria-live="polite"></div>
-<script src="/static/app.js?v=7"></script>
-<script>avviaAttivita({{ ia_in_corso|tojson }});</script>
+<script src="/static/app.js?v=8"></script>
+<script>avviaAttivita({{ ia_in_corso|tojson }}); avviaConsumi({{ consumi|tojson }});</script>
 {% block script %}{% endblock %}
 </body>
 </html>

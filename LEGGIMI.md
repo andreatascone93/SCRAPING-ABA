@@ -24,7 +24,8 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
   `scheda-procedura.md` (e `-2`, `-3`… se l'articolo ha più procedure: la scheda per le Misurazioni) e un `.docx`
   quando si usa "Apri in Word". Le note dell'agente stanno in `metadati.json` → `note`.
 - `Report/` – i report giornalieri delle riviste seguite (`AAAA-MM-GG.md` leggibile + `.json` per l'app).
-- `dati/` – riviste seguite (`riviste.json`) e storico dei report (`report.db`, per non segnalare due volte lo stesso articolo).
+- `dati/` – riviste seguite (`riviste.json`), storico dei report (`report.db`, per non segnalare due volte lo stesso
+  articolo) e ultima lettura dei consumi del piano Claude (`consumi.json`).
 - `impostazioni.json` – cartella della libreria, email Unpaywall, chiave OpenAlex, orario del report, nuovi tentativi sui PDF,
   dati dell'accesso da fuori casa (`fuori_*`; il token del tunnel sta a parte, in `dati/tunnel-token`).
 - `logs/` – registri dell'app e del report. `ia.log`: registro tecnico di ogni richiesta a Claude (inizio, modello,
@@ -46,6 +47,7 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 | `server.py` | server web locale (FastAPI) e API dell'interfaccia |
 | `templates/`, `static/` | interfaccia (HTML, CSS, JavaScript, nessuna risorsa esterna) |
 | `motori.py` | motori IA tramite abbonamento: Claude Code CLI (predefinito); Gemini CLI non disponibile (vedi sotto); solo testo dentro/fuori; registro tecnico `logs/ia.log` |
+| `consumi.py` | consumi del piano Claude (sessione di 5 ore e settimana) per la barra in basso: li legge da ciò che Claude Code dichiara a ogni risposta |
 | `attivita.py` | registro delle operazioni dell'agente (in corso, fatte, non riuscite, interrotte) per l'indicatore "Claude sta lavorando", gli avvisi e i registri nelle pagine |
 | `testo.py` | estrae il testo dei PDF pagina per pagina in `testo.json` (riconosce i PDF scansionati) |
 | `ia.py` | riassunti, traduzioni (riprendibili), domande, note, coda "riassumi raccolta", sintesi del report |
@@ -81,6 +83,14 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
   pagina, avviso quando finisce (anche se si è cambiata pagina), errori vicino ai pulsanti con i dettagli tecnici,
   registro. Le risposte alle domande restano nel registro anche senza "Salva come nota". Chiudendo la finestra mentre
   l'app lavora, chiede conferma.
+- Barra dei consumi del piano, sempre in basso: percentuale usata della sessione di 5 ore e della settimana e orario
+  in cui si azzerano, come in claude.ai → Impostazioni → Utilizzo (Claude comunica percentuali, non token). I numeri
+  arrivano dalla riga `rate_limit_event` che Claude Code scrive con `--output-format stream-json`: l'app non legge
+  le credenziali e non chiama i server di Anthropic. Si aggiorna a ogni richiesta dell'app o del report; se
+  l'ultima lettura ha più di 15 minuti (`consumi_minuti`) e l'app è aperta, chiede a Claude una sola parola con il
+  modello più piccolo. Interruttore in Impostazioni → Intelligenza artificiale (`consumi_auto`). A limite raggiunto
+  o con il consumo extra a pagamento in uso non fa richieste da sola. Prove: `tests/test_consumi.py`;
+  consumi finti con `ABA_SIMULATO_CONSUMI="24,13"`.
 - Elenco articoli: filtro Tutti / Con PDF / Senza PDF (parametro `pdf=si|no`), con i conteggi.
 - Spazio previsto a destra nell'interfaccia per la futura chat sulla libreria (passo 4).
 - Accesso da fuori casa (Impostazioni → "Accesso da fuori casa", spento finché non lo si configura): l'app resta sul Mac
@@ -89,6 +99,7 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
   che aprono programmi sul Mac sono sostituite o nascoste. Con l'accesso acceso l'app gira in sottofondo dal login:
   dopo un aggiornamento del codice va fatta ripartire con `launchctl kickstart -k gui/$(id -u)/com.abalibreria.server`.
   Dettagli e preparazione: `docs/accesso-da-fuori.md`. Prove: `tests/test_accesso.py`.
-- Schermi piccoli (telefono): la colonna di sinistra diventa un menu a scomparsa (`static/fuori.css`).
+- Schermi piccoli (telefono): la colonna di sinistra diventa un menu a scomparsa e la barra dei consumi resta
+  attaccata in basso, in forma ridotta (`static/fuori.css`).
 - Le richieste che modificano qualcosa devono partire dalle pagine dell'app (controllo dell'intestazione `Origin`):
   un altro sito aperto nel browser non può comandare l'app.
