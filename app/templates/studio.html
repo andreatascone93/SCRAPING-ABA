@@ -6,7 +6,7 @@
   <img src="/studio/miniatura/{{ x.uid }}.png" alt="" loading="lazy" onerror="this.remove()"></div>
 {%- endmacro %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/studio.css?v=3">
+<link rel="stylesheet" href="/static/studio.css?v=4">
 <div class="pagina">
   <div class="intestazione">
     <div class="titoli">
@@ -36,6 +36,18 @@
   {% endif %}
 
   {% if articoli %}
+  <a class="st-focus" href="/studio/dati">
+    <div class="tt"><b>I tuoi dati di lettura</b>
+      <span>{% if focus.n %}Velocità, frequenza e interruzioni delle tue letture.{% else %}Apri un articolo e tocca «Avvia lettura»: misuro tempo, pause e parole al minuto.{% endif %}</span></div>
+    {% if focus.n %}
+    <div class="nn">
+      <div><b>{{ tempo(focus.minuti * 60) if focus.minuti else '0 min' }}</b><span>questa settimana</span></div>
+      <div><b>{{ numero(focus.ppm) }}</b><span>parole/min</span></div>
+      <div><b>{{ focus.di_fila }}</b><span>{{ 'settimana' if focus.di_fila == 1 else 'settimane' }} di fila</span></div>
+    </div>
+    {% endif %}
+    <span class="vai">Apri<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+  </a>
   <div class="st-filtri">
     <div class="st-seg" role="group" aria-label="Mostra">
       <button type="button" data-f="tutti" aria-pressed="true">Tutti<span class="n">{{ articoli|length }}</span></button>

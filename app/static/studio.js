@@ -511,6 +511,7 @@ function segni() {
   $('#ling-d').hidden = !tratti('s:' + pagina).length;
 }
 function ricordaUltima() {
+  focusPagina();
   const u = D.ultima;
   if (u && u.pagina === pagina && u.versione === ver) return;
   D.ultima = { pagina, versione: ver, t: Date.now() }; cambiato('u');
@@ -705,6 +706,7 @@ $('#m-pulisci').onclick = () => {
 };
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, select, textarea')) return;
+  if (!$('#f-velo').hidden) return;                    // pausa o riepilogo della lettura aperti
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) ripeti(); else annulla(); return; }
   if (mod) return;
@@ -841,6 +843,191 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { salvaLocale(); invia(); });
 window.addEventListener('online', () => invia());
 
+/* ---------- modalità Focus: Avvia lettura, Pausa, Termina (dati in app/lettura.py) ---------- */
+// La sessione vive su questo dispositivo (localStorage) e va intera al Mac a ogni cambiamento.
+const LS_F = 'aba-lettura:' + UID, MAX_ABBANDONO = 12 * 3600e3;
+let F = null, fInviaT = 0, fRiprovaT = 0, fTick = 0, fAvvisoFine = false;
+const contate = {};                                    // parole per pagina, per versione: { or: Promise<{pp, tot, bib}> }
+const ora = () => Date.now();
+const fPausaAperta = () => F && F.pause.length && F.pause[F.pause.length - 1].a == null ? F.pause[F.pause.length - 1] : null;
+function fMisure(s = F, adesso = ora()) {
+  const fine = s.fine || adesso, totale = Math.max(0, fine - s.inizio) / 1000;
+  const pause = s.pause.filter(p => p.da < fine), durate = pause.map(p => Math.max(0, Math.min(p.a || fine, fine) - p.da) / 1000);
+  const inPausa = durate.reduce((a, b) => a + b, 0), lettura = Math.max(0, totale - inPausa);
+  let diFila = 0, da = s.inizio;
+  for (const p of [...pause].sort((a, b) => a.da - b.da)) { diFila = Math.max(diFila, (p.da - da) / 1000); da = p.a || fine; }
+  diFila = Math.max(diFila, (fine - da) / 1000);
+  const ppm = s.parole && lettura >= 120 ? Math.round(s.parole / (lettura / 60)) : null;
+  return { totale, lettura, inPausa, interruzioni: pause.length, diFila, ppm: ppm && ppm <= 900 ? ppm : null };
+}
+const orologio = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return (h ? `${h}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(s).padStart(2, '0')}`; };
+const durataUmana = sec => { sec = Math.round(sec); if (sec < 60) return `${sec} s`; if (sec < 3600) return `${Math.round(sec / 60)} min`; return `${Math.floor(sec / 3600)} h ${String(Math.floor(sec % 3600 / 60)).padStart(2, '0')} min`; };
+const num = n => n == null ? '–' : Number(n).toLocaleString('it-IT');
+
+// Le parole del PDF, pagina per pagina, senza la bibliografia (da «References» o «Bibliografia» in poi).
+const RE_BIB = /^(references|reference list|bibliography|literature cited|works cited|riferimenti( bibliografici)?|bibliografia)\s*:?$/i;
+const RE_PAROLA = /\p{L}[\p{L}\p{N}'’-]*/gu;
+function contaParole(v) {
+  if (!docs[v]) return Promise.resolve(null);
+  if (!contate[v]) contate[v] = (async () => {
+    const doc = docs[v], n = doc.numPages, pp = [];
+    let bib = null;
+    for (let i = 0; i < n; i++) {
+      const tc = await (await doc.getPage(i + 1)).getTextContent();
+      let parole = 0;
+      for (const it of tc.items) {
+        const t = (it.str || '').trim();
+        if (!t) continue;
+        if (bib === null && i >= Math.floor(n * 0.4) && RE_BIB.test(t)) { bib = i; break; }
+        parole += (t.match(RE_PAROLA) || []).length;
+      }
+      pp.push(parole);
+      if (bib !== null) { while (pp.length < n) pp.push(0); break; }
+      if (i % 3 === 2) await new Promise(r => setTimeout(r, 0));          // non bloccare la pagina
+    }
+    return { pp, tot: pp.reduce((a, b) => a + b, 0), bib };
+  })().catch(() => null);
+  return contate[v];
+}
+
+function fSalvaQui() { try { if (F) localStorage.setItem(LS_F, JSON.stringify(F)); else localStorage.removeItem(LS_F); } catch (e) { /* */ } }
+function fCambiato(subito) {
+  F.t = ora(); fSalvaQui();
+  clearTimeout(fInviaT); fInviaT = setTimeout(fInvia, subito ? 0 : 800);
+}
+async function fInvia() {
+  clearTimeout(fInviaT); clearTimeout(fRiprovaT);
+  if (!F) return;
+  const corpo = JSON.stringify(F), t = F.t, id = F.id;
+  try {
+    const r = await fetch('/api/lettura', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: corpo, credentials: 'same-origin', keepalive: true });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); diag('lettura-errore', { stato: r.status, msg: j.errore || '' }); if (r.status === 400) return; throw new Error(); }
+    if (F && F.id === id && F.t === t) { F.inviata = t; fSalvaQui(); }
+  } catch (e) { fRiprovaT = setTimeout(fInvia, 20000); }
+}
+
+function fMostra() {
+  const attiva = F && F.stato !== 'finita';
+  $('#f-avvia').hidden = !!attiva; $('#f-crono').hidden = !attiva;
+  if (attiva) $('#f-tempo').textContent = orologio(fMisure().lettura);
+  clearInterval(fTick);
+  if (attiva) fTick = setInterval(() => {
+    if (!F || F.stato === 'finita') return;
+    $('#f-tempo').textContent = orologio(fMisure().lettura);
+    if (F.stato === 'lettura') { F.sec[ver] = (F.sec[ver] || 0) + 1; F.ultimo = ora(); if (F.sec[ver] % 15 === 0) fSalvaQui(); }
+    else { const p = fPausaAperta(); if (p) $('#fv-pausa').textContent = orologio((ora() - p.da) / 1000); }
+  }, 1000);
+}
+function fVelo(html) {
+  const v = $('#f-velo');
+  if (!html) { v.hidden = true; v.querySelector('.fcarta').replaceChildren(); return; }
+  v.querySelector('.fcarta').innerHTML = html; v.hidden = false;
+}
+function avviaLettura() {
+  if (F && F.stato !== 'finita') return;
+  F = { id: `l-${ora()}-${Math.random().toString(36).slice(2, 6)}`, uid: UID, versione: ver, t: ora(), inizio: ora(), fine: null, stato: 'lettura',
+    pause: [], pagina_inizio: pagina, pagina_max: pagina, npag, finito: false, parole: null, parole_doc: null, sec: {}, ultimo: ora() };
+  fAvvisoFine = false; fCambiato(true); fMostra();
+  avviso(pagina > 0 ? `Lettura avviata da pagina ${pagina + 1}. Buona concentrazione!` : 'Lettura avviata. Buona concentrazione!', 3000);
+  diag('lettura', { fase: 'avvio', versione: ver, pagina });
+  setTimeout(() => contaParole(ver), 1500);
+}
+function pausaLettura(motivo = 'pausa') {
+  if (!F || F.stato !== 'lettura') return;
+  F.pause.push({ da: ora(), a: null, motivo }); F.stato = 'pausa'; fCambiato(motivo === 'uscita');
+  fVeloPausa();
+}
+function fVeloPausa() {
+  const p = fPausaAperta(); if (!p) return;
+  const n = F.pause.length, m = fMisure();
+  fVelo(`<div class="sopra">${p.motivo === 'uscita' ? 'Sei uscito dalla lettura' : 'Lettura in pausa'}</div>
+    <h2>Interruzione n. ${n}</h2>
+    <div class="grande" id="fv-pausa">${orologio((ora() - p.da) / 1000)}</div>
+    <p>Finora hai letto per ${durataUmana(m.lettura)}. Il tempo di pausa non conta come lettura.</p>
+    <div class="azioni"><button type="button" class="btn primario" id="fv-riprendi">Riprendi la lettura</button>
+    <button type="button" class="btn" id="fv-termina">Termina qui</button></div>`);
+  $('#fv-riprendi').onclick = riprendiLettura; $('#fv-termina').onclick = terminaLettura;
+}
+function riprendiLettura() {
+  const p = fPausaAperta(); if (!F || !p) return;
+  p.a = ora(); F.stato = 'lettura'; F.ultimo = ora(); fCambiato(); fVelo(null);
+  diag('lettura', { fase: 'ripresa', pausa_s: Math.round((p.a - p.da) / 1000) });
+}
+async function chiudiSessione(automatico) {
+  // Se finisci durante una pausa, quella pausa non è un'interruzione: è la fine della lettura.
+  const p = fPausaAperta();
+  if (p) { F.pause.pop(); F.fine = p.da; } else F.fine = F.fine || ora();
+  F.stato = 'finita'; F.chiusa = automatico ? 'automatico' : 'io';
+  F.finito = F.pagina_max >= F.npag - 1;
+  const v = (F.sec.it || 0) > (F.sec.or || 0) && docs.it ? 'it' : (F.sec.or || 0) || !docs.it ? 'or' : F.versione;
+  F.versione = v;
+  const c = await contaParole(v);
+  if (c && c.tot) { F.parole = c.pp.slice(F.pagina_inizio, F.pagina_max + 1).reduce((a, b) => a + b, 0); F.parole_doc = c.tot; }
+  fCambiato(true);
+}
+async function terminaLettura() {
+  if (!F || F.stato === 'finita') return;
+  clearInterval(fTick);
+  fVelo('<div class="sopra">Fine della lettura</div><h2>Conto le parole…</h2><p><span class="rotella"></span></p>');
+  await chiudiSessione(false);
+  const s = F, m = fMisure(s);
+  diag('lettura', { fase: 'fine', lettura_s: Math.round(m.lettura), pause: m.interruzioni, parole: s.parole, ppm: m.ppm });
+  const pagine = s.pagina_max - s.pagina_inizio + 1;
+  fVelo(`<div class="sopra">Lettura finita · ${s.versione === 'it' ? 'in italiano' : 'in originale'}</div>
+    <h2>${durataUmana(m.lettura)} di lettura</h2>
+    <div class="fdati">
+      <div><b>${m.ppm ? num(m.ppm) : '–'}</b><span>parole al minuto</span></div>
+      <div><b>${num(s.parole)}</b><span>parole lette${s.parole_doc && s.parole !== s.parole_doc ? ` su ${num(s.parole_doc)}` : ''}</span></div>
+      <div><b>${m.interruzioni}</b><span>${m.interruzioni === 1 ? 'interruzione' : 'interruzioni'}${m.interruzioni ? ` · ${durataUmana(m.inPausa)} in tutto` : ''}</span></div>
+      <div><b>${durataUmana(m.diFila)}</b><span>il tratto più lungo senza fermarti</span></div>
+      <div class="pieno"><b>${pagine} ${pagine === 1 ? 'pagina' : 'pagine'}</b><span>${s.finito ? 'fino alla fine del PDF' : `da pagina ${s.pagina_inizio + 1} a pagina ${s.pagina_max + 1} di ${s.npag}`}</span></div>
+    </div>
+    ${!s.parole ? '<p>Questo PDF non ha testo leggibile (forse è una scansione): il tempo è salvato, le parole al minuto no.</p>' : !m.ppm && m.lettura < 120 ? '<p>Le parole al minuto si calcolano sulle letture di almeno 2 minuti.</p>' : ''}
+    <label class="finito"><input type="checkbox" id="fv-finito"${s.finito ? ' checked' : ''}> Ho finito l'articolo</label>
+    <div class="azioni"><button type="button" class="btn primario" id="fv-ok">Fatto</button>
+      <a class="btn" href="/studio/dati">Vedi tutti i tuoi dati di lettura</a>
+      <button type="button" class="btn leggero" id="fv-scarta">Non contarla: l'ho avviata per sbaglio</button></div>`);
+  $('#fv-finito').onchange = e => { F.finito = e.target.checked; fCambiato(true); };
+  $('#fv-ok').onclick = () => { fVelo(null); F = null; fSalvaQui(); fMostra(); };
+  $('#fv-scarta').onclick = () => { F.stato = 'scartata'; fCambiato(true); fVelo(null); F = null; fSalvaQui(); fMostra(); avviso('Lettura scartata', 2500); };
+  fMostra();
+}
+function focusPagina() {
+  if (!F || F.stato === 'finita' || pagina < 0) return;
+  if (npag) F.npag = Math.max(F.npag || 0, npag);
+  if (pagina > F.pagina_max) {
+    F.pagina_max = pagina; fCambiato();
+    if (pagina >= npag - 1 && !fAvvisoFine) { fAvvisoFine = true; avviso('Ultima pagina. Quando hai finito tocca Termina.', 6000, ['Termina', terminaLettura]); }
+  }
+}
+// Uscire dall'app (o chiudere l'iPad) durante la lettura conta come interruzione.
+document.addEventListener('visibilitychange', () => {
+  if (!F) return;
+  if (document.visibilityState === 'hidden') { if (F.stato === 'lettura') pausaLettura('uscita'); fSalvaQui(); fInvia(); }
+  else if (F.stato === 'pausa') fVeloPausa();
+});
+window.addEventListener('pagehide', () => { if (F && F.stato === 'lettura') pausaLettura('uscita'); fSalvaQui(); });
+// Al ritorno sull'articolo: una lettura lasciata a metà riprende (in pausa); dopo 12 ore si chiude da sola.
+async function fRipristina() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(LS_F) || 'null'); } catch (e) { s = null; }
+  if (!s || s.uid !== UID) return;
+  F = s; F.sec = F.sec || {};
+  if (F.stato === 'finita') { if (F.inviata !== F.t) fInvia(); F = null; fSalvaQui(); return; }
+  if (F.stato === 'lettura') { F.pause.push({ da: F.ultimo || F.t, a: null, motivo: 'uscita' }); F.stato = 'pausa'; }
+  const p = fPausaAperta();
+  if (p && ora() - p.da > MAX_ABBANDONO) {
+    await chiudiSessione(true);
+    avviso(`La lettura lasciata a metà (${durataUmana(fMisure().lettura)}) è stata chiusa e salvata nei tuoi dati.`, 7000);
+    F = null; fSalvaQui(); fMostra(); return;
+  }
+  fCambiato(); fMostra(); fVeloPausa();
+}
+$('#f-avvia').onclick = avviaLettura;
+$('#f-pausa').onclick = () => pausaLettura('pausa');
+$('#f-fine').onclick = terminaLettura;
+$('#f-velo').addEventListener('pointerdown', e => e.stopPropagation());
+
 /* ---------- avvio ---------- */
 function registraOperaio() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* WebView del Mac: niente copie senza rete */ });
@@ -866,6 +1053,7 @@ async function avvia() {
   pagina = -1; pronto = true;
   await vaiA(Math.max(0, Math.min(npag - 1, +u.pagina || 0)), true);
   nascondiMessaggio();
+  fRipristina();
   if (HA_IT && !docs[altra(ver)]) {            // l'altra versione, in sottofondo: così il tasto IT/EN è immediato
     const a = altra(ver);
     apriPdf(a, { zitto: true }).then(doc => { if (!docs[a]) docs[a] = doc; rendiPresto(); }).catch(() => { /* la apro quando serve */ });

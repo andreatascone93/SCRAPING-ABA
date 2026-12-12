@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ a.titolo }} · Studio</title>
 <link rel="stylesheet" href="/static/style.css?v=8">
-<link rel="stylesheet" href="/static/studio.css?v=3">
+<link rel="stylesheet" href="/static/studio.css?v=4">
 <link rel="icon" href="/static/icona.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icona_1024.png">
@@ -39,6 +39,13 @@
       <button type="button" id="v-it" aria-pressed="false">Italiano</button>
     </div>
     {% endif %}
+    <div class="focus" id="focus">
+      <button type="button" class="fbtn" id="f-avvia" title="Misura il tempo di lettura, le pause e le parole al minuto"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8Z"/></svg>Avvia lettura</button>
+      <div class="fcrono" id="f-crono" hidden role="timer" aria-label="Tempo di lettura"><span class="pall" aria-hidden="true"></span><span id="f-tempo">0:00</span>
+        <button type="button" id="f-pausa" aria-label="Pausa" title="Pausa (conta come interruzione)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
+        <button type="button" id="f-fine" aria-label="Termina la lettura" title="Termina la lettura"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+      </div>
+    </div>
     <button type="button" class="sbtn" id="foglio" aria-pressed="false" aria-label="Foglio degli appunti"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h6v18H5a2 2 0 0 1-2-2Z"/><path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6Z"/><path d="M16 8h2M16 12h2M16 16h1"/></svg><span>Foglio</span></button>
     <button type="button" class="ib" id="altro" aria-label="Altre opzioni" aria-haspopup="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
   </header>
@@ -92,8 +99,9 @@
     <a href="/articolo/{{ a.uid }}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg>Scheda dell'articolo</a>
   </div>
 </div>
+<div class="fvelo" id="f-velo" hidden><div class="fcarta" role="dialog" aria-modal="true" aria-label="Lettura"></div></div>
 <div id="avviso" role="status" aria-live="polite"><span id="avviso-t"></span><button type="button" id="avviso-b" hidden></button></div>
-<script type="module" src="/static/studio.js?v=6"></script>
+<script type="module" src="/static/studio.js?v=7"></script>
 <script src="/static/sidecar.js?v=2"></script>
 </body>
 </html>
