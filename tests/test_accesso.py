@@ -30,6 +30,7 @@ import jwt  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
 
 import accesso  # noqa: E402
+_TAILSCALE_VERO = accesso._tailscale      # le prove di Tailscale lo sostituiscono con uno finto
 import attivita  # noqa: E402
 import impostazioni  # noqa: E402
 import libreria as lib  # noqa: E402
@@ -618,6 +619,27 @@ class Tailscale(_ConCartella):
         self.ts.comandi.clear()
         accesso.disattiva_serve()                                   # non sta pubblicando ABA Libreria
         self.assertNotIn(("serve", "--https=443", "off"), self.ts.comandi)
+
+    def test_il_comando_passa_da_una_shell(self):
+        """Sul Mac il programma di Tailscale lanciato dall'app in sottofondo fa da comando solo se il padre è una shell."""
+        finto = self.radice / "Tailscale"
+        finto.write_text('#!/bin/sh\n'
+                         'padre=$(ps -o comm= -p $PPID 2>/dev/null | tr -d " ")\n'
+                         'echo "argomenti: $*"; echo "padre: $padre"\n'
+                         'if [ "$1" = "attendi" ]; then echo "visita https://login.tailscale.com/f/serve?node=x"; sleep 30; fi\n'
+                         'exit 3\n')
+        finto.chmod(0o755)
+        with mock.patch.object(accesso, "_tailscale", _TAILSCALE_VERO), \
+                mock.patch.object(accesso, "trova_tailscale", lambda: str(finto)):
+            codice, testo = accesso._tailscale("status", "--json", "con spazio")
+            self.assertEqual(codice, 3)
+            self.assertIn("argomenti: status --json con spazio", testo)
+            self.assertRegex(testo, r"padre: \S*sh\b")
+            inizio = time.monotonic()
+            codice, testo = accesso._tailscale("attendi", attesa=1)
+            self.assertEqual(codice, 124)
+            self.assertIn("https://login.tailscale.com/f/serve?node=x", testo)   # il collegamento arriva lo stesso
+            self.assertLess(time.monotonic() - inizio, 10)
 
     def test_prova(self):
         self.accendi_tailscale()
