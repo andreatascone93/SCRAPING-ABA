@@ -27,6 +27,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -370,23 +371,34 @@ def trova_tailscale() -> str | None:
     return shutil.which("tailscale")
 
 
+# Il programma dell'app Tailscale per Mac fa da comando solo se lanciato da una shell: avviato direttamente
+# dall'app in sottofondo (launchd) prova ad aprire la sua finestra e risponde "Another instance is already
+# running" (visto sul Mac di Andrea il 12/12/2026). Per questo passa da /bin/sh; "; exit $?" impedisce alla
+# shell di sostituirsi al programma, così resta lei a lanciarlo.
+LANCIO_DA_SHELL = '"$0" "$@"; exit $?'
+
+
 def _tailscale(*argomenti: str, attesa: float = 15) -> tuple[int, str]:
     """Esegue `tailscale …`; restituisce (codice, testo). Se non risponde in tempo, il testo letto fin lì e 124."""
     programma = trova_tailscale()
     if not programma:
         return 127, ""
     try:
-        r = subprocess.run([programma, *argomenti], capture_output=True, text=True, timeout=attesa,
-                           stdin=subprocess.DEVNULL)
-        return r.returncode, (r.stdout or "") + (r.stderr or "")
-    except subprocess.TimeoutExpired as e:
-        uscita = e.stdout or b""
-        errori = e.stderr or b""
-        testo = (uscita.decode(errors="replace") if isinstance(uscita, bytes) else uscita) + \
-                (errori.decode(errors="replace") if isinstance(errori, bytes) else errori)
-        return 124, testo
+        processo = subprocess.Popen(["/bin/sh", "-c", LANCIO_DA_SHELL, programma, *argomenti],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, start_new_session=True)
     except OSError:
         return 126, ""
+    try:
+        uscita, errori = processo.communicate(timeout=attesa)
+        return processo.returncode, (uscita or "") + (errori or "")
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(processo.pid, signal.SIGKILL)     # la shell e il programma: niente resta appeso
+        except OSError:
+            processo.kill()
+        uscita, errori = processo.communicate()
+        return 124, (uscita or "") + (errori or "")
 
 
 def stato_tailscale() -> dict:
