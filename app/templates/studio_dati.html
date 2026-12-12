@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, vuoto %}
+{% block titolo %}I tuoi dati di lettura · ABA Libreria{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/studio.css?v=4">
+<div class="pagina dl">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo"><a href="/studio">Studio</a> · Focus</div>
+      <h1>I tuoi dati di lettura</h1>
+      <div class="sottotitolo">Ogni volta che nello Studio tocchi «Avvia lettura», qui si aggiungono il tempo, la velocità e le interruzioni.</div>
+    </div>
+  </div>
+
+  {% if not r.n %}
+  {% call vuoto('studio', 'Ancora nessuna lettura misurata', 'Apri un articolo nello Studio e tocca <b>Avvia lettura</b> in alto. Puoi mettere in pausa quando vuoi; alla fine tocca <b>Termina</b> e ritrovi qui i tuoi dati.') %}
+  <div style="margin-top:16px"><a class="btn primario" href="/studio">{{ icon('studio') }}Vai allo Studio</a></div>
+  {% endcall %}
+  {% else %}
+
+  {% set q = r.questa %}
+  <section class="dl-tiles" aria-label="In sintesi">
+    <div class="dl-tile">
+      <span class="et">Questa settimana</span>
+      <b class="num">{{ tempo(q.minuti * 60) if q.minuti else '0 min' }}</b>
+      <span class="sub">{{ q.sessioni }} {{ 'lettura' if q.sessioni == 1 else 'letture' }} · {{ q.articoli }} {{ 'articolo finito' if q.articoli == 1 else 'articoli finiti' }}</span>
+    </div>
+    <div class="dl-tile">
+      <span class="et">Velocità</span>
+      <b class="num">{{ numero(r.ppm) }}<small> parole/min</small></b>
+      <span class="sub">{% if r.ppm and r.ppm_prima %}{% set d = r.ppm - r.ppm_prima %}<span class="trend {{ 'su' if d > 0 else 'giu' if d < 0 }}">{{ '+' if d > 0 }}{{ numero(d) }}</span> rispetto alle 10 letture prima{% elif r.ppm %}media delle ultime letture{% else %}servono letture di almeno 2 minuti{% endif %}</span>
+    </div>
+    <div class="dl-tile">
+      <span class="et">Concentrazione di fila</span>
+      <b class="num">{{ tempo(r.di_fila_media) }}</b>
+      <span class="sub">in media, senza interruzioni · record {{ tempo(r.di_fila_record) }}</span>
+    </div>
+    <div class="dl-tile">
+      <span class="et">Interruzioni</span>
+      <b class="num">{{ numero(r.interruzioni_media, 1) }}<small> a lettura</small></b>
+      <span class="sub">{% if r.pausa_media %}durano in media {{ tempo(r.pausa_media) }}{% else %}nessuna pausa finora{% endif %}</span>
+    </div>
+  </section>
+
+  <div class="dl-griglia">
+    <section class="dl-card largo" aria-labelledby="t-freq">
+      <div class="dl-testa">
+        <div><h2 id="t-freq">Quanto leggi, settimana per settimana</h2>
+          <p>Minuti di lettura effettiva (le pause non contano), da lunedì a domenica.</p></div>
+        <div class="dl-mini">
+          <div><b>{{ numero(r.media_articoli_sett, 1) }}</b><span>articoli finiti a settimana</span></div>
+          <div><b>{{ numero(r.media_sessioni_sett, 1) }}</b><span>letture a settimana</span></div>
+          <div><b>{{ r.di_fila }}</b><span>{{ 'settimana' if r.di_fila == 1 else 'settimane' }} di fila</span></div>
+        </div>
+      </div>
+      {% set H = 150 %}
+      <div class="dl-barre" role="img" aria-label="Minuti di lettura nelle ultime {{ r.settimane|length }} settimane">
+        <div class="griglia-y" aria-hidden="true">
+          {% for f in [1, 0.5, 0] %}<span style="bottom:{{ f * 100 }}%"><i>{{ (r.max_minuti * f)|round|int }} min</i></span>{% endfor %}
+        </div>
+        {% for w in r.settimane %}
+        <div class="col {{ 'corrente' if w.corrente }}" tabindex="0"
+             data-tip="Settimana del {{ w.etichetta }}{{ ' (questa)' if w.corrente }}|{{ tempo(w.minuti * 60) if w.minuti else 'nessuna lettura' }}{% if w.sessioni %} · {{ w.sessioni }} {{ 'lettura' if w.sessioni == 1 else 'letture' }} · {{ w.articoli }} {{ 'finito' if w.articoli == 1 else 'finiti' }}{% endif %}">
+          <div class="b" style="height:{{ (w.minuti / r.max_minuti * 100) if w.minuti else 0 }}%">{% if w.articoli %}<span class="n">{{ w.articoli }}</span>{% endif %}</div>
+          <span class="x">{{ w.etichetta if loop.index0 % 2 == (r.settimane|length - 1) % 2 else '' }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="dl-nota">Il numero sopra la barra è quanti articoli hai finito quella settimana.</p>
+    </section>
+
+    <section class="dl-card largo" aria-labelledby="t-vel">
+      <div class="dl-testa">
+        <div><h2 id="t-vel">Parole al minuto, lettura dopo lettura</h2>
+          <p>Contate sulle pagine che hai letto, senza la bibliografia. Valgono solo le letture di almeno 2 minuti.</p></div>
+        <div class="dl-mini">
+          <div><b>{{ numero(r.ppm_versione.or) }}</b><span>in originale</span></div>
+          <div><b>{{ numero(r.ppm_versione.it) }}</b><span>in italiano</span></div>
+        </div>
+      </div>
+      {% if r.punti_ppm|length >= 2 %}
+      {% set n = r.punti_ppm|length %}{% set M = r.max_ppm * 1.1 %}
+      <div class="dl-linea" role="img" aria-label="Parole al minuto nelle ultime {{ n }} letture">
+        <div class="griglia-y" aria-hidden="true">
+          {% for f in [1, 0.5, 0] %}<span style="bottom:{{ f * 100 }}%"><i>{{ (M * f)|round|int }}</i></span>{% endfor %}
+        </div>
+        <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+          <polyline points="{% for p in r.punti_ppm %}{{ (loop.index0 / (n - 1) * 1000)|round(1) }},{{ (200 - p.ppm / M * 200)|round(1) }} {% endfor %}"/>
+        </svg>
+        {% for p in r.punti_ppm %}
+        <span class="pt {{ 'it' if p.versione == 'it' }}" tabindex="0" style="left:{{ loop.index0 / (n - 1) * 100 }}%;bottom:{{ p.ppm / M * 100 }}%"
+              data-tip="{{ numero(p.ppm) }} parole/min · {{ 'italiano' if p.versione == 'it' else 'originale' }}|{{ p.titolo|truncate(70) }} · {{ giorno_breve(p.quando) }}"></span>
+        {% endfor %}
+      </div>
+      <p class="dl-nota"><span class="leg"><i></i>originale</span><span class="leg it"><i></i>italiano</span> Un adulto legge di solito tra 200 e 300 parole al minuto; gli articoli scientifici vanno più piano, ed è giusto così.</p>
+      {% else %}
+      <p class="dl-vuota">Dopo due letture di almeno 2 minuti qui vedi come cambia la tua velocità.</p>
+      {% endif %}
+    </section>
+
+    <section class="dl-card" aria-labelledby="t-focus">
+      <h2 id="t-focus">Il tuo focus</h2>
+      <div class="dl-anello">
+        {% set f = r.focus or 0 %}
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" class="fondo"/><circle cx="60" cy="60" r="50" class="pieno" stroke-dasharray="{{ (f * 314.16)|round(1) }} 400"/></svg>
+        <div><b>{{ (f * 100)|round|int }}%</b><span>del tempo davanti all'articolo<br>è lettura vera</span></div>
+      </div>
+      <ul class="dl-elenco">
+        <li><span>Lettura media</span><b>{{ tempo((r.minuti_sessione or 0) * 60) }}</b></li>
+        <li><span>Interruzioni a lettura</span><b>{{ numero(r.interruzioni_media, 1) }}</b></li>
+        <li><span>Durata media di una pausa</span><b>{{ tempo(r.pausa_media) if r.pausa_media else '–' }}</b></li>
+        <li><span>Tratto più lungo senza fermarti</span><b>{{ tempo(r.di_fila_record) }}</b></li>
+      </ul>
+      <p class="dl-nota">Calcolato sulle ultime 20 letture. Se esci dall'app durante una lettura, conta come interruzione.</p>
+    </section>
+
+    <section class="dl-card" aria-labelledby="t-ora">
+      <h2 id="t-ora">Quando leggi meglio</h2>
+      {% if r.fasce %}
+      {% set maxs = r.fasce|map(attribute='sessioni')|max %}
+      <ul class="dl-fasce">
+        {% for f in r.fasce %}
+        <li><span class="nm">{{ f.nome|capitalize }}</span>
+          <span class="tr"><i style="width:{{ f.sessioni / maxs * 100 }}%"></i></span>
+          <span class="vl">{{ f.sessioni }} {{ 'lettura' if f.sessioni == 1 else 'letture' }}{% if f.ppm %} · {{ numero(f.ppm) }} p/min{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+      {% if r.migliore %}<p class="dl-consiglio">{{ icon('stella') }}<span>Ti interrompi meno quando leggi <b>{{ r.migliore.frase }}</b>: se puoi, tieni lì gli articoli più impegnativi.</span></p>
+      {% else %}<p class="dl-nota">Con qualche lettura in più in momenti diversi della giornata ti dico quando ti concentri meglio.</p>{% endif %}
+      {% endif %}
+      <ul class="dl-elenco" style="margin-top:14px">
+        <li><span>Articoli finiti in tutto</span><b>{{ r.finiti }}</b></li>
+        <li><span>Ore di lettura in tutto</span><b>{{ numero(r.ore_totali, 1) }}</b></li>
+        <li><span>Parole lette in tutto</span><b>{{ numero(r.parole_totali) }}</b></li>
+      </ul>
+    </section>
+
+    <section class="dl-card largo" aria-labelledby="t-rec">
+      <h2 id="t-rec">Le ultime letture</h2>
+      <div class="dl-letture">
+        {% for s in r.sessioni %}
+        <a class="dl-lettura" href="/studio/{{ s.uid }}">
+          <div class="cosa"><b>{{ s.titolo }}</b>
+            <span>{{ giorno_breve(s.quando) }} · {{ 'in italiano' if s.versione == 'it' else 'in originale' }} ·
+              {% if s.finito %}finito{% else %}fino a pagina {{ s.pagina_max + 1 }} di {{ s.npag }}{% endif %}</span></div>
+          <div class="dati">
+            <span><b>{{ tempo(s.lettura) }}</b>lettura</span>
+            <span><b>{{ numero(s.ppm) }}</b>parole/min</span>
+            <span><b>{{ s.interruzioni }}</b>{{ 'pausa' if s.interruzioni == 1 else 'pause' }}{% if s.pausa >= 1 %} · {{ tempo(s.pausa) }}{% endif %}</span>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+  {% endif %}
+</div>
+<div class="dl-tip" id="dl-tip" hidden><b></b><span></span></div>
+<script>
+(() => {
+  const tip = document.getElementById('dl-tip');
+  const mostra = el => {
+    const [a, b] = el.dataset.tip.split('|');
+    tip.querySelector('b').textContent = a; tip.querySelector('span').textContent = b || '';
+    tip.hidden = false;
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.top = Math.max(8, r.top - h - 10) + 'px';
+  };
+  document.querySelectorAll('[data-tip]').forEach(el => {
+    el.addEventListener('mouseenter', () => mostra(el)); el.addEventListener('focus', () => mostra(el));
+    el.addEventListener('click', () => mostra(el));
+    el.addEventListener('mouseleave', () => { tip.hidden = true; }); el.addEventListener('blur', () => { tip.hidden = true; });
+  });
+  addEventListener('scroll', () => { tip.hidden = true; }, { passive: true, capture: true });
+})();
+</script>
+{% endblock %}

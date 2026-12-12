@@ -43,6 +43,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
+import lettura
 import libreria as lib
 import motori
 
@@ -360,6 +361,7 @@ def _info(a: dict) -> dict:
 def crea_router(pagina, templates) -> APIRouter:
     """`pagina` è la funzione di server.py che riempie i modelli con la colonna di sinistra."""
     r = APIRouter()
+    templates.env.globals.update(tempo=lettura.tempo, numero=lettura.numero, giorno_breve=lettura.giorno_breve)
 
     def articolo_o_404(uid: str) -> dict:
         a = lib.articolo(uid)
@@ -378,7 +380,27 @@ def crea_router(pagina, templates) -> APIRouter:
                             "quando": v.get("quando")}
                 break
         return pagina(request, "studio.html", attivo="studio", articoli=articoli, continua=continua,
-                      raccolta=raccolta)
+                      raccolta=raccolta, focus=lettura.breve())
+
+    # Modalità Focus: i dati di lettura (prima di /studio/{uid}, che altrimenti la prenderebbe per un articolo)
+    @r.get("/studio/dati", response_class=HTMLResponse)
+    def dati_lettura(request: Request):
+        return pagina(request, "studio_dati.html", attivo="studio", r=lettura.riepilogo())
+
+    @r.put("/api/lettura")
+    async def salva_lettura(request: Request):
+        grezzo = await request.body()
+        if len(grezzo) > 200_000:
+            raise HTTPException(413, "Sessione troppo grande")
+        try:
+            corpo = json.loads(grezzo)
+        except ValueError:
+            return JSONResponse({"errore": "Sessione non leggibile"}, status_code=400)
+        try:
+            s = await run_in_threadpool(lettura.salva, corpo)
+        except lettura.SessioneNonValida as e:
+            return JSONResponse({"errore": f"Sessione non valida: {e}"}, status_code=400)
+        return {"ok": True, "t": s["t"]}
 
     @r.get("/studio/{uid}", response_class=HTMLResponse)
     def lettore(request: Request, uid: str):
