@@ -1,0 +1,390 @@
+"""Sezione Studio: leggere i PDF a schermo intero e scriverci sopra con la Apple Pencil, con un foglio
+di appunti accanto a ogni pagina.
+
+Il lettore (static/studio.js) disegna i segni da solo, sull'iPad o sul Mac: al server arrivano solo i
+salvataggi, in sottofondo. Per ogni articolo i dati stanno nella sottocartella `Studio/`:
+
+    Studio/appunti.json    i segni e i fogli (vedi sotto)
+    Studio/italiano.pdf    la versione tradotta con lo stesso impaginato, quando c'è
+
+`Studio/` è una sottocartella apposta: `libreria.trova_pdf` guarda solo i PDF in cima alla cartella
+dell'articolo, quindi la traduzione non può mai essere scambiata per l'originale.
+
+Formato di appunti.json:
+
+    {"v": 1, "aggiornato": "2026-12-12T16:05:00",
+     "superfici": {"p:or:0": {"t": 1765551900000, "tratti": [...]},    # segni sulla pagina 1 dell'originale
+                   "p:it:0": {...},                                   # ... della versione italiana
+                   "s:0":    {...}},                                  # foglio degli appunti della pagina 1
+     "fogli":     {"0": {"carta": "righe", "lunghezza": 2, "t": ...}},
+     "ultima":    {"pagina": 3, "versione": "or", "t": ...}}
+
+Un tratto è {"t": "pen"|"hl", "c": "#rrggbb", "w": spessore, "p": [[x, y, pressione], ...]}: sulle pagine
+x e y sono in punti PDF, sul foglio in unità di una pagina larga 600. Ogni superficie porta l'ora
+(millisecondi) dell'ultima modifica: quando l'iPad torna in rete dopo aver scritto senza collegamento,
+per ogni superficie vince la versione più recente.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+
+import libreria as lib
+
+QUI = Path(__file__).resolve().parent
+CARTELLA = "Studio"
+FILE_APPUNTI = "appunti.json"
+FILE_ITALIANO = "italiano.pdf"
+
+MAX_CORPO = 30 * 1024 * 1024          # un salvataggio non supera i 30 MB
+MAX_TRATTI = 20000                    # per superficie
+MAX_PUNTI = 20000                     # per tratto
+CARTE = {"bianco", "righe", "quad", "punti"}
+RE_SUPERFICIE = re.compile(r"^(p:(or|it):\d{1,4}|s:\d{1,4})$")
+RE_COLORE = re.compile(r"^#[0-9a-fA-F]{6}$")
+RE_PAGINA = re.compile(r"^\d{1,4}$")
+
+_scrittura = threading.Lock()
+_quicklook = threading.Semaphore(2)   # lo scaffale chiede tante miniature insieme: due Quick Look alla volta bastano
+
+
+# --------------------------------------------------------------------------- #
+# Dove stanno le cose
+# --------------------------------------------------------------------------- #
+
+def cartella_articolo(a: dict) -> Path:
+    return lib.LIBRERIA / a["cartella"]
+
+
+def file_appunti(a: dict) -> Path:
+    return cartella_articolo(a) / CARTELLA / FILE_APPUNTI
+
+
+def file_italiano(a: dict) -> Path:
+    return cartella_articolo(a) / CARTELLA / FILE_ITALIANO
+
+
+def file_recenti() -> Path:
+    return lib.DB_PATH.parent / "studio_recenti.json"
+
+
+def cartella_miniature() -> Path:
+    return lib.DB_PATH.parent / "miniature"
+
+
+# --------------------------------------------------------------------------- #
+# Appunti: lettura, controllo, unione
+# --------------------------------------------------------------------------- #
+
+def vuoto() -> dict:
+    return {"v": 1, "aggiornato": None, "superfici": {}, "fogli": {}, "ultima": None}
+
+
+def leggi(a: dict) -> dict:
+    f = file_appunti(a)
+    try:
+        dati = json.loads(f.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return vuoto()
+    except (OSError, ValueError):
+        # file rovinato: lo teniamo da parte invece di perderlo, e si riparte puliti
+        try:
+            f.replace(f.with_name(f"appunti-rovinato-{int(time.time())}.json"))
+        except OSError:
+            pass
+        return vuoto()
+    base = vuoto()
+    base.update({k: dati.get(k, base[k]) for k in base})
+    return base
+
+
+class AppuntiNonValidi(ValueError):
+    pass
+
+
+def _numero(x, minimo: float, massimo: float) -> float:
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or x != x or not (minimo <= x <= massimo):
+        raise AppuntiNonValidi("numero fuori dai limiti")
+    return x
+
+
+def _ora(x) -> int:
+    return int(_numero(x, 0, 10 ** 14))
+
+
+def _tratto(t) -> dict:
+    if not isinstance(t, dict):
+        raise AppuntiNonValidi("tratto non valido")
+    tipo, colore, punti = t.get("t"), t.get("c"), t.get("p")
+    if tipo not in ("pen", "hl"):
+        raise AppuntiNonValidi("strumento sconosciuto")
+    if not isinstance(colore, str) or not RE_COLORE.match(colore):
+        raise AppuntiNonValidi("colore non valido")
+    if not isinstance(punti, list) or not punti or len(punti) > MAX_PUNTI:
+        raise AppuntiNonValidi("punti non validi")
+    puliti = []
+    for p in punti:
+        if not isinstance(p, list) or len(p) != 3:
+            raise AppuntiNonValidi("punto non valido")
+        puliti.append([_numero(p[0], -10000, 100000), _numero(p[1], -10000, 100000), _numero(p[2], 0, 1)])
+    return {"t": tipo, "c": colore.lower(), "w": _numero(t.get("w"), 0.1, 60), "p": puliti}
+
+
+def controlla(corpo) -> dict:
+    """Controlla un salvataggio arrivato dal lettore. Tiene solo le chiavi conosciute."""
+    if not isinstance(corpo, dict):
+        raise AppuntiNonValidi("formato non valido")
+    out: dict = {"superfici": {}, "fogli": {}, "ultima": None}
+    sup = corpo.get("superfici") or {}
+    fog = corpo.get("fogli") or {}
+    if not isinstance(sup, dict) or not isinstance(fog, dict):
+        raise AppuntiNonValidi("formato non valido")
+    for chiave, s in sup.items():
+        if not isinstance(chiave, str) or not RE_SUPERFICIE.match(chiave) or not isinstance(s, dict):
+            raise AppuntiNonValidi(f"superficie non valida: {str(chiave)[:20]}")
+        tratti = s.get("tratti")
+        if not isinstance(tratti, list) or len(tratti) > MAX_TRATTI:
+            raise AppuntiNonValidi("troppi tratti")
+        out["superfici"][chiave] = {"t": _ora(s.get("t")), "tratti": [_tratto(t) for t in tratti]}
+    for chiave, f in fog.items():
+        if not isinstance(chiave, str) or not RE_PAGINA.match(chiave) or not isinstance(f, dict):
+            raise AppuntiNonValidi("foglio non valido")
+        carta = f.get("carta", "bianco")
+        if carta not in CARTE:
+            raise AppuntiNonValidi("carta sconosciuta")
+        out["fogli"][chiave] = {"carta": carta, "lunghezza": int(_numero(f.get("lunghezza", 1), 1, 8)),
+                                "t": _ora(f.get("t"))}
+    u = corpo.get("ultima")
+    if u is not None:
+        if not isinstance(u, dict) or u.get("versione") not in ("or", "it"):
+            raise AppuntiNonValidi("ultima pagina non valida")
+        out["ultima"] = {"pagina": int(_numero(u.get("pagina"), 0, 9999)), "versione": u["versione"],
+                         "t": _ora(u.get("t"))}
+    return out
+
+
+def unisci(salvati: dict, arrivati: dict) -> dict:
+    """Per ogni superficie, foglio e 'ultima pagina' vince la versione con l'ora più recente."""
+    out = {**salvati, "superfici": dict(salvati.get("superfici") or {}), "fogli": dict(salvati.get("fogli") or {})}
+    for gruppo in ("superfici", "fogli"):
+        for k, v in arrivati[gruppo].items():
+            vecchio = out[gruppo].get(k)
+            if not vecchio or v["t"] >= vecchio.get("t", 0):
+                out[gruppo][k] = v
+    u = arrivati.get("ultima")
+    if u and (not out.get("ultima") or u["t"] >= out["ultima"].get("t", 0)):
+        out["ultima"] = u
+    return out
+
+
+def scrivi(a: dict, dati: dict) -> None:
+    f = file_appunti(a)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".appunti-", suffix=".json", dir=f.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as h:
+            json.dump(dati, h, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, f)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def salva(a: dict, corpo) -> dict:
+    arrivati = controlla(corpo)
+    with _scrittura:
+        dati = unisci(leggi(a), arrivati)
+        dati["aggiornato"] = datetime.now().isoformat(timespec="seconds")
+        scrivi(a, dati)
+    if arrivati.get("ultima"):
+        segna_recente(a["uid"], arrivati["ultima"])
+    return dati
+
+
+def ha_appunti(a: dict) -> bool:
+    """Vero se l'articolo ha almeno un segno (sul PDF o su un foglio)."""
+    f = file_appunti(a)
+    if not f.exists():
+        return False
+    return any(s.get("tratti") for s in (leggi(a).get("superfici") or {}).values())
+
+
+# --------------------------------------------------------------------------- #
+# Articoli aperti di recente ("Continua da dove eri")
+# --------------------------------------------------------------------------- #
+
+def recenti() -> list[dict]:
+    try:
+        lista = json.loads(file_recenti().read_text(encoding="utf-8"))
+        return [x for x in lista if isinstance(x, dict) and isinstance(x.get("uid"), str)]
+    except (OSError, ValueError):
+        return []
+
+
+def segna_recente(uid: str, ultima: dict | None = None) -> None:
+    with _scrittura:
+        prima = recenti()
+        voce = {"uid": uid, "quando": datetime.now().isoformat(timespec="seconds")}
+        vecchia = next((x for x in prima if x["uid"] == uid), {})
+        voce.update({k: vecchia[k] for k in ("pagina", "versione") if k in vecchia})
+        lista = [x for x in prima if x["uid"] != uid]
+        if ultima:
+            voce.update(pagina=ultima["pagina"], versione=ultima["versione"])
+        lista.insert(0, voce)
+        f = file_recenti()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(lista[:30], ensure_ascii=False), encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- #
+# Miniature della prima pagina (Quick Look del Mac; altrove si mostra una copertina disegnata)
+# --------------------------------------------------------------------------- #
+
+def miniatura(a: dict) -> Path | None:
+    pdf = lib.trova_pdf(cartella_articolo(a))
+    if not pdf:
+        return None
+    dest = cartella_miniature() / f"{a['uid']}.png"
+    try:
+        if dest.exists() and dest.stat().st_mtime >= pdf.stat().st_mtime:
+            return dest
+    except OSError:
+        pass
+    ql = shutil.which("qlmanage")
+    if not ql:
+        return None
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with _quicklook, tempfile.TemporaryDirectory() as tmp:
+        try:
+            subprocess.run([ql, "-t", "-s", "420", "-o", tmp, str(pdf)], capture_output=True, timeout=20, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        fatti = list(Path(tmp).glob("*.png"))
+        if not fatti:
+            return None
+        shutil.move(str(fatti[0]), dest)
+    return dest
+
+
+# --------------------------------------------------------------------------- #
+# Pagine e API
+# --------------------------------------------------------------------------- #
+
+def _versione(f: Path | None) -> str:
+    """Cambia quando il file cambia: il lettore la mette nell'indirizzo del PDF, così l'iPad sa quando
+    la copia che tiene per studiare senza rete è vecchia."""
+    try:
+        st = f.stat() if f else None
+    except OSError:
+        st = None
+    return f"{int(st.st_mtime)}-{st.st_size}" if st else ""
+
+
+def _info(a: dict) -> dict:
+    """Quello che serve allo scaffale e al lettore, senza leggere i PDF."""
+    it = file_italiano(a)
+    return {"uid": a["uid"], "titolo": a.get("title") or "Senza titolo", "anno": a.get("year"),
+            "rivista": a.get("journal") or "", "raccolta": a.get("topic") or "", "autori": a.get("authors") or [],
+            "ha_it": it.exists(), "ha_appunti": ha_appunti(a),
+            "v_or": _versione(lib.trova_pdf(cartella_articolo(a))), "v_it": _versione(it)}
+
+
+def crea_router(pagina, templates) -> APIRouter:
+    """`pagina` è la funzione di server.py che riempie i modelli con la colonna di sinistra."""
+    r = APIRouter()
+
+    def articolo_o_404(uid: str) -> dict:
+        a = lib.articolo(uid)
+        if not a:
+            raise HTTPException(404, "Articolo non trovato")
+        return a
+
+    @r.get("/studio", response_class=HTMLResponse)
+    def scaffale(request: Request, raccolta: str = ""):
+        articoli = [_info(a) for a in lib.cerca_articoli(topic=raccolta or None) if not a.get("da_procurare")]
+        per_uid = {x["uid"]: x for x in articoli}
+        continua = None
+        for v in recenti():
+            if v["uid"] in per_uid:
+                continua = {**per_uid[v["uid"]], "pagina": v.get("pagina"), "versione": v.get("versione"),
+                            "quando": v.get("quando")}
+                break
+        return pagina(request, "studio.html", attivo="studio", articoli=articoli, continua=continua,
+                      raccolta=raccolta)
+
+    @r.get("/studio/{uid}", response_class=HTMLResponse)
+    def lettore(request: Request, uid: str):
+        a = lib.articolo(uid)
+        if not a or not lib.trova_pdf(cartella_articolo(a)):
+            return RedirectResponse("/studio")
+        segna_recente(uid)
+        return templates.TemplateResponse(request, "studio_lettore.html", {"a": _info(a)})
+
+    @r.get("/studio/miniatura/{uid}.png")
+    def miniatura_png(uid: str):
+        f = miniatura(articolo_o_404(uid))
+        if not f:
+            raise HTTPException(404)
+        return FileResponse(f, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+
+    @r.get("/studio/file/{uid}/italiano.pdf")
+    def pdf_italiano(uid: str):
+        f = file_italiano(articolo_o_404(uid))
+        if not f.exists():
+            raise HTTPException(404, "Questo articolo non ha ancora la versione italiana con lo stesso impaginato")
+        return FileResponse(f, media_type="application/pdf", content_disposition_type="inline")
+
+    @r.get("/api/studio/{uid}")
+    def appunti(uid: str):
+        return JSONResponse(leggi(articolo_o_404(uid)), headers={"Cache-Control": "no-store"})
+
+    @r.put("/api/studio/{uid}")
+    async def salva_appunti(uid: str, request: Request):
+        a = articolo_o_404(uid)
+        try:
+            if int(request.headers.get("content-length") or 0) > MAX_CORPO:
+                raise HTTPException(413, "Appunti troppo grandi")
+        except ValueError:
+            raise HTTPException(400, "Richiesta non valida")
+        grezzo = await request.body()
+        if len(grezzo) > MAX_CORPO:
+            raise HTTPException(413, "Appunti troppo grandi")
+        try:
+            corpo = json.loads(grezzo)
+        except ValueError:
+            return JSONResponse({"errore": "Appunti non leggibili"}, status_code=400)
+        try:
+            dati = salva(a, corpo)
+        except AppuntiNonValidi as e:
+            return JSONResponse({"errore": f"Appunti non validi: {e}"}, status_code=400)
+        return {"ok": True, "aggiornato": dati["aggiornato"]}
+
+    # L'operaio (service worker) deve stare alla radice per poter servire tutte le pagine anche senza rete
+    @r.get("/sw.js")
+    def operaio():
+        return FileResponse(QUI / "static" / "studio-sw.js", media_type="text/javascript",
+                            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+    @r.get("/manifest.webmanifest")
+    def manifesto():
+        corpo = {
+            "name": "ABA Libreria", "short_name": "ABA Libreria", "lang": "it",
+            "start_url": "/studio", "scope": "/", "display": "standalone",
+            "background_color": "#f6f5f2", "theme_color": "#2f7d6d",
+            "icons": [{"src": "/static/icona_1024.png", "sizes": "1024x1024", "type": "image/png"}],
+        }
+        return Response(json.dumps(corpo, ensure_ascii=False), media_type="application/manifest+json")
+
+    return r

@@ -191,6 +191,10 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     return T.TemplateResponse(request, nome, {"filtri": filtri, "topics": topics, **ctx})
 
 
+import studio  # noqa: E402  (la sezione Studio usa pagina() qui sopra)
+app.include_router(studio.crea_router(pagina, T))
+
+
 # --------------------------------------------------------------------------- #
 # Lavori lunghi in background (import, ricerca, download, report)
 # --------------------------------------------------------------------------- #

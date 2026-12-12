@@ -111,6 +111,15 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
   che aprono programmi sul Mac sono sostituite o nascoste. Con l'accesso acceso l'app gira in sottofondo dal login:
   dopo un aggiornamento del codice va fatta ripartire con `launchctl kickstart -k gui/$(id -u)/com.abalibreria.server`.
   Dettagli e preparazione: `docs/accesso-da-fuori.md`. Prove: `tests/test_accesso.py`.
+- Studio (`/studio`, `app/studio.py`, `static/studio.js`): il PDF a schermo intero (pdf.js 6.5 in `static/pdfjs/`,
+  Apache-2.0), segni con la Apple Pencil (il dito sfoglia, due dita ingrandiscono; "Scrivi anche col dito" nel menu)
+  e un foglio di appunti a destra per ogni pagina. I segni li disegna il dispositivo: al Mac arrivano solo i
+  salvataggi, in sottofondo. Per ogni articolo: `Studio/appunti.json` (segni per pagina e versione, fogli, ultima
+  pagina; per ogni superficie vince la modifica più recente) e `Studio/italiano.pdf` (la traduzione con lo stesso
+  impaginato, quando c'è; il pulsante "Italiano" appare solo allora). Sull'iPad, da Safari o dalla schermata Home,
+  l'operaio `/sw.js` (`static/studio-sw.js`) tiene i PDF aperti nello Studio e le pagine dello Studio, e il lettore
+  tiene gli appunti in IndexedDB: si studia anche col Mac spento e gli appunti passano al Mac appena torna.
+  Miniature dello scaffale con Quick Look (`dati/miniature/`). Prove: `tests/test_studio.py`.
 - Schermi piccoli (telefono): la colonna di sinistra diventa un menu a scomparsa e la barra dei consumi resta
   attaccata in basso, in forma ridotta (`static/fuori.css`).
 - Aggiornamenti dal sito con l'accesso da fuori casa acceso: si installano solo dal Mac; l'app in sottofondo si chiude
