@@ -478,12 +478,10 @@ def aggiorna_articolo(cartella_rel: str, modifiche: dict) -> Path:
     """Applica modifiche ai metadati; se cambiano topic o dati del nome, sposta/rinomina la cartella."""
     cartella = LIBRERIA / cartella_rel
     meta = leggi_meta(cartella)
+    # Un articolo "da verificare" esce dalla quarantena quando l'utente lo conferma.
+    verificato = bool(meta.get("da_verificare")) and modifiche.get("da_verificare") is False
     meta.update(modifiche)
     meta["topic"] = pulisci_nome(meta.get("topic") or TOPIC_DEFAULT)
-
-    # Un articolo "da verificare" esce dalla quarantena quando l'utente lo conferma.
-    if meta.get("da_verificare") and modifiche.get("da_verificare") is False:
-        meta["da_verificare"] = False
 
     if meta.get("da_verificare"):
         nuova = cartella  # resta in _Da verificare finché non viene confermato
@@ -509,6 +507,8 @@ def aggiorna_articolo(cartella_rel: str, modifiche: dict) -> Path:
 
     scrivi_meta(nuova, meta)
     registra(nuova, meta)
+    if verificato:
+        dopo_verifica(nuova)
     return nuova
 
 
@@ -537,6 +537,17 @@ def dopo_pdf(cartella: Path) -> None:
     except Exception:
         import logging
         logging.getLogger("articoli").exception("Copia in ARTICOLI non riuscita per %s", cartella)
+
+
+def dopo_verifica(cartella: Path) -> None:
+    """Un articolo "da verificare" è stato confermato a mano: in ARTICOLI prende il nome col titolo, come gli altri.
+    Non deve mai far fallire la conferma."""
+    try:
+        import articoli
+        articoli.rinomina_dopo_verifica(cartella)
+    except Exception:
+        import logging
+        logging.getLogger("articoli").exception("Rinomina in ARTICOLI non riuscita per %s", cartella)
 
 
 # --------------------------------------------------------------------------- #
