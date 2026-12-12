@@ -206,6 +206,7 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     ctx.setdefault("consumi", consumi.stato())
     ctx.setdefault("aggiornamento", aggiornamenti.stato())
     ctx.setdefault("n_letti", liste.conta_letti())
+    ctx.setdefault("sotto", "")
     return T.TemplateResponse(request, nome, {"filtri": filtri, "topics": topics, **ctx})
 
 
@@ -425,14 +426,15 @@ def scheda_pagina(request: Request, uid: str, n: int = 1):
                   titolo=titolo.group(1) if titolo else "Scheda procedura")
 
 
-@app.get("/da-studiare", response_class=HTMLResponse)
-def da_studiare_pagina(request: Request, per: str = "raccolta"):
-    return pagina(request, "da_studiare.html", attivo="da-studiare", l=liste.da_studiare("tag" if per == "tag" else "raccolta"))
+# le liste stanno nello Studio (studio.py): i vecchi indirizzi ci portano lì
+@app.get("/da-studiare")
+def da_studiare_vecchio(per: str = ""):
+    return RedirectResponse("/studio/da-studiare" + ("?per=tag" if per == "tag" else ""))
 
 
-@app.get("/letti", response_class=HTMLResponse)
-def letti_pagina(request: Request):
-    return pagina(request, "letti.html", attivo="letti", l=liste.letti_per_mese())
+@app.get("/letti")
+def letti_vecchio():
+    return RedirectResponse("/studio/letti")
 
 
 @app.get("/api/da-studiare/conta")

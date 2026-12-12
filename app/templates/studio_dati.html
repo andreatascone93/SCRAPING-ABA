@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% from "_macro.html" import icon, vuoto %}
+{% from "_macro.html" import icon, vuoto, schede_studio %}
 {% block titolo %}I tuoi dati di lettura · ABA Libreria{% endblock %}
 {% block contenuto %}
 <link rel="stylesheet" href="/static/studio.css?v=4">
 <div class="pagina dl">
+  {{ schede_studio('dati', filtri.n_da_studiare, n_letti) }}
   <div class="intestazione">
     <div class="titoli">
       <div class="sopratitolo"><a href="/studio">Studio</a> · Focus</div>

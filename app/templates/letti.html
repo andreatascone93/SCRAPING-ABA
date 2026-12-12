@@ -1,13 +1,14 @@
 {% extends "base.html" %}
-{% from "_macro.html" import icon, vuoto, copertina, tasto_studiare %}
+{% from "_macro.html" import icon, vuoto, copertina, tasto_studiare, schede_studio %}
 {% block titolo %}Letti · ABA Libreria{% endblock %}
 {% block contenuto %}
 <link rel="stylesheet" href="/static/studio.css?v=4">
 <link rel="stylesheet" href="/static/liste.css?v=1">
 <div class="pagina li">
+  {{ schede_studio('letti', filtri.n_da_studiare, n_letti) }}
   <div class="intestazione">
     <div class="titoli">
-      <div class="sopratitolo">Le mie liste</div>
+      <div class="sopratitolo"><a href="/studio">Studio</a></div>
       <h1>Letti</h1>
       <div class="sottotitolo">Gli articoli che hai letto nello Studio con «Avvia lettura» e «Termina», dal più recente.</div>
     </div>
