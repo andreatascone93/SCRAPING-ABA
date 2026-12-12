@@ -95,7 +95,7 @@ class Traduzione(unittest.TestCase):
         ]
         for p in self.patch:
             p.start()
-        impostazioni.salva({"report_attivo": False})
+        impostazioni.salva({"report_attivo": False, "cartella_articoli": str(self.A)})
         lib.allinea_catalogo()
         pdf = self.radice / "a.pdf"
         pdf.write_bytes(fai_pdf(["Vocal stereotypy", "Method"] + ["testo " * 30] * 5))

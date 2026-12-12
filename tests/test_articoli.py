@@ -76,7 +76,7 @@ class Cartella(unittest.TestCase):
         ]
         for p in self.patch:
             p.start()
-        impostazioni.salva({"report_attivo": False})
+        impostazioni.salva({"report_attivo": False, "cartella_articoli": str(self.A)})
         lib.allinea_catalogo()
         self.n = 0
 
@@ -152,6 +152,17 @@ class Cartella(unittest.TestCase):
         with mock.patch.object(articoli, "non_scaricato", lambda f: True), \
              mock.patch.object(importa, "hash_file", side_effect=AssertionError("ha aperto un file di iCloud")):
             self.assertEqual(articoli.allinea(), {"copiati": 0, "gia": 1})
+
+    def test_durante_le_prove_mai_la_vera_cartella(self):
+        # senza impostazione vale quella di iCloud... ma non nelle prove automatiche (motore simulato o libreria temporanea)
+        impostazioni.salva({"cartella_articoli": None})
+        self.assertIsNone(articoli.cartella())
+        with mock.patch.dict(os.environ, {"ABA_MOTORE_SIMULATO": ""}):
+            self.assertIsNone(articoli.cartella())                 # libreria in una cartella temporanea
+            with mock.patch.object(lib, "LIBRERIA", Path.home() / "ABA Libreria" / "Libreria"):
+                self.assertEqual(articoli.cartella(), self.A)      # come sul Mac di Andrea
+        lib.aggiungi_articolo(self.pdf("x"), {"title": "Tact training", "year": 2020})
+        self.assertEqual(self.nomi(), [])
 
     def test_spenta(self):
         impostazioni.salva({"cartella_articoli": ""})

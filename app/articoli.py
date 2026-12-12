@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import json
 import logging
+import logging.handlers
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 import unicodedata
@@ -34,8 +36,32 @@ MAX_BYTE = 200                     # macOS accetta 255 byte per nome: resto larg
 SF_DATALESS = 0x40000000           # file di iCloud non scaricato sul Mac
 VISTI = lib.BASE_DIR / "dati" / "articoli_visti.json"
 
-log = logging.getLogger("articoli")
 _blocco = threading.Lock()
+
+
+class _Registro:
+    """Registro in logs/articoli.log (cosa copio, importo e rinomino in ARTICOLI), aperto al primo uso."""
+    _log = None
+
+    def __getattr__(self, nome):
+        if _Registro._log is None:
+            import motori
+            lg = logging.getLogger("aba.articoli")
+            lg.setLevel(logging.INFO)
+            lg.propagate = False
+            try:
+                motori.LOG.mkdir(parents=True, exist_ok=True)
+                h = logging.handlers.RotatingFileHandler(motori.LOG / "articoli.log", maxBytes=1_000_000, backupCount=2,
+                                                         encoding="utf-8")
+                h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S"))
+                lg.addHandler(h)
+            except OSError:
+                pass
+            _Registro._log = lg
+        return getattr(_Registro._log, nome)
+
+
+log = _Registro()
 
 
 # --------------------------------------------------------------------------- #
@@ -68,11 +94,28 @@ def e_traduzione(nome: str) -> bool:
 # Dov'è la cartella
 # --------------------------------------------------------------------------- #
 
+def prova_automatica() -> bool:
+    """Vero durante le prove automatiche (motore simulato o libreria in una cartella temporanea): allora la vera
+    cartella ARTICOLI di iCloud non si usa mai, nemmeno se c'è (il 12/12 una prova ci aveva messo dei PDF finti)."""
+    if os.environ.get("ABA_MOTORE_SIMULATO") == "1":
+        return True
+    try:
+        tmp = Path(tempfile.gettempdir()).resolve()
+        lib_dir = Path(lib.LIBRERIA).resolve()
+    except OSError:
+        return True
+    return lib_dir == tmp or tmp in lib_dir.parents or str(lib_dir).startswith(("/tmp/", "/private/tmp/", "/var/folders/",
+                                                                                   "/private/var/folders/"))
+
+
 def cartella() -> Path | None:
     """La cartella ARTICOLI, se è attiva e c'è. Impostazione `cartella_articoli`: assente = quella di iCloud
-    se esiste, vuota = spenta."""
+    se esiste (mai durante le prove automatiche), vuota = spenta."""
     valore = impostazioni.leggi().get("cartella_articoli")
-    p = PREDEFINITA if valore is None else (Path(valore).expanduser() if str(valore).strip() else None)
+    if valore is None:
+        p = None if prova_automatica() else PREDEFINITA
+    else:
+        p = Path(valore).expanduser() if str(valore).strip() else None
     return p if p and p.is_dir() else None
 
 
