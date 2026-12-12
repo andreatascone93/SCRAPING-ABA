@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ a.titolo }} · Studio</title>
 <link rel="stylesheet" href="/static/style.css?v=8">
-<link rel="stylesheet" href="/static/studio.css?v=2">
+<link rel="stylesheet" href="/static/studio.css?v=3">
 <link rel="icon" href="/static/icona.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icona_1024.png">
@@ -46,6 +46,7 @@
   <div class="stage" id="stage">
     <div class="pw" id="pw"><div class="pdf" id="pdf"></div><canvas id="c-pag" aria-label="Segni sul PDF"></canvas></div>
     <div class="messaggio" id="messaggio" hidden></div>
+    {% if a.ha_it %}<button type="button" class="scambia" id="v-scambia" aria-label="Passa all'italiano (stesso punto)">IT</button>{% endif %}
     <button type="button" class="tab" id="linguetta" aria-label="Apri il foglio degli appunti"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span class="d" id="ling-d" hidden></span></button>
     <aside class="sheet" id="sheet" aria-label="Foglio degli appunti" inert>
       <button type="button" class="grip" id="grip" aria-label="Chiudi il foglio; trascina per cambiarne la larghezza"><i></i></button>
@@ -92,6 +93,6 @@
   </div>
 </div>
 <div id="avviso" role="status" aria-live="polite"><span id="avviso-t"></span><button type="button" id="avviso-b" hidden></button></div>
-<script type="module" src="/static/studio.js?v=2"></script>
+<script type="module" src="/static/studio.js?v=3"></script>
 </body>
 </html>

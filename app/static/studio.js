@@ -317,7 +317,25 @@ $('#zoom').onclick = () => { vista.z = 1; impagina(); };
 const tele = new Map();                 // pagine già disegnate, per sfogliare senza attese
 let rendT = 0, seqRend = 0, compito = null;
 const rendiPresto = () => { clearTimeout(rendT); rendT = setTimeout(rendi, 30); };
-function butta(cv) { if (cv && ![...tele.values()].includes(cv)) { try { cv.width = cv.height = 0; } catch (e) { /* tela passata al worker */ } } }
+function butta(cv) { if (cv && cv !== (gemella && gemella.cv) && ![...tele.values()].includes(cv)) { try { cv.width = cv.height = 0; } catch (e) { /* tela passata al worker */ } } }
+// La stessa pagina nell'altra lingua, già disegnata alla stessa misura: il tasto Originale/Italiano la scambia subito.
+let gemella = null;
+const altra = v => (v === 'it' ? 'or' : 'it');
+const chiaveTela = (v, n, w, d) => `${v}:${n}:${w}:${d.toFixed(2)}`;
+async function preparaGemella(v, n, w, d) {
+  const a = altra(v);
+  if (!HA_IT || !docs[a] || v !== ver || n !== pagina || n >= docs[a].numPages) return;
+  const chiave = chiaveTela(a, n, w, d);
+  if (gemella && gemella.chiave === chiave) return;
+  if (compito) { setTimeout(() => preparaGemella(v, n, w, d), 200); return; }
+  let cv;
+  try { cv = await disegnaPdf(a, n, w, d); } catch (e) { return; }
+  if (!cv) return;
+  if (v !== ver || n !== pagina || Math.round(vista.w) !== w) { try { cv.width = cv.height = 0; } catch (e) { /* */ } return; }
+  const vecchia = gemella;
+  gemella = { chiave, cv };
+  if (vecchia && vecchia.cv !== boxPdf.firstChild) butta(vecchia.cv);
+}
 async function disegnaPdf(v, n, w, d) {
   const pg = await docs[v].getPage(n + 1);
   const vp1 = pg.getViewport({ scale: 1 });
@@ -345,7 +363,8 @@ async function rendi() {
   if (seq !== seqRend || v !== ver || n !== pagina) { butta(cv); return; }
   const vecchia = boxPdf.firstChild;
   if (vecchia !== cv) { boxPdf.replaceChildren(cv); butta(vecchia); }
-  if (vista.z <= 1.001 && n + 1 < npag) setTimeout(() => prepara(v, n + 1, w, d), 150);
+  if (HA_IT) setTimeout(() => preparaGemella(v, n, w, d), 60);
+  if (vista.z <= 1.001 && n + 1 < npag) setTimeout(() => prepara(v, n + 1, w, d), 400);
 }
 async function prepara(v, n, w, d) {
   if (compito || v !== ver || !docs[v]) return;
@@ -355,7 +374,7 @@ async function prepara(v, n, w, d) {
   catch (e) { /* la disegno quando serve */ }
 }
 
-async function apriPdf(v) {
+async function apriPdf(v, { zitto = false } = {}) {
   const base = v === 'it' ? `/studio/file/${encodeURIComponent(UID)}/italiano.pdf` : `/file/${encodeURIComponent(UID)}.pdf`;
   const url = VERSIONI[v] ? `${base}?v=${encodeURIComponent(VERSIONI[v])}` : base;
   let r;
@@ -372,7 +391,7 @@ async function apriPdf(v) {
       const { done, value } = await lettore.read();
       if (done) break;
       parti.push(value); preso += value.length;
-      if (performance.now() - ultimo > 250) { ultimo = performance.now(); messaggio(`Scarico il PDF dal Mac: ${mb(preso)} di ${mb(totale)} MB`, 'La prima volta può volerci un po\'; poi resta su questo dispositivo e si apre subito.', { rotella: true }); }
+      if (!zitto && performance.now() - ultimo > 250) { ultimo = performance.now(); messaggio(`Scarico il PDF dal Mac: ${mb(preso)} di ${mb(totale)} MB`, 'La prima volta può volerci un po\'; poi resta su questo dispositivo e si apre subito.', { rotella: true }); }
     }
     data = new Uint8Array(preso); let o = 0; for (const x of parti) { data.set(x, o); o += x.length; }
   } else data = new Uint8Array(await r.arrayBuffer());
@@ -409,8 +428,27 @@ async function vaiA(n, forza) {
   impagina(cambia);
   testi(); segni(); ricordaUltima();
 }
+let avvisatoVersione = false;
+// Originale <-> italiano: stessa pagina, stesso ingrandimento, stesso punto. Se la gemella è pronta, al tocco.
+function scambioIstantaneo(v) {
+  const w = Math.round(vista.w), h = Math.round(vista.h);
+  if (!gemella || !docs[v] || pagina >= docs[v].numPages || w < 2) return false;
+  const d = densita(w, h);
+  if (gemella.chiave !== chiaveTela(v, pagina, w, d)) return false;
+  interrompiTratto(); gomma = null;
+  const ora = boxPdf.firstChild, chiaveOra = chiaveTela(ver, pagina, w, d);
+  ver = v; npag = docs[v].numPages; seqRend++;
+  boxPdf.replaceChildren(gemella.cv);
+  gemella = ora ? { chiave: chiaveOra, cv: ora } : null;    // e la pagina di prima diventa la gemella: si torna indietro al tocco
+  disegnaBase(sPag);                                          // i segni sul PDF sono di ciascuna versione
+  testi(); segni(); ricordaUltima();
+  return true;
+}
 async function versione(v, n = pagina) {
   if (v === 'it' && !HA_IT) return;
+  if (v === ver && n === pagina) return;
+  if (!avvisatoVersione) { avvisatoVersione = true; avviso(v === 'it' ? 'Versione italiana: i segni sul PDF sono suoi, il foglio a destra è lo stesso.' : 'Versione originale', 3800); }
+  if (n === pagina && scambioIstantaneo(v)) { diag('versione', { a: v, subito: true }); return; }
   if (!docs[v]) {
     messaggio('Apro la versione italiana…', '', { rotella: true });
     try { docs[v] = await apriPdf(v); }
@@ -421,13 +459,15 @@ async function versione(v, n = pagina) {
     }
     nascondiMessaggio();
   }
-  if (v !== ver) avviso(v === 'it' ? 'Versione italiana: i segni sul PDF sono suoi, il foglio a destra è lo stesso.' : 'Versione originale', 3800);
+  diag('versione', { a: v, subito: false });
   ver = v; npag = docs[v].numPages;
   await vaiA(Math.min(n, npag - 1), true);
 }
+const scambia = () => versione(altra(ver));
 if (HA_IT) {
   $('#v-or').onclick = () => versione('or');
   $('#v-it').onclick = () => versione('it');
+  $('#v-scambia').onclick = scambia;
 }
 function testi() {
   $('#l-pag').textContent = `Pagina ${pagina + 1} di ${npag}` + (HA_IT ? ` · ${ver === 'it' ? 'italiano' : 'originale'}` : '');
@@ -435,7 +475,13 @@ function testi() {
   $('#vai').setAttribute('aria-label', `Pagina ${pagina + 1} di ${npag}: scegli un'altra pagina`);
   $('#sh-tit').textContent = `Foglio della pagina ${pagina + 1}`;
   $('#prec').disabled = pagina <= 0; $('#succ').disabled = pagina >= npag - 1;
-  if (HA_IT) { $('#v-or').setAttribute('aria-pressed', String(ver === 'or')); $('#v-it').setAttribute('aria-pressed', String(ver === 'it')); }
+  if (HA_IT) {
+    $('#v-or').setAttribute('aria-pressed', String(ver === 'or')); $('#v-it').setAttribute('aria-pressed', String(ver === 'it'));
+    const b = $('#v-scambia');
+    b.textContent = ver === 'it' ? 'EN' : 'IT';
+    b.setAttribute('aria-label', ver === 'it' ? 'Passa all\'originale (stesso punto)' : 'Passa all\'italiano (stesso punto)');
+    b.title = b.getAttribute('aria-label') + ' · tasto T';
+  }
 }
 function pagineConSegni() {
   const s = new Set();
@@ -633,6 +679,7 @@ document.addEventListener('keydown', e => {
   if (mod) return;
   if (e.key === 'ArrowRight' || e.key === 'PageDown') vaiA(pagina + 1);
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp') vaiA(pagina - 1);
+  else if ((e.key === 't' || e.key === 'T') && HA_IT) scambia();
   else if (e.key === 'Escape') { if (!chiudiPop()) { if (R.classList.contains('immersivo')) R.classList.remove('immersivo'); else if (P.foglio) foglio(false); } }
 });
 
@@ -788,6 +835,10 @@ async function avvia() {
   pagina = -1; pronto = true;
   await vaiA(Math.max(0, Math.min(npag - 1, +u.pagina || 0)), true);
   nascondiMessaggio();
+  if (HA_IT && !docs[altra(ver)]) {            // l'altra versione, in sottofondo: così il tasto IT/EN è immediato
+    const a = altra(ver);
+    apriPdf(a, { zitto: true }).then(doc => { if (!docs[a]) docs[a] = doc; rendiPresto(); }).catch(() => { /* la apro quando serve */ });
+  }
   try {
     if (!localStorage.getItem('aba-studio-visto')) {
       localStorage.setItem('aba-studio-visto', '1');
