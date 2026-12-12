@@ -137,7 +137,17 @@ const puoScrivere = e => e.pointerType === 'pen' || (e.pointerType === 'mouse' &
 // Sull'iPad la Pencil arriva in modo affidabile dagli eventi "touch" (touchType 'stylus', con la forza):
 // gli eventi "pointer" della Pencil a volte si perdono (per esempio con Scribble attivo) e il tratto resta a metà.
 const STILO_TOUCH = typeof Touch !== 'undefined' && 'touchType' in Touch.prototype;
-const pressione = e => e.pointerType === 'pen' ? Math.max(0.12, Math.min(1, e.pressure || 0.5)) : 0.5;
+// Sul Mac (anche con l'iPad come schermo, Sidecar) la Pencil arriva come un mouse senza pressione:
+// la finestra dell'app la legge dagli eventi del Mac e la consegna qui con window.__penna().
+// Con Sidecar i valori sono bassi (circa 0,04-0,2): la curva li porta su tutta la scala.
+let pennaMac = null;
+window.__penna = (p, tx, ty, tipo) => {
+  pennaMac = { p: Math.max(0.12, Math.min(1, Math.sqrt(p / 0.4))), t: performance.now() };
+  if (tipo === 2 && vivo && vivo.tipo === 'mouse') termina(vivo.id);   // la penna si è alzata: chiudo il tratto
+};
+const pennaMacOra = () => pennaMac && performance.now() - pennaMac.t < 250;
+const pressione = e => e.pointerType === 'pen' ? Math.max(0.12, Math.min(1, e.pressure || 0.5))
+  : (e.pointerType === 'mouse' && pennaMacOra()) ? pennaMac.p : 0.5;
 function coord(sf, x, y, pr) {
   const r = sf.el.getBoundingClientRect();
   return [Math.round((x - r.left) / sf.k * 10) / 10, Math.round((y - r.top) / sf.k * 10) / 10, Math.round(pr * 100) / 100];
