@@ -433,8 +433,6 @@ async function segnaDaStudiare(uid, si) {
     b.setAttribute("aria-pressed", String(r.da_studiare));
     b.title = r.da_studiare ? "Togli da «Da studiare»" : "Metti in «Da studiare»";
   });
-  const conta = document.getElementById("conta-da-studiare");
-  if (conta) conta.textContent = r.n || "";
   return r;
 }
 
@@ -449,12 +447,7 @@ document.addEventListener("click", async e => {
     await segnaDaStudiare(b.dataset.studiare, si);
     b.classList.remove("scatta"); void b.offsetWidth; if (si) b.classList.add("scatta");
     toast(si ? "Aggiunto a «Da studiare»" : "Tolto da «Da studiare»");
-    // nella pagina della lista l'articolo tolto sparisce
-    const card = b.closest(".li-card");
-    if (!si && card && location.pathname === "/studio/da-studiare") {
-      card.classList.add("via");
-      setTimeout(() => location.reload(), 320);
-    }
+    document.dispatchEvent(new CustomEvent("da-studiare", { detail: { uid: b.dataset.studiare, si } }));
   } catch (err) { toast(err.message, 5000); }
   b.disabled = false;
 }, true);

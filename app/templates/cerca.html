@@ -166,8 +166,6 @@ async function aggiungi() {
       if (r.uid && r.ha_pdf) { s.classList.add("con-studiare"); s.insertAdjacentHTML("afterbegin", tastoStudiare(r)); }
     });
     aggiornaSel();
-    const conta = document.getElementById("conta-da-studiare");
-    if (conta && esiti.some(e => e.da_studiare)) api("/api/da-studiare/conta", undefined, "GET").then(x => conta.textContent = x.n || "").catch(() => {});
   } catch (e) { toast(e.message); }
   btn.disabled = false;
 }

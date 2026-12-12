@@ -77,29 +77,23 @@ class Liste(unittest.TestCase):
     def segna(self, chiave, si=True):
         return self.c.post("/api/da-studiare", json={"uid": self.uid[chiave], "si": si})
 
-    def test_da_studiare_segno_e_gruppi(self):
+    def test_da_studiare_segno(self):
         r = self.segna("Vocal")
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(r.json(), {"uid": self.uid["Vocal"], "da_studiare": True, "n": 1})
-        self.segna("Teaching"); self.segna("Functional")
+        self.segna("Teaching")
         # il segno sta nei metadati: sopravvive a una ricostruzione del catalogo
         lib.ricostruisci_catalogo()
-        l = liste.da_studiare()
-        self.assertEqual(l["n"], 3)
-        self.assertEqual([g["nome"] for g in l["gruppi"]], ["Stereotipie", "Linguaggio"])
-        t = liste.da_studiare("tag")
-        nomi = [g["nome"] for g in t["gruppi"]]
-        self.assertEqual(nomi[-1], "Senza tag")
-        self.assertEqual(set(nomi), {"RIRD", "autismo", "intraverbali", "Senza tag"})
-        # si toglie
-        self.assertEqual(self.segna("Vocal", False).json()["n"], 2)
+        self.assertEqual(liste.conta_da_studiare(), 2)
+        self.assertEqual(self.segna("Vocal", False).json()["n"], 1)
         self.assertNotIn("da_studiare", lib.leggi_meta(lib.LIBRERIA / lib.articolo(self.uid["Vocal"])["cartella"]))
 
     def test_segue_l_articolo_se_cambia_raccolta(self):
         self.segna("Vocal")
         a = lib.articolo(self.uid["Vocal"])
         lib.aggiorna_articolo(a["cartella"], {"topic": "Linguaggio"})
-        self.assertEqual([g["nome"] for g in liste.da_studiare()["gruppi"]], ["Linguaggio"])
+        self.assertEqual(lib.articolo(self.uid["Vocal"])["topic"], "Linguaggio")
+        self.assertTrue(lib.articolo(self.uid["Vocal"])["da_studiare"])
 
     def test_senza_pdf_non_si_puo(self):
         r = self.segna("Senza")
@@ -129,39 +123,28 @@ class Liste(unittest.TestCase):
         self.assertTrue(v["finito"])
         self.assertEqual(round(v["secondi"]), 40 * 60)
         self.assertEqual(l[0]["fino_a"], 0.5)
-        self.assertEqual(liste.conta_letti(), 2)
 
-    def test_pagine(self):
-        r = self.c.get("/studio/da-studiare")
-        self.assertEqual(r.status_code, 200)
-        self.assertIn("La lista è vuota", r.text)
-        r = self.c.get("/studio/letti")
-        self.assertIn("Ancora nessun articolo letto", r.text)
+    def test_filtri_dello_studio(self):
         self.segna("Vocal")
-        self.c.put("/api/lettura", json=self.sessione("Vocal", datetime.now() - timedelta(hours=1)))
-        r = self.c.get("/studio/da-studiare")
-        self.assertIn("Vocal stereotypy and RIRD", r.text)
-        self.assertIn("Letto tutto", r.text)
-        self.assertIn(">1</span>", r.text.split('id="conta-da-studiare"')[1][:20])
-        r = self.c.get("/studio/da-studiare?per=tag")
-        self.assertIn("RIRD", r.text)
-        r = self.c.get("/studio/letti")
-        self.assertIn("Vocal stereotypy and RIRD", r.text)
+        self.c.put("/api/lettura", json=self.sessione("Teaching", datetime.now() - timedelta(hours=1)))
+        h = self.c.get("/studio").text
+        self.assertIn('data-f="studiare"', h)
+        self.assertIn('data-f="letti"', h)
+        self.assertNotIn("Le mie liste", h)
+        self.assertNotIn("st-schede", h)
+        self.assertIn('id="n-studiare">1<', h)
+        self.assertRegex(h, r'data-f="letti"[^>]*>Letti<span class="n">1<')
+        self.assertRegex(h, r'data-uid="%s"[^>]*\n\s*data-studiare="1"' % self.uid["Vocal"])
+        self.assertIn("Letto tutto", h)
+        for vecchio, nuovo in (("/da-studiare", "/studio?f=studiare"), ("/letti", "/studio?f=letti"),
+                               ("/studio/da-studiare", "/studio?f=studiare"), ("/studio/letti", "/studio?f=letti")):
+            self.assertEqual(self.c.get(vecchio, follow_redirects=False).headers["location"], nuovo)
         # libreria e scheda articolo: il segnalibro c'è, acceso, solo per chi ha il PDF
         r = self.c.get("/libreria")
         self.assertIn(f'data-studiare="{self.uid["Vocal"]}" aria-pressed="true"', r.text)
         self.assertNotIn(f'data-studiare="{self.uid["Senza"]}"', r.text)
         r = self.c.get(f"/articolo/{self.uid['Teaching']}")
         self.assertIn(f'data-studiare="{self.uid["Teaching"]}" aria-pressed="false"', r.text)
-
-    def test_le_liste_stanno_nello_studio(self):
-        r = self.c.get("/da-studiare", follow_redirects=False)
-        self.assertEqual(r.headers["location"], "/studio/da-studiare")
-        self.assertEqual(self.c.get("/letti", follow_redirects=False).headers["location"], "/studio/letti")
-        h = self.c.get("/studio").text
-        self.assertNotIn("Le mie liste", h)
-        self.assertIn('href="/studio/da-studiare" class="nav-sotto', h)
-        self.assertIn('class="st-schede"', h)
 
     def test_ricerca_sa_cosa_e_in_libreria(self):
         self.segna("Vocal")

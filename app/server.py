@@ -205,8 +205,6 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     ctx.setdefault("modo_fuori", accesso.configurazione()["modo"] if ctx["da_fuori"] else "")
     ctx.setdefault("consumi", consumi.stato())
     ctx.setdefault("aggiornamento", aggiornamenti.stato())
-    ctx.setdefault("n_letti", liste.conta_letti())
-    ctx.setdefault("sotto", "")
     return T.TemplateResponse(request, nome, {"filtri": filtri, "topics": topics, **ctx})
 
 
@@ -426,20 +424,15 @@ def scheda_pagina(request: Request, uid: str, n: int = 1):
                   titolo=titolo.group(1) if titolo else "Scheda procedura")
 
 
-# le liste stanno nello Studio (studio.py): i vecchi indirizzi ci portano lì
+# «Da studiare» e «Letti» sono filtri dello scaffale dello Studio: i vecchi indirizzi ci portano lì
 @app.get("/da-studiare")
-def da_studiare_vecchio(per: str = ""):
-    return RedirectResponse("/studio/da-studiare" + ("?per=tag" if per == "tag" else ""))
+def da_studiare_vecchio():
+    return RedirectResponse("/studio?f=studiare")
 
 
 @app.get("/letti")
 def letti_vecchio():
-    return RedirectResponse("/studio/letti")
-
-
-@app.get("/api/da-studiare/conta")
-def da_studiare_conta():
-    return {"n": liste.conta_da_studiare()}
+    return RedirectResponse("/studio?f=letti")
 
 
 @app.post("/api/da-studiare")

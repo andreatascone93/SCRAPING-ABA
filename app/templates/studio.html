@@ -1,14 +1,13 @@
 {% extends "base.html" %}
-{% from "_macro.html" import icon, vuoto, schede_studio %}
+{% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Studio · ABA Libreria{% endblock %}
 {% macro copertina(x) -%}
 <div class="st-copertina"><div class="cv" aria-hidden="true"><i class="t1"></i><i class="t2"></i><i class="t3"></i><i class="a"></i><i class="c"></i></div>
   <img src="/studio/miniatura/{{ x.uid }}.png" alt="" loading="lazy" onerror="this.remove()"></div>
 {%- endmacro %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/studio.css?v=4">
+<link rel="stylesheet" href="/static/studio.css?v=5">
 <div class="pagina">
-  {{ schede_studio('tutti', filtri.n_da_studiare, n_letti) }}
   <div class="intestazione">
     <div class="titoli">
       <div class="sopratitolo">Studio</div>
@@ -54,6 +53,8 @@
       <button type="button" data-f="tutti" aria-pressed="true">Tutti<span class="n">{{ articoli|length }}</span></button>
       <button type="button" data-f="appunti" aria-pressed="false">Con appunti<span class="n">{{ articoli|selectattr('ha_appunti')|list|length }}</span></button>
       <button type="button" data-f="it" aria-pressed="false">In italiano<span class="n">{{ articoli|selectattr('ha_it')|list|length }}</span></button>
+      <button type="button" data-f="studiare" aria-pressed="false" title="Gli articoli col segnalibro, divisi per raccolta">Da studiare<span class="n" id="n-studiare">{{ articoli|selectattr('da_studiare')|list|length }}</span></button>
+      <button type="button" data-f="letti" aria-pressed="false" title="Letti con «Avvia lettura» e «Termina», dal più recente">Letti<span class="n">{{ articoli|selectattr('letto')|list|length }}</span></button>
       <button type="button" data-f="qui" aria-pressed="false" hidden>Senza rete<span class="n" id="n-qui">0</span></button>
     </div>
     <div class="cerca">{{ icon('cerca') }}<input type="search" id="st-cerca" placeholder="Cerca per titolo, autore, rivista…" aria-label="Cerca tra i PDF"></div>
@@ -65,19 +66,24 @@
 
   <div class="st-griglia" id="st-griglia">
     {% for x in articoli %}
-    <a class="st-card" href="/studio/{{ x.uid }}" data-uid="{{ x.uid }}" data-appunti="{{ 1 if x.ha_appunti else 0 }}" data-it="{{ 1 if x.ha_it else 0 }}"
-       data-testo="{{ (x.titolo ~ ' ' ~ (x.autori|join(' ')) ~ ' ' ~ x.rivista ~ ' ' ~ (x.anno or ''))|lower }}">
+    <div class="st-box" data-uid="{{ x.uid }}" data-appunti="{{ 1 if x.ha_appunti else 0 }}" data-it="{{ 1 if x.ha_it else 0 }}"
+         data-studiare="{{ 1 if x.da_studiare else 0 }}" data-letto="{{ x.letto.ultima if x.letto else 0 }}" data-raccolta="{{ x.raccolta }}" data-tinta="{{ tinta(x.raccolta) }}"
+         data-testo="{{ (x.titolo ~ ' ' ~ (x.autori|join(' ')) ~ ' ' ~ x.rivista ~ ' ' ~ (x.anno or ''))|lower }}">
+    <button type="button" class="tasto-studiare st-segno" data-studiare="{{ x.uid }}" aria-pressed="{{ 'true' if x.da_studiare else 'false' }}"
+            title="{{ 'Togli da «Da studiare»' if x.da_studiare else 'Metti in «Da studiare»' }}">{{ icon('segnalibro') }}</button>
+    <a class="st-card" href="/studio/{{ x.uid }}" data-uid="{{ x.uid }}">
       <div class="top">{{ copertina(x) }}</div>
       <div class="bd">
         <h3>{{ x.titolo }}</h3>
         <div class="m">{{ autori_breve(x.autori) }}{% if x.anno %} · {{ x.anno }}{% endif %}</div>
         <div class="badges">
           {% if x.ha_appunti %}<span class="badge b-oa">{{ icon('matita') }}Appunti</span>{% endif %}
+          {% if x.letto %}<span class="badge b-pdf">{{ icon('spunta') }}{{ 'Letto tutto' if x.letto.finito else 'Letto in parte' }} · {{ giorno_breve(x.letto.quando) }}</span>{% endif %}
           {% if x.ha_it %}<span class="badge b-neutro">Italiano</span>{% endif %}
           <span class="badge b-pdf st-qui" hidden>{{ icon('ipad') }}Anche senza rete</span>
         </div>
       </div>
-    </a>
+    </a></div>
     {% endfor %}
   </div>
   <p class="st-nota" id="st-nessuno" hidden>Nessun PDF con questi filtri.</p>
@@ -93,17 +99,51 @@
 (() => {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   let filtro = 'tutti', qui = new Set();
+  const griglia = $('#st-griglia'), ordine = $$('.st-box');
   function filtra() {
     const q = ($('#st-cerca') || {}).value ? $('#st-cerca').value.trim().toLowerCase() : '';
     let visibili = 0;
-    $$('.st-card').forEach(c => {
-      const ok = (filtro === 'tutti' || (filtro === 'appunti' && c.dataset.appunti === '1') || (filtro === 'it' && c.dataset.it === '1') || (filtro === 'qui' && qui.has(c.dataset.uid)))
+    ordine.forEach(c => {
+      const ok = (filtro === 'tutti' || (filtro === 'appunti' && c.dataset.appunti === '1') || (filtro === 'it' && c.dataset.it === '1')
+                  || (filtro === 'studiare' && c.dataset.studiare === '1') || (filtro === 'letti' && +c.dataset.letto > 0)
+                  || (filtro === 'qui' && qui.has(c.dataset.uid)))
         && (!q || q.split(/\s+/).every(p => c.dataset.testo.includes(p)));
       c.hidden = !ok; if (ok) visibili++;
     });
-    if ($('#st-nessuno')) $('#st-nessuno').hidden = visibili > 0 || !$$('.st-card').length;
+    disponi();
+    if ($('#st-nessuno')) $('#st-nessuno').hidden = visibili > 0 || !ordine.length;
   }
-  $$('[data-f]').forEach(b => b.onclick = () => { filtro = b.dataset.f; $$('[data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); filtra(); });
+  // «Da studiare»: divisi per raccolta, con un titolo per ognuna. «Letti»: dal più recente. Gli altri: ordine di sempre.
+  function disponi() {
+    if (!griglia) return;
+    griglia.querySelectorAll('.st-gtit').forEach(h => h.remove());
+    let elenco = ordine.slice();
+    if (filtro === 'letti') elenco.sort((a, b) => b.dataset.letto - a.dataset.letto);
+    if (filtro === 'studiare') elenco.sort((a, b) => a.dataset.raccolta.localeCompare(b.dataset.raccolta, 'it'));
+    let ultima = null;
+    elenco.forEach(c => {
+      if (filtro === 'studiare' && !c.hidden && c.dataset.raccolta !== ultima) {
+        ultima = c.dataset.raccolta;
+        const n = elenco.filter(x => !x.hidden && x.dataset.raccolta === ultima).length;
+        const h = document.createElement('h2'); h.className = 'st-gtit';
+        h.innerHTML = `<span class="pallino" style="--h:${c.dataset.tinta}"></span>${esc(ultima)}<span class="n">${n}</span>`;
+        griglia.appendChild(h);
+      }
+      griglia.appendChild(c);
+    });
+  }
+  function scegli(f) {
+    const b = $(`[data-f="${f}"]`); if (!b) return;
+    filtro = f; $$('[data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); filtra();
+  }
+  $$('[data-f]').forEach(b => b.onclick = () => scegli(b.dataset.f));
+  // il segnalibro sulla copertina: aggiorna il conteggio e, se sto guardando «Da studiare», la lista
+  document.addEventListener('da-studiare', e => {
+    const box = ordine.find(c => c.dataset.uid === e.detail.uid); if (box) box.dataset.studiare = e.detail.si ? '1' : '0';
+    if ($('#n-studiare')) $('#n-studiare').textContent = ordine.filter(c => c.dataset.studiare === '1').length;
+    if (filtro === 'studiare') filtra();
+  });
+  const f0 = new URLSearchParams(location.search).get('f'); if (f0) scegli(f0);
   if ($('#st-cerca')) $('#st-cerca').addEventListener('input', filtra);
 
   // Mac raggiungibile? (questa pagina può arrivare dalla copia sull'iPad)
@@ -112,7 +152,7 @@
     try { const r = await fetch('/manifest.webmanifest', { cache: 'no-store' }); ok = r.ok; } catch (e) { ok = false; }
     $('#st-stato').classList.toggle('spento', !ok);
     $('#st-stato-t').textContent = ok ? 'Collegato al Mac' : 'Mac non raggiungibile: studi i PDF salvati qui';
-    $$('.st-card').forEach(c => c.classList.toggle('fuori-rete', !ok && !qui.has(c.dataset.uid)));
+    $$('.st-box').forEach(c => c.classList.toggle('fuori-rete', !ok && !qui.has(c.dataset.uid)));
   }
   // PDF già su questo dispositivo (li tiene l'operaio dello Studio)
   async function segnaQui() {
@@ -121,7 +161,7 @@
       const c = await caches.open('aba-pdf-1');
       for (const k of await c.keys()) { const m = new URL(k.url).pathname.match(/^\/file\/([^/]+)\.pdf$/); if (m) qui.add(decodeURIComponent(m[1])); }
     } catch (e) { return; }
-    $$('.st-card').forEach(c => { const b = c.querySelector('.st-qui'); if (b) b.hidden = !qui.has(c.dataset.uid); });
+    $$('.st-box').forEach(c => { const b = c.querySelector('.st-qui'); if (b) b.hidden = !qui.has(c.dataset.uid); });
     const bq = $('[data-f="qui"]'); if (bq && qui.size) { bq.hidden = false; $('#n-qui').textContent = qui.size; }
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
