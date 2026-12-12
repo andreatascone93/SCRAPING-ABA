@@ -26,7 +26,8 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 - `Report/` – i report giornalieri delle riviste seguite (`AAAA-MM-GG.md` leggibile + `.json` per l'app).
 - `dati/` – riviste seguite (`riviste.json`), storico dei report (`report.db`, per non segnalare due volte lo stesso
   articolo) e ultima lettura dei consumi del piano Claude (`consumi.json`).
-- `impostazioni.json` – cartella della libreria, email Unpaywall, chiave OpenAlex, orario del report, nuovi tentativi sui PDF.
+- `impostazioni.json` – cartella della libreria, email Unpaywall, chiave OpenAlex, orario del report, nuovi tentativi sui PDF,
+  dati dell'accesso da fuori casa (`fuori_*`; il token del tunnel sta a parte, in `dati/tunnel-token`).
 - `logs/` – registri dell'app e del report. `ia.log`: registro tecnico di ogni richiesta a Claude (inizio, modello,
   durata, errori con il testo del programma). `attivita_ia.jsonl`: le operazioni dell'agente mostrate nell'app
   (Riassunti e traduzioni → "Registro dell'agente", e "Ultime richieste" nella pagina di ogni articolo).
@@ -42,7 +43,7 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 | `raccoglitore.py` | prende dalla cartella Download il PDF scaricato a mano dal browser ("Apri la copia gratuita") |
 | `riviste.py` | elenco delle riviste seguite |
 | `report.py` | report giornaliero (funziona anche ad app chiusa: `uv run python app/report.py`) |
-| `pianifica.py` | installa/aggiorna l'avvio automatico del report con launchd |
+| `pianifica.py` | launchd: avvio automatico del report; con l'accesso da fuori acceso, anche app in sottofondo e tunnel |
 | `server.py` | server web locale (FastAPI) e API dell'interfaccia |
 | `templates/`, `static/` | interfaccia (HTML, CSS, JavaScript, nessuna risorsa esterna) |
 | `motori.py` | motori IA tramite abbonamento: Claude Code CLI (predefinito); Gemini CLI non disponibile (vedi sotto); solo testo dentro/fuori; registro tecnico `logs/ia.log` |
@@ -52,6 +53,9 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 | `ia.py` | riassunti, traduzioni (riprendibili), domande, note, coda "riassumi raccolta", sintesi del report |
 | `scheda.py` | «Scheda procedura»: trascrive la procedura di un articolo in un file per le Misurazioni del gestionale (forma in `docs/scheda-procedura.md`) |
 | `finestra.py` | finestra nativa del Mac (pywebview) usata da `ABA Libreria.app` |
+| `aggiornamenti.py` | versione installata e aggiornamenti dal sito (solo nelle copie installate dal sito; vedi `docs/distribuzione.md`) |
+| `sicurezza.py` | controlli comuni: nome con cui è chiamato il server e provenienza delle richieste (usati da `accesso.py`) |
+| `accesso.py` | accesso da fuori casa: riconosce chi arriva da Tailscale o dal tunnel di Cloudflare e ricontrolla chi è (vedi `docs/accesso-da-fuori.md`) |
 | `importa_cartella.py` | import di un'intera cartella da riga di comando |
 
 ## Regole
@@ -91,3 +95,32 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
   consumi finti con `ABA_SIMULATO_CONSUMI="24,13"`.
 - Elenco articoli: filtro Tutti / Con PDF / Senza PDF (parametro `pdf=si|no`), con i conteggi.
 - Spazio previsto a destra nell'interfaccia per la futura chat sulla libreria (passo 4).
+- Distribuzione ad altre persone: sito su Cloudflare (cartella `sito/`) con la pagina di download e un installatore da
+  incollare nel Terminale; le copie installate da lì si aggiornano da sole (Impostazioni → "Versione e aggiornamenti").
+  Questa copia (con `.git`) è quella di sviluppo e si aggiorna da GitHub. Come si pubblica: `docs/distribuzione.md`.
+- Il server risponde liberamente solo se chiamato come `127.0.0.1`/`localhost` (altrimenti serve il login dell'accesso
+  da fuori casa) e accetta modifiche solo dalle pagine dell'app (`sicurezza.py`, `accesso.py`): un sito aperto nel
+  browser non può comandarla.
+- Gli agenti di launchd (report delle 20) passano a Claude Code anche `USER`, `LOGNAME`, `SHELL`, `TMPDIR`: con le sole
+  `HOME` e `PATH` Claude Code risponde "Not logged in".
+- Il saluto della pagina "Oggi" usa `nome` di `impostazioni.json` o, se manca, il nome dell'account del Mac.
+- Accesso da fuori casa (Impostazioni → "Accesso da fuori casa", spento finché non lo si configura): l'app resta sul Mac
+  e si raggiunge da iPad, telefono o altri computer con Tailscale (`tailscale serve`, gratis, solo dai propri
+  dispositivi; consigliato) oppure con Cloudflare Tunnel e il login di Cloudflare Access. L'app
+  ascolta solo su `127.0.0.1` (8510 per la finestra, 8511 per il tunnel) e ricontrolla ogni login; da fuori le azioni
+  che aprono programmi sul Mac sono sostituite o nascoste. Con l'accesso acceso l'app gira in sottofondo dal login:
+  dopo un aggiornamento del codice va fatta ripartire con `launchctl kickstart -k gui/$(id -u)/com.abalibreria.server`.
+  Dettagli e preparazione: `docs/accesso-da-fuori.md`. Prove: `tests/test_accesso.py`.
+- Studio (`/studio`, `app/studio.py`, `static/studio.js`): il PDF a schermo intero (pdf.js 6.5 in `static/pdfjs/`,
+  Apache-2.0), segni con la Apple Pencil (il dito sfoglia, due dita ingrandiscono; "Scrivi anche col dito" nel menu)
+  e un foglio di appunti a destra per ogni pagina. I segni li disegna il dispositivo: al Mac arrivano solo i
+  salvataggi, in sottofondo. Per ogni articolo: `Studio/appunti.json` (segni per pagina e versione, fogli, ultima
+  pagina; per ogni superficie vince la modifica più recente) e `Studio/italiano.pdf` (la traduzione con lo stesso
+  impaginato, quando c'è; il pulsante "Italiano" appare solo allora). Sull'iPad, da Safari o dalla schermata Home,
+  l'operaio `/sw.js` (`static/studio-sw.js`) tiene i PDF aperti nello Studio e le pagine dello Studio, e il lettore
+  tiene gli appunti in IndexedDB: si studia anche col Mac spento e gli appunti passano al Mac appena torna.
+  Miniature dello scaffale con Quick Look (`dati/miniature/`). Prove: `tests/test_studio.py`.
+- Schermi piccoli (telefono): la colonna di sinistra diventa un menu a scomparsa e la barra dei consumi resta
+  attaccata in basso, in forma ridotta (`static/fuori.css`).
+- Aggiornamenti dal sito con l'accesso da fuori casa acceso: si installano solo dal Mac; l'app in sottofondo si chiude
+  e launchd la fa ripartire (la finestra aperta si ricarica da sola).

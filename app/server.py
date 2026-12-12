@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -20,12 +21,15 @@ from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aggiornamenti  # noqa: E402
+import accesso  # noqa: E402
 import attivita  # noqa: E402
 import consumi  # noqa: E402
 import ia  # noqa: E402
@@ -49,6 +53,55 @@ PORTA = 8510
 app = FastAPI(title="ABA Libreria", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=QUI / "static"), name="static")
 T = Jinja2Templates(directory=QUI / "templates")
+
+
+
+# --------------------------------------------------------------------------- #
+# Portineria: dal Mac si entra liberamente, da fuori solo con il login di Cloudflare (vedi accesso.py)
+# --------------------------------------------------------------------------- #
+
+@app.middleware("http")
+async def portineria(request: Request, call_next):
+    porta = (request.scope.get("server") or (None, None))[1]
+    try:
+        fuori, utente = await run_in_threadpool(accesso.controlla, porta, request.headers, request.method)
+    except accesso.AccessoNegato as e:
+        logging.getLogger("aba.accesso").warning("Rifiutata %s %s: %s", request.method, request.url.path, e)
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"errore": str(e), "app": "ABA Libreria"}, status_code=403)
+        con_login = "cf-access-jwt-assertion" in request.headers
+        return HTMLResponse(accesso.pagina_rifiuto(str(e), con_uscita=con_login), status_code=403)
+    request.state.da_fuori, request.state.utente = fuori, utente
+    risposta = await call_next(request)
+    if fuori:
+        if not request.url.path.startswith("/static/"):
+            risposta.headers["Cache-Control"] = "private, no-store"   # niente copie degli articoli fuori dal Mac
+        risposta.headers.setdefault("X-Content-Type-Options", "nosniff")
+        risposta.headers.setdefault("Referrer-Policy", "same-origin")
+        risposta.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    return risposta
+
+
+def solo_mac(request: Request) -> None:
+    """Per le azioni che aprono finestre o programmi sul Mac: da fuori non hanno senso."""
+    if getattr(request.state, "da_fuori", False):
+        raise HTTPException(409, accesso.SOLO_MAC)
+
+
+SOLO_MAC = [Depends(solo_mac)]
+
+
+def nome_utente() -> str:
+    """Il nome per il saluto: quello scelto nelle impostazioni, altrimenti il nome dell'account del Mac."""
+    nome = str(impostazioni.leggi().get("nome") or "").strip()
+    if not nome:
+        try:
+            import pwd
+            nome = (pwd.getpwuid(os.getuid()).pw_gecos or "").split(",")[0].strip().split(" ")[0]
+        except (ImportError, KeyError, OSError):
+            nome = ""
+    return nome[:40]
+
 
 MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto",
         "settembre", "ottobre", "novembre", "dicembre"]
@@ -111,7 +164,16 @@ def quando(iso: str | None) -> str:
     return f"{giorno} {d:%H:%M}"
 
 
-T.env.globals.update(tinta=tinta, autori_breve=autori_breve, data_lunga=data_lunga, durata=durata, quando=quando)
+def quando_ts(secondi) -> str:
+    """Come `quando`, a partire da un istante in secondi (time.time())."""
+    try:
+        return quando(datetime.fromtimestamp(float(secondi)).isoformat())
+    except (TypeError, ValueError, OSError):
+        return ""
+
+
+T.env.globals.update(tinta=tinta, autori_breve=autori_breve, data_lunga=data_lunga, durata=durata, quando=quando,
+                     quando_ts=quando_ts)
 T.env.filters.update(md=md, senza_intestazione=senza_intestazione)
 
 
@@ -121,8 +183,16 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     ctx.setdefault("attivo", "")
     ctx.setdefault("libreria_assente", None if lib.disponibile() else str(lib.LIBRERIA))
     ctx.setdefault("ia_in_corso", attivita.in_corso())
+    ctx.setdefault("da_fuori", getattr(request.state, "da_fuori", False))
+    ctx.setdefault("utente", getattr(request.state, "utente", ""))
+    ctx.setdefault("modo_fuori", accesso.configurazione()["modo"] if ctx["da_fuori"] else "")
     ctx.setdefault("consumi", consumi.stato())
+    ctx.setdefault("aggiornamento", aggiornamenti.stato())
     return T.TemplateResponse(request, nome, {"filtri": filtri, "topics": topics, **ctx})
+
+
+import studio  # noqa: E402  (la sezione Studio usa pagina() qui sopra)
+app.include_router(studio.crea_router(pagina, T))
 
 
 # --------------------------------------------------------------------------- #
@@ -179,6 +249,10 @@ def lavoro(funzione, *args, ia_info: dict | None = None, **kwargs) -> str:
                 attivita.concludi(jid, "errore", e.messaggio, e.dettaglio)
             stato["dettaglio"] = e.dettaglio
             stato["stato"], stato["messaggio"] = "errore", e.messaggio
+        except aggiornamenti.ErroreAggiornamento as e:
+            logging.warning("Aggiornamento non riuscito: %s (%r)", e, e.__cause__)
+            stato["dettaglio"] = repr(e.__cause__)[:2000] if e.__cause__ else ""
+            stato["stato"], stato["messaggio"] = "errore", str(e)
         except Exception as e:  # mostrato all'utente in modo leggibile
             logging.exception("Lavoro fallito")
             messaggio = f"Qualcosa non ha funzionato: {e}"
@@ -226,6 +300,7 @@ def oggi(request: Request):
     ora = datetime.now().hour
     saluto = "Buongiorno" if 5 <= ora < 13 else ("Buon pomeriggio" if ora < 18 else "Buonasera")
     return pagina(request, "oggi.html", attivo="oggi", recenti=lib.recenti(6), ultimo=ultimo, saluto=saluto,
+                  chi=nome_utente(),
                   oggi=data_lunga(date.today().isoformat()))
 
 
@@ -359,7 +434,7 @@ def impostazioni_pagina(request: Request):
     return pagina(request, "impostazioni.html", attivo="impostazioni", imp=impostazioni.leggi(),
                   riviste=riviste.elenco(), agente=pianifica.caricato(), motori_stato=motori.stati(),
                   cartella=str(lib.LIBRERIA), cartella_leggibile=lib.percorso_leggibile(lib.LIBRERIA),
-                  predefinita=lib.LIBRERIA == lib.LIBRERIA_PREDEFINITA)
+                  predefinita=lib.LIBRERIA == lib.LIBRERIA_PREDEFINITA, fuori=_stato_fuori())
 
 
 # --------------------------------------------------------------------------- #
@@ -382,7 +457,7 @@ def pdf(uid: str):
     return FileResponse(p, media_type="application/pdf", content_disposition_type="inline")
 
 
-@app.post("/api/articolo/{uid}/apri")
+@app.post("/api/articolo/{uid}/apri", dependencies=SOLO_MAC)
 def apri(uid: str, modo: str = "anteprima"):
     a = _art(uid)
     cartella = lib.LIBRERIA / a["cartella"]
@@ -595,7 +670,7 @@ def ricostruisci():
     return {"n": lib.ricostruisci_catalogo()}
 
 
-@app.post("/api/apri-cartella")
+@app.post("/api/apri-cartella", dependencies=SOLO_MAC)
 def apri_cartella():
     subprocess.run(["open", str(lib.LIBRERIA)], check=False)
     return {"ok": True}
@@ -622,7 +697,7 @@ def articolo_cerca_pdf(uid: str):
     return {"lavoro": lavoro(scaricatore.cerca_per_articolo, uid)}
 
 
-@app.post("/api/articolo/{uid}/apri-copia")
+@app.post("/api/articolo/{uid}/apri-copia", dependencies=SOLO_MAC)
 def apri_copia_gratuita(uid: str):
     """Apre nel browser la copia gratuita e aspetta il PDF nella cartella Download."""
     a = _art(uid)
@@ -669,7 +744,7 @@ def _dialogo_cartella(iniziale: str) -> str | None:
     return r.stdout.strip().rstrip("/") or None
 
 
-@app.post("/api/libreria/scegli")
+@app.post("/api/libreria/scegli", dependencies=SOLO_MAC)
 def scegli_cartella_libreria():
     iniziale = str(lib.LIBRERIA.parent if lib.LIBRERIA.parent.is_dir() else Path.home())
     scelta = _dialogo_cartella(iniziale)
@@ -678,7 +753,7 @@ def scegli_cartella_libreria():
     return {**lib.valuta_cartella(scelta), "n_attuali": lib.valori_filtri()["totale"]}
 
 
-@app.post("/api/libreria/cambia")
+@app.post("/api/libreria/cambia", dependencies=SOLO_MAC)
 async def cambia_cartella_libreria(request: Request):
     d = await request.json()
     modo = d.get("modo")                       # "sposta" | "usa"
@@ -702,6 +777,98 @@ async def cambia_cartella_libreria(request: Request):
     if modo == "sposta" and lib.disponibile():
         return {"lavoro": lavoro(lib.sposta_libreria, p)}
     return {"lavoro": lavoro(lambda avanzamento: {"articoli": lib.imposta_cartella(p), "nuova": str(p)})}
+
+
+# --------------------------------------------------------------------------- #
+# API: accesso da fuori casa (Cloudflare). Si configura solo dal Mac.
+# --------------------------------------------------------------------------- #
+
+def _stato_fuori() -> dict:
+    import pianifica
+    conf = accesso.configurazione()
+    return {**conf, "manca": accesso.cosa_manca(conf), "token": accesso.token_salvato(), **pianifica.stato_fuori()}
+
+
+@app.post("/api/accesso", dependencies=SOLO_MAC)
+async def salva_accesso(request: Request):
+    import pianifica
+    d = await request.json()
+    if not isinstance(d, dict):
+        return JSONResponse({"errore": "Dati non validi."}, status_code=400)
+    for campo in ("modo", "indirizzo", "squadra", "aud", "token"):
+        if campo in d:
+            d[campo] = str(d[campo] or "")
+    nuove = {}
+    if "modo" in d:
+        if d["modo"] not in accesso.MODI:
+            return JSONResponse({"errore": "Modo di accesso sconosciuto."}, status_code=400)
+        nuove["fuori_modo"] = d["modo"]
+    if "indirizzo" in d:
+        nuove["fuori_indirizzo"] = accesso.pulisci_indirizzo(d["indirizzo"])
+        if d["indirizzo"].strip() and not nuove["fuori_indirizzo"]:
+            return JSONResponse({"errore": "L'indirizzo non sembra giusto: deve essere del tipo libreria.tuodominio.it"},
+                                status_code=400)
+    if "squadra" in d:
+        nuove["fuori_squadra"] = accesso.dominio_squadra(d["squadra"])
+        if d["squadra"].strip() and not nuove["fuori_squadra"]:
+            return JSONResponse({"errore": "Il nome della squadra Cloudflare non sembra giusto: è la parola che viene "
+                                           "prima di .cloudflareaccess.com"}, status_code=400)
+    if "aud" in d:
+        nuove["fuori_aud"] = d["aud"].strip().lower()
+    if "email" in d:
+        nuove["fuori_email"] = accesso.pulisci_email(d["email"])
+    if "sveglio" in d:
+        nuove["fuori_sveglio"] = bool(d["sveglio"])
+    if d.get("token", "").strip():
+        try:
+            accesso.salva_token(d["token"])
+        except ValueError as e:
+            return JSONResponse({"errore": str(e)}, status_code=400)
+    accendi = bool(d["attivo"]) if "attivo" in d else impostazioni.leggi().get("fuori_attivo", False)
+    impostazioni.salva({**nuove, "fuori_attivo": False})      # prima salvo i dati, poi accendo solo se è tutto in ordine
+    if accendi:
+        conf = accesso.configurazione()
+        if conf["modo"] == "tailscale":        # indirizzo e account li conosce già Tailscale: li riempio io se mancano
+            ts = accesso.stato_tailscale()
+            completa = {}
+            if not conf["indirizzo"] and ts["indirizzo"]:
+                completa["fuori_indirizzo"] = ts["indirizzo"]
+            if not conf["email"] and ts["account"]:
+                completa["fuori_email"] = [ts["account"]]
+            if completa:
+                impostazioni.salva(completa)
+                conf = accesso.configurazione()
+        manca = accesso.cosa_manca(conf)
+        if conf["modo"] == "cloudflare" and not accesso.token_salvato():
+            manca.append("il token del tunnel")
+        if manca:
+            pianifica.applica_fuori()
+            return JSONResponse({"errore": "Ho salvato, ma per accendere manca ancora: " + ", ".join(manca) + ".",
+                                 "stato": _stato_fuori()}, status_code=400)
+        impostazioni.salva({"fuori_attivo": True})
+    try:
+        pianifica.applica_fuori()
+    except Exception as e:
+        impostazioni.salva({"fuori_attivo": False})
+        try:
+            pianifica.applica_fuori()
+        except Exception:
+            logging.exception("Spegnimento dell'accesso da fuori non riuscito")
+        accesso.tieni_sveglio()
+        if isinstance(e, accesso.ServeDaAbilitare):
+            return JSONResponse({"errore": str(e), "link": e.link, "stato": _stato_fuori()}, status_code=409)
+        return JSONResponse({"errore": f"Ho salvato, ma non sono riuscito ad accendere l'accesso da fuori: {e}",
+                             "stato": _stato_fuori()}, status_code=500)
+    accesso.svuota_chiavi()
+    accesso.tieni_sveglio()
+    stato = _stato_fuori()
+    return {"ok": True, "stato": stato,
+            "messaggio": "Accesso da fuori casa acceso" if stato["attivo"] else "Salvato: accesso da fuori casa spento"}
+
+
+@app.post("/api/accesso/prova", dependencies=SOLO_MAC)
+def prova_accesso():
+    return accesso.prova()
 
 
 # --------------------------------------------------------------------------- #
@@ -791,7 +958,7 @@ def ia_attivita(uid: str = "", n: int = 20):
     return {"in_corso": attivita.in_corso(), "voci": voci}
 
 
-@app.post("/api/ia/registro/apri")
+@app.post("/api/ia/registro/apri", dependencies=SOLO_MAC)
 def ia_registro_apri():
     """Apre il registro tecnico (logs/ia.log) in TextEdit."""
     f = motori.LOG / "ia.log"
@@ -849,12 +1016,15 @@ def motori_stato():
     return {"scelto": impostazioni.leggi().get("motore_ia", "claude"), "motori": motori.stati()}
 
 
-@app.post("/api/motori/{mid}/collega")
+@app.post("/api/motori/{mid}/collega", dependencies=SOLO_MAC)
 def motori_collega(mid: str, finestra: bool = False):
     m = motori.MOTORI.get(mid)
     if not m or not getattr(m, "disponibile", True):
         return JSONResponse({"errore": "Questo motore non è disponibile."}, status_code=400)
     if not m.eseguibile():
+        if mid == "claude":           # su un Mac nuovo: installazione ufficiale e poi accesso, nella stessa finestra
+            m.installa_con_finestra()
+            return {"avviato": True, "installazione": True}
         return JSONResponse({"errore": "Questo motore non è installato sul Mac."}, status_code=400)
     if finestra:
         m.collega_con_finestra()
@@ -896,7 +1066,7 @@ def esporta_word(uid: str, tipo: str):
                         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
 
-@app.post("/api/esporta/{uid}/{tipo}")
+@app.post("/api/esporta/{uid}/{tipo}", dependencies=SOLO_MAC)
 def esporta_apri(uid: str, tipo: str):
     """Crea il .docx accanto all'articolo e lo apre (Word o Pages)."""
     a = _art(uid)
@@ -920,12 +1090,52 @@ def stato():
 
 
 # --------------------------------------------------------------------------- #
+# API: versione e aggiornamenti (copie installate dal sito; vedi aggiornamenti.py)
+# --------------------------------------------------------------------------- #
+
+@app.get("/api/aggiornamenti")
+def aggiornamenti_stato():
+    return aggiornamenti.stato()
+
+
+@app.post("/api/aggiornamenti/controlla")
+def aggiornamenti_controlla():
+    try:
+        return aggiornamenti.controlla()
+    except aggiornamenti.ErroreAggiornamento as e:
+        return JSONResponse({"errore": str(e)}, status_code=502)
+
+
+@app.post("/api/aggiornamenti/installa", dependencies=SOLO_MAC)
+def aggiornamenti_installa():
+    if aggiornamenti.sviluppo():
+        return JSONResponse({"errore": "Questa è la copia di sviluppo: si aggiorna da GitHub."}, status_code=409)
+    if lavori_in_corso():
+        return JSONResponse({"errore": "Sto ancora lavorando (download, ricerca o riassunti): aggiorna quando ho finito."},
+                            status_code=409)
+    return {"lavoro": lavoro(aggiornamenti.installa)}
+
+
+@app.post("/api/aggiornamenti/riavvia", dependencies=SOLO_MAC)
+def aggiornamenti_riavvia():
+    if lavori_in_corso():
+        return JSONResponse({"errore": "Sto ancora lavorando: riavvia quando ho finito."}, status_code=409)
+    aggiornamenti.riavvia()
+    return {"ok": True}
+
+
+# --------------------------------------------------------------------------- #
 # Avvio
 # --------------------------------------------------------------------------- #
 
 @app.on_event("startup")
 def all_avvio():
     lib.allinea_catalogo()   # catalogo mancante o di un'altra cartella: lo ricostruisco
+    aggiornamenti.controlla_in_sottofondo()   # solo nelle copie installate dal sito, al massimo ogni 12 ore
+    try:
+        accesso.tieni_sveglio()
+    except Exception:
+        logging.exception("Non riesco a tenere sveglio il Mac")
     riviste.elenco()  # crea l'elenco predefinito al primo avvio
     # Recupero: se il report programmato è saltato (Mac spento), lo faccio ora in background
     if impostazioni.leggi().get("report_attivo", True) and report.serve_recupero(24):
@@ -933,10 +1143,40 @@ def all_avvio():
         lavoro(lambda avanzamento: report.esegui(notifiche=True))
 
 
-def avvia(porta: int = PORTA) -> None:
+def _presa(porta: int):
+    """Mi metto in ascolto su una porta di questo Mac (mai sulla rete: solo 127.0.0.1)."""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind(("127.0.0.1", porta))
+    except OSError:
+        s.close()
+        raise
+    return s
+
+
+def avvia(porta: int = PORTA, attendi: bool = False) -> None:
+    """Avvia l'app sulla porta di casa (8510) e su quella riservata al tunnel di Cloudflare (8511).
+
+    Con `attendi` (app tenuta in sottofondo da launchd): se la porta è occupata dalla finestra dell'app,
+    aspetto che si liberi invece di fermarmi.
+    """
     import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
+    while True:
+        try:
+            prese = [_presa(porta)]
+            break
+        except OSError:
+            if not attendi:
+                raise
+            time.sleep(5)
+    try:
+        prese.append(_presa(accesso.PORTA_FUORI))
+    except OSError:
+        logging.warning("La porta %s è occupata: l'accesso da fuori casa non funzionerà.", accesso.PORTA_FUORI)
+    uvicorn.Server(uvicorn.Config(app, log_level="warning")).run(sockets=prese)
 
 
 if __name__ == "__main__":
-    avvia()
+    avvia(attendi="--attendi" in sys.argv[1:])

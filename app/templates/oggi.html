@@ -3,7 +3,7 @@
 {% block contenuto %}
 <div class="pagina">
   <div class="sopratitolo">{{ oggi|capitalize }}</div>
-  <div class="saluto">{{ saluto }}, Andrea</div>
+  <div class="saluto">{{ saluto }}{% if chi %}, {{ chi }}{% endif %}</div>
 
   <form action="/libreria" method="get" class="ricerca-grande" style="margin-top:22px">
     {{ icon('cerca') }}

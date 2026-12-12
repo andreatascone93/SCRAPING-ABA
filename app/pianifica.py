@@ -1,20 +1,31 @@
-"""Pianificazione del report giornaliero con launchd (funziona ad app chiusa).
+"""Programmi che il Mac avvia da solo con launchd (funzionano ad app chiusa).
 
-Due LaunchAgent utente in ~/Library/LaunchAgents:
+LaunchAgent utente in ~/Library/LaunchAgents.
+
+Report giornaliero:
 - com.abalibreria.report           ogni giorno all'ora scelta (predefinita 20:00)
 - com.abalibreria.report-recupero  al login: recupera se l'ultimo report manca
   (Mac spento all'ora prevista). Se il Mac era solo in stop, launchd esegue
   il report appena si risveglia.
+
+Accesso da fuori casa (solo se acceso in Impostazioni, vedi accesso.py):
+- com.abalibreria.server   l'app resta in funzione in sottofondo dal login, anche a finestra chiusa
+- com.abalibreria.tunnel   `cloudflared`: il collegamento in uscita verso Cloudflare (solo nel modo Cloudflare;
+                           nel modo Tailscale ci pensa l'app Tailscale con `tailscale serve`)
 """
 
 from __future__ import annotations
 
+import getpass
 import os
 import plistlib
+import shutil
 import subprocess
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import accesso
 import impostazioni
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -22,6 +33,23 @@ UV = Path.home() / ".local" / "bin" / "uv"
 AGENTI = Path.home() / "Library" / "LaunchAgents"
 ETICHETTA = "com.abalibreria.report"
 ETICHETTA_RECUPERO = "com.abalibreria.report-recupero"
+ETICHETTA_SERVER = "com.abalibreria.server"
+ETICHETTA_TUNNEL = "com.abalibreria.tunnel"
+VAR_AGENTE = "ABA_AGENTE"       # presente quando l'app è stata avviata da com.abalibreria.server
+
+
+def _ambiente_utente() -> dict:
+    """Le variabili che dicono chi è l'utente del Mac.
+
+    Claude Code ne ha bisogno per ritrovare il login dell'abbonamento: con le sole HOME e PATH risponde
+    "Not logged in" (visto il 9 dicembre 2026). Il report delle 20 chiede a Claude la sintesi delle novità.
+    """
+    utente = getpass.getuser()
+    ambiente = {"HOME": str(Path.home()), "USER": utente, "LOGNAME": utente,
+                "SHELL": os.environ.get("SHELL") or "/bin/zsh"}
+    if os.environ.get("TMPDIR"):
+        ambiente["TMPDIR"] = os.environ["TMPDIR"]
+    return ambiente
 
 
 def _plist(etichetta: str, argomenti: list[str], extra: dict) -> dict:
@@ -30,7 +58,7 @@ def _plist(etichetta: str, argomenti: list[str], extra: dict) -> dict:
         "ProgramArguments": [str(UV), "run", "--quiet", "--project", str(BASE_DIR), "python",
                              str(BASE_DIR / "app" / "report.py"), *argomenti],
         "WorkingDirectory": str(BASE_DIR),
-        "EnvironmentVariables": {"PATH": f"{UV.parent}:/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(Path.home())},
+        "EnvironmentVariables": {"PATH": f"{UV.parent}:/usr/bin:/bin:/usr/sbin:/sbin", **_ambiente_utente()},
         "StandardOutPath": str(BASE_DIR / "logs" / "launchd.log"),
         "StandardErrorPath": str(BASE_DIR / "logs" / "launchd.log"),
         "ProcessType": "Background",
@@ -39,7 +67,10 @@ def _plist(etichetta: str, argomenti: list[str], extra: dict) -> dict:
 
 
 def _launchctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["launchctl", *args], capture_output=True, text=True)
+    try:
+        return subprocess.run(["launchctl", *args], capture_output=True, text=True)
+    except FileNotFoundError:        # non è un Mac (prove automatiche): nessun agente è caricato
+        return subprocess.CompletedProcess(args, 127, "", "launchctl non trovato")
 
 
 def _dominio() -> str:
@@ -57,13 +88,16 @@ def _carica(etichetta: str, dati: dict | None) -> None:
     (BASE_DIR / "logs").mkdir(exist_ok=True)
     with open(percorso, "wb") as f:
         plistlib.dump(dati, f)
-    r = _launchctl("bootstrap", _dominio(), str(percorso))
-    if r.returncode != 0 and "already" not in (r.stderr or ""):
-        raise RuntimeError(f"launchctl bootstrap: {r.stderr.strip()}")
+    for tentativo in range(5):       # subito dopo un bootout launchd a volte risponde "riprova"
+        r = _launchctl("bootstrap", _dominio(), str(percorso))
+        if r.returncode == 0 or "already" in (r.stderr or ""):
+            return
+        time.sleep(1)
+    raise RuntimeError(f"launchctl bootstrap: {r.stderr.strip()}")
 
 
 def applica() -> None:
-    """Installa/aggiorna o rimuove gli agenti secondo le impostazioni."""
+    """Installa/aggiorna o rimuove gli agenti del report secondo le impostazioni."""
     imp = impostazioni.leggi()
     if not imp.get("report_attivo", True):
         _carica(ETICHETTA, None)
@@ -89,3 +123,109 @@ def ultima_scadenza(adesso: datetime | None = None) -> datetime:
     ora, minuto = (int(x) for x in impostazioni.leggi().get("report_ora", "20:00").split(":"))
     oggi = adesso.replace(hour=ora, minute=minuto, second=0, microsecond=0)
     return oggi if adesso >= oggi else oggi - timedelta(days=1)
+
+
+# --------------------------------------------------------------------------- #
+# Accesso da fuori casa: app in sottofondo + tunnel verso Cloudflare
+# --------------------------------------------------------------------------- #
+
+def trova_cloudflared() -> str | None:
+    """Il programma `cloudflared`: quello messo in `strumenti/`, quello di Homebrew o uno nel PATH."""
+    for p in (BASE_DIR / "strumenti" / "cloudflared", Path("/opt/homebrew/bin/cloudflared"),
+              Path("/usr/local/bin/cloudflared"), Path.home() / ".local" / "bin" / "cloudflared"):
+        if p.is_file() and os.access(p, os.X_OK):
+            return str(p)
+    return shutil.which("cloudflared")
+
+
+def _agente(etichetta: str, comando: list[str], registro: str, ambiente: dict | None = None) -> dict:
+    """Un programma che parte al login e che launchd riavvia se si ferma."""
+    percorso = f"{UV.parent}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    return {
+        "Label": etichetta,
+        "ProgramArguments": comando,
+        "WorkingDirectory": str(BASE_DIR),
+        "EnvironmentVariables": {"PATH": percorso, **_ambiente_utente(), **(ambiente or {})},
+        "StandardOutPath": str(BASE_DIR / "logs" / registro),
+        "StandardErrorPath": str(BASE_DIR / "logs" / registro),
+        "RunAtLoad": True,
+        "KeepAlive": True,
+        "ThrottleInterval": 15,
+    }
+
+
+def _uguale(etichetta: str, dati: dict) -> bool:
+    """Vero se l'agente è già installato così com'è e sta girando: non serve toccarlo."""
+    try:
+        with open(AGENTI / f"{etichetta}.plist", "rb") as f:
+            return plistlib.load(f) == dati and _attivo(etichetta)
+    except (OSError, plistlib.InvalidFileException):
+        return False
+
+
+def _attivo(etichetta: str) -> bool:
+    return getattr(_launchctl("print", f"{_dominio()}/{etichetta}"), "returncode", 1) == 0
+
+
+def dentro_agente() -> bool:
+    """Vero se questo programma è l'app tenuta in sottofondo da launchd."""
+    return os.environ.get(VAR_AGENTE) == "1"
+
+
+def applica_fuori() -> None:
+    """Accende o spegne l'accesso da fuori casa secondo le impostazioni.
+
+    Acceso: l'app resta in sottofondo e `tailscale serve` (o `cloudflared`) la fa raggiungere da fuori.
+    Spento: la pubblicazione su Tailscale e il tunnel si fermano subito.
+    L'app in sottofondo non spegne mai sé stessa a metà di una richiesta: se è lei a ricevere lo spegnimento,
+    toglie solo l'avvio automatico e resta in funzione fino al prossimo riavvio del Mac (da fuori non entra più
+    nessuno: il tunnel è chiuso e `accesso.controlla` rifiuta tutti).
+    """
+    conf = accesso.configurazione()
+    if not conf["attivo"] or conf["modo"] != "tailscale":
+        accesso.disattiva_serve()
+    if not conf["attivo"]:
+        _carica(ETICHETTA_TUNNEL, None)
+        if dentro_agente():
+            (AGENTI / f"{ETICHETTA_SERVER}.plist").unlink(missing_ok=True)
+        else:
+            _carica(ETICHETTA_SERVER, None)
+        return
+    if conf["modo"] == "tailscale":
+        ts = accesso.stato_tailscale()
+        if not ts["installato"]:
+            raise RuntimeError("Su questo Mac manca l'app Tailscale: installala dal sito di Tailscale o dall'App Store.")
+        if not ts["collegato"]:
+            raise RuntimeError("Tailscale è installato ma non collegato: aprilo dalla barra in alto e fai l'accesso.")
+        _carica(ETICHETTA_TUNNEL, None)
+    else:
+        cloudflared = trova_cloudflared()
+        if not cloudflared:
+            raise RuntimeError("Su questo Mac manca il programma «cloudflared», che tiene il collegamento con Cloudflare.")
+        if not accesso.token_salvato():
+            raise RuntimeError("Manca il token del tunnel: incollalo nel campo qui sopra.")
+    server = _agente(ETICHETTA_SERVER, [str(UV), "run", "--quiet", "--project", str(BASE_DIR), "python",
+                                       str(BASE_DIR / "app" / "server.py"), "--attendi"],
+                     "server.log", {VAR_AGENTE: "1"})
+    if not _uguale(ETICHETTA_SERVER, server):
+        if dentro_agente():      # non mi riavvio da sola: aggiorno solo il file, vale dal prossimo login
+            with open(AGENTI / f"{ETICHETTA_SERVER}.plist", "wb") as f:
+                plistlib.dump(server, f)
+        else:
+            _carica(ETICHETTA_SERVER, server)
+    if conf["modo"] == "tailscale":
+        accesso.attiva_serve()             # Tailscale ricorda la pubblicazione anche dopo un riavvio
+        return
+    tunnel = _agente(ETICHETTA_TUNNEL, [cloudflared, "tunnel", "--no-autoupdate", "run", "--token-file",
+                                       str(accesso.FILE_TOKEN)], "tunnel.log")
+    _carica(ETICHETTA_TUNNEL, tunnel)      # sempre ricaricato: così un token nuovo viene letto subito
+
+
+def stato_fuori() -> dict:
+    return {"cloudflared": bool(trova_cloudflared()), "tunnel": _attivo(ETICHETTA_TUNNEL),
+            "server": _attivo(ETICHETTA_SERVER), "tailscale": accesso.stato_tailscale()}
+
+
+def riavvia_server() -> None:
+    """Dopo un aggiornamento del codice: fa ripartire l'app in sottofondo (se c'è)."""
+    _launchctl("kickstart", "-k", f"{_dominio()}/{ETICHETTA_SERVER}")

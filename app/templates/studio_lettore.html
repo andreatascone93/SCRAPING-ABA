@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ a.titolo }} · Studio</title>
+<link rel="stylesheet" href="/static/style.css?v=8">
+<link rel="stylesheet" href="/static/studio.css?v=1">
+<link rel="icon" href="/static/icona.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icona_1024.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ABA Libreria">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+</head>
+<body class="studio-body">
+<div id="studio" class="reader" data-uid="{{ a.uid }}" data-ha-it="{{ 1 if a.ha_it else 0 }}" data-v-or="{{ a.v_or }}" data-v-it="{{ a.v_it }}">
+  <header class="bar" id="bar">
+    <a class="ib" id="indietro" href="/studio"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Studio</a>
+    <div class="dt"><b id="l-tit">{{ a.titolo }}</b><span id="l-pag">Apro il PDF…</span></div>
+    <div class="tools" role="toolbar" aria-label="Strumenti di scrittura">
+      <button type="button" class="tb" data-tool="pen" aria-label="Penna" aria-pressed="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/></svg></button>
+      <button type="button" class="tb" data-tool="hl" aria-label="Evidenziatore" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 13 6.5-6.5a2.1 2.1 0 0 1 3 3L12 16"/><path d="m9 13-2 2 2 2 2 1 1-2"/><path d="M7 15 3 19h6l1-1"/></svg></button>
+      <button type="button" class="tb" data-tool="er" aria-label="Gomma: cancella un tratto intero" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20h12"/><path d="m4.5 14.5 9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 18H8Z"/><path d="m9 10 5 5"/></svg></button>
+      <span class="sep" aria-hidden="true"></span>
+      <span id="colori" class="gruppo"></span>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" class="tb sz" data-sz="0" aria-label="Tratto fine" aria-pressed="false" style="--d:5px"><i></i></button>
+      <button type="button" class="tb sz" data-sz="1" aria-label="Tratto medio" aria-pressed="true" style="--d:8px"><i></i></button>
+      <button type="button" class="tb sz" data-sz="2" aria-label="Tratto spesso" aria-pressed="false" style="--d:12px"><i></i></button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" class="tb" id="annulla" aria-label="Annulla"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+      <button type="button" class="tb" id="ripeti" aria-label="Ripeti"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    </div>
+    {% if a.ha_it %}
+    <div class="seg" role="group" aria-label="Versione del PDF">
+      <button type="button" id="v-or" aria-pressed="true">Originale</button>
+      <button type="button" id="v-it" aria-pressed="false">Italiano</button>
+    </div>
+    {% endif %}
+    <button type="button" class="sbtn" id="foglio" aria-pressed="false" aria-label="Foglio degli appunti"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h6v18H5a2 2 0 0 1-2-2Z"/><path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6Z"/><path d="M16 8h2M16 12h2M16 16h1"/></svg><span>Foglio</span></button>
+    <button type="button" class="ib" id="altro" aria-label="Altre opzioni" aria-haspopup="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="pw" id="pw"><div class="pdf" id="pdf"></div><canvas id="c-pag" aria-label="Segni sul PDF"></canvas></div>
+    <div class="messaggio" id="messaggio" hidden></div>
+    <button type="button" class="tab" id="linguetta" aria-label="Apri il foglio degli appunti"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span class="d" id="ling-d" hidden></span></button>
+    <aside class="sheet" id="sheet" aria-label="Foglio degli appunti" inert>
+      <button type="button" class="grip" id="grip" aria-label="Chiudi il foglio; trascina per cambiarne la larghezza"><i></i></button>
+      <div class="sh-head" id="sh-head">
+        <b id="sh-tit">Foglio della pagina 1</b>
+        <div class="carta" role="group" aria-label="Tipo di carta">
+          <button type="button" data-carta="bianco" aria-label="Bianco" aria-pressed="true"><i></i></button>
+          <button type="button" class="righe" data-carta="righe" aria-label="A righe" aria-pressed="false"><i></i></button>
+          <button type="button" class="quad" data-carta="quad" aria-label="A quadretti" aria-pressed="false"><i></i></button>
+          <button type="button" class="punti" data-carta="punti" aria-label="A puntini" aria-pressed="false"><i></i></button>
+        </div>
+        <button type="button" class="tb" id="affianca" aria-pressed="false" aria-label="Rimpicciolisci il PDF per non coprirlo" title="Rimpicciolisci il PDF per non coprirlo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg></button>
+        <button type="button" class="tb" id="chiudi" aria-label="Chiudi il foglio"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="sh-body" id="shb">
+        <div class="paper" id="paper"><canvas id="c-fog" aria-label="Segni sul foglio"></canvas></div>
+        <div class="sh-foot">
+          <button type="button" class="btn" id="allunga"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Allunga il foglio</button>
+          <span>Questo foglio è legato alla pagina{% if a.ha_it %}: lo ritrovi uguale nell'originale e in italiano{% endif %}.</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="pbar" id="pbar">
+    <div class="hint"><span class="tocco">Pencil: scrivi · dito: sfoglia, due dita per ingrandire, un tocco nasconde le barre</span><span class="mouse">Mouse: clicca e trascina per scrivere · frecce per sfogliare · ⌘ + rotella per ingrandire</span></div>
+    <div class="pages">
+      <button type="button" class="tb" id="prec" aria-label="Pagina precedente"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button type="button" class="pn" id="vai" aria-haspopup="true">–</button>
+      <button type="button" class="tb" id="succ" aria-label="Pagina successiva"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" class="tb" id="zoom-meno" aria-label="Rimpicciolisci"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <button type="button" class="pn zoom" id="zoom" aria-label="Torna alla pagina intera">100%</button>
+      <button type="button" class="tb" id="zoom-piu" aria-label="Ingrandisci"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div class="conta"><span id="conta">Ancora nessun appunto</span><span class="st-salvato" id="salvato" role="status"></span></div>
+  </footer>
+
+  <div class="pop" id="pop-pagine" hidden><div class="griglia-pagine" id="griglia-pagine"></div></div>
+  <div class="pop menu" id="pop-menu" hidden>
+    <label><input type="checkbox" id="dito">Scrivi anche col dito</label>
+    <button type="button" id="m-pulisci"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg>Cancella i segni di questa pagina</button>
+    <a href="/articolo/{{ a.uid }}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg>Scheda dell'articolo</a>
+  </div>
+</div>
+<div id="avviso" role="status" aria-live="polite"><span id="avviso-t"></span><button type="button" id="avviso-b" hidden></button></div>
+<script type="module" src="/static/studio.js?v=1"></script>
+</body>
+</html>

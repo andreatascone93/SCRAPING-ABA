@@ -1,0 +1,9 @@
+# Intestazioni aggiunte da Cloudflare alle pagine del sito (Workers, file statici)
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+
+# Gli archivi hanno la versione nel nome: non cambiano mai
+/aba-libreria-*
+  Cache-Control: public, max-age=31536000, immutable

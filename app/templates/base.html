@@ -5,10 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titolo %}ABA Libreria{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css?v=8">
+<link rel="stylesheet" href="/static/fuori.css?v=3">
 <link rel="icon" href="/static/icona.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icona_1024.png">
 </head>
-<body>
+<body class="{{ 'da-fuori' if da_fuori }}">
 <div class="app">
+  <header class="barra-mobile">
+    <button type="button" onclick="document.body.classList.toggle('menu-aperto')" aria-label="Apri il menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu</button>
+    <b>ABA Libreria</b>
+  </header>
+  <div class="velo-menu" onclick="document.body.classList.remove('menu-aperto')"></div>
   <aside class="laterale">
     <div class="marchio"><div class="logo">{{ icon('libri') }}</div><b>ABA Libreria</b></div>
     <a id="ia-indicatore" class="ia-indicatore {{ 'nascosto' if not ia_in_corso }}" href="/elaborazioni#registro">
@@ -19,6 +27,7 @@
       <a href="/cerca" class="{{ 'attivo' if attivo == 'cerca' }}">{{ icon('cerca') }}Cerca nuovi articoli</a>
       <a href="/report" class="{{ 'attivo' if attivo == 'report' }}">{{ icon('giornale') }}Novità dalle riviste</a>
       <a href="/elaborazioni" class="{{ 'attivo' if attivo == 'elaborazioni' }}">{{ icon('scintilla') }}Riassunti e traduzioni{% if filtri.n_elaborati %}<span class="conta">{{ filtri.n_elaborati }}</span>{% endif %}</a>
+      <a href="/studio" class="{{ 'attivo' if attivo == 'studio' }}">{{ icon('studio') }}Studio</a>
       <a href="/importa" class="{{ 'attivo' if attivo == 'importa' }}">{{ icon('carica') }}Importa PDF</a>
     </nav>
 
@@ -38,8 +47,13 @@
     </nav>
 
     <nav class="nav" style="margin-top:18px">
+      {% if aggiornamento.disponibile %}<a href="/impostazioni#aggiornamenti" class="nav-avviso">{{ icon('aggiorna') }}Nuova versione disponibile</a>{% endif %}
       <a href="/impostazioni" class="{{ 'attivo' if attivo == 'impostazioni' }}">{{ icon('ingranaggio') }}Impostazioni</a>
     </nav>
+    {% if da_fuori %}
+    <div class="utente-fuori">Stai usando la libreria del tuo Mac da fuori casa<b>{{ utente }}</b>
+      {% if modo_fuori == 'cloudflare' %}<a href="/cdn-cgi/access/logout">Esci</a>{% endif %}</div>
+    {% endif %}
   </aside>
 
   <main class="contenuto" id="contenuto">
@@ -66,7 +80,7 @@
 <div class="consumi-dettagli nascosto" id="consumi-dettagli" role="dialog" aria-label="Consumi del tuo piano Claude"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="notifiche" aria-live="polite"></div>
-<script src="/static/app.js?v=8"></script>
+<script src="/static/app.js?v=9"></script>
 <script>avviaAttivita({{ ia_in_corso|tojson }}); avviaConsumi({{ consumi|tojson }});</script>
 {% block script %}{% endblock %}
 </body>
