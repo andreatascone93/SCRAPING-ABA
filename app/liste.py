@@ -2,11 +2,13 @@
 
 - **Letti**: ogni articolo con almeno una lettura terminata nella modalità Focus dello Studio
   (vedi lettura.py). Non si salva niente di nuovo: la lista si ricava da `dati/letture.json`.
-- **Da studiare**: articoli col PDF che si mettono in lista dal tasto «Da studiare» (libreria,
-  scheda dell'articolo, ricerca). Il segno sta in `metadati.json` dell'articolo, campo
-  `da_studiare` (data e ora in cui l'ho aggiunto), così segue l'articolo se cambia cartella e
-  sopravvive a una ricostruzione del catalogo. La pagina li divide per argomento: la raccolta
-  dell'articolo oppure, a scelta, i suoi tag.
+- **Da studiare**: articoli col PDF che si mettono in lista col segnalibro (libreria, scheda
+  dell'articolo, ricerca, copertine dello Studio). Il segno sta in `metadati.json` dell'articolo,
+  campo `da_studiare` (data e ora in cui l'ho aggiunto), così segue l'articolo se cambia cartella e
+  sopravvive a una ricostruzione del catalogo.
+
+Entrambe sono filtri dello scaffale dello Studio, accanto a «Con appunti» e «In italiano»:
+«Da studiare» divide gli articoli per raccolta, «Letti» li mette dal più recente.
 """
 
 from __future__ import annotations
@@ -49,38 +51,6 @@ def conta_da_studiare() -> int:
         return con.execute("SELECT COUNT(*) FROM articoli WHERE da_studiare IS NOT NULL").fetchone()[0]
 
 
-def _articoli_da_studiare() -> list[dict]:
-    with lib.connetti() as con:
-        uids = [r[0] for r in con.execute("SELECT uid FROM articoli WHERE da_studiare IS NOT NULL ORDER BY da_studiare DESC")]
-    out = []
-    for u in uids:
-        a = lib.articolo(u)
-        if a:
-            out.append(a)
-    return out
-
-
-def da_studiare(per: str = "raccolta") -> dict:
-    """Gli articoli da studiare divisi per argomento: `per` = "raccolta" o "tag"."""
-    letti_uid = {x["uid"]: x for x in letti()}
-    articoli = []
-    for a in _articoli_da_studiare():
-        l = letti_uid.get(a["uid"])
-        articoli.append({**a, "aggiunto": a["da_studiare"], "letto": l, "ha_pdf": not a.get("da_procurare")})
-    gruppi: dict[str, list] = {}
-    for a in articoli:
-        if per == "tag":
-            chiavi = a["tags"] or ["Senza tag"]
-        else:
-            chiavi = [a.get("topic") or lib.TOPIC_DEFAULT]
-        for k in chiavi:
-            gruppi.setdefault(k, []).append(a)
-    # prima gli argomenti con più articoli, «Senza tag» sempre in fondo
-    ordine = sorted(gruppi, key=lambda k: (k == "Senza tag", -len(gruppi[k]), k.lower()))
-    return {"per": per, "n": len(articoli), "n_letti": sum(1 for a in articoli if a["letto"]),
-            "gruppi": [{"nome": k, "articoli": gruppi[k], "letti": sum(1 for a in gruppi[k] if a["letto"])} for k in ordine]}
-
-
 # --------------------------------------------------------------------------- #
 # Letti
 # --------------------------------------------------------------------------- #
@@ -121,25 +91,3 @@ def letti() -> list[dict]:
     return out
 
 
-MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
-        "novembre", "dicembre"]
-
-
-def letti_per_mese() -> dict:
-    elenco = letti()
-    mesi: list[dict] = []
-    for x in elenco:
-        nome = f"{MESI[x['quando'].month - 1].capitalize()} {x['quando'].year}"
-        if not mesi or mesi[-1]["nome"] != nome:
-            mesi.append({"nome": nome, "articoli": []})
-        mesi[-1]["articoli"].append(x)
-    return {"n": len(elenco), "finiti": sum(1 for x in elenco if x["finito"]),
-            "ore": sum(x["secondi"] for x in elenco) / 3600, "mesi": mesi}
-
-
-def conta_letti() -> int:
-    uids = set()
-    for s in lettura.tutte().values():
-        if s.get("stato") == "finita" and s.get("uid") not in uids and lettura.misure(s)["lettura"] >= MIN_SECONDI:
-            uids.add(s["uid"])
-    return len(uids)

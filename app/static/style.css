@@ -603,15 +603,3 @@ dialog.dialogo p { margin: 12px 0 0; font-size: 14px; }
 .scheda .studiare-ricerca { position: absolute; top: 10px; right: 10px; }
 .scheda.con-studiare .riga-badge { padding-right: 34px; }
 
-/* Voci dentro «Studio» nella colonna di sinistra */
-.nav a.nav-sotto { padding-left: 34px; font-size: 14px; }
-.nav a.nav-sotto svg.ico { width: 16px; height: 16px; }
-
-/* Schede in cima allo Studio */
-.st-schede { display: flex; gap: 4px; flex-wrap: wrap; margin: -8px 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--bordo); }
-.st-schede a { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 10px; font-size: 14px; color: var(--testo-2); transition: background .15s, color .15s; }
-.st-schede a:hover { background: var(--superficie-2); color: var(--testo); }
-.st-schede a[aria-current="page"] { background: var(--accento-tenue); color: var(--accento-forte); font-weight: 600; }
-.st-schede svg.ico { width: 16px; height: 16px; }
-.st-schede .n { font-size: 12px; color: var(--testo-3); font-weight: 500; font-variant-numeric: tabular-nums; }
-.st-schede a[aria-current="page"] .n { color: var(--accento); }

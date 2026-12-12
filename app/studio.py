@@ -372,7 +372,9 @@ def crea_router(pagina, templates) -> APIRouter:
 
     @r.get("/studio", response_class=HTMLResponse)
     def scaffale(request: Request, raccolta: str = ""):
-        articoli = [_info(a) for a in lib.cerca_articoli(topic=raccolta or None) if not a.get("da_procurare")]
+        letti = {x["uid"]: x for x in liste.letti()}
+        articoli = [{**_info(a), "da_studiare": bool(a.get("da_studiare")), "letto": letti.get(a["uid"])}
+                    for a in lib.cerca_articoli(topic=raccolta or None) if not a.get("da_procurare")]
         per_uid = {x["uid"]: x for x in articoli}
         continua = None
         for v in recenti():
@@ -388,15 +390,14 @@ def crea_router(pagina, templates) -> APIRouter:
     def dati_lettura(request: Request):
         return pagina(request, "studio_dati.html", attivo="studio", r=lettura.riepilogo())
 
-    # Le liste dello Studio: «Da studiare» (divisa per argomento) e «Letti»
-    @r.get("/studio/da-studiare", response_class=HTMLResponse)
-    def da_studiare(request: Request, per: str = "raccolta"):
-        return pagina(request, "da_studiare.html", attivo="studio", sotto="da-studiare",
-                      l=liste.da_studiare("tag" if per == "tag" else "raccolta"))
+    # «Da studiare» e «Letti» sono filtri dello scaffale (indirizzi della versione precedente)
+    @r.get("/studio/da-studiare")
+    def da_studiare():
+        return RedirectResponse("/studio?f=studiare")
 
-    @r.get("/studio/letti", response_class=HTMLResponse)
-    def letti(request: Request):
-        return pagina(request, "letti.html", attivo="studio", sotto="letti", l=liste.letti_per_mese())
+    @r.get("/studio/letti")
+    def letti():
+        return RedirectResponse("/studio?f=letti")
 
     @r.put("/api/lettura")
     async def salva_lettura(request: Request):

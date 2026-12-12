@@ -126,12 +126,3 @@
   <img src="/studio/miniatura/{{ uid }}.png" alt="" loading="lazy" onerror="this.remove()"></div>
 {%- endmacro %}
 
-{# Le schede in cima allo Studio: tutti i PDF, le due liste e i dati di lettura #}
-{% macro schede_studio(qui, n_da_studiare, n_letti) -%}
-<nav class="st-schede" aria-label="Sezioni dello Studio">
-  <a href="/studio" {{ 'aria-current=page' if qui == 'tutti' }}>{{ icon('studio') }}Tutti i PDF</a>
-  <a href="/studio/da-studiare" {{ 'aria-current=page' if qui == 'da-studiare' }}>{{ icon('segnalibro') }}Da studiare{% if n_da_studiare %}<span class="n">{{ n_da_studiare }}</span>{% endif %}</a>
-  <a href="/studio/letti" {{ 'aria-current=page' if qui == 'letti' }}>{{ icon('letto') }}Letti{% if n_letti %}<span class="n">{{ n_letti }}</span>{% endif %}</a>
-  <a href="/studio/dati" {{ 'aria-current=page' if qui == 'dati' }}>{{ icon('scintilla') }}Dati di lettura</a>
-</nav>
-{%- endmacro %}
