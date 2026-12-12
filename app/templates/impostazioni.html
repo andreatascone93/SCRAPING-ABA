@@ -24,6 +24,48 @@
     </div>
   </section>
 
+  <section class="riquadro" id="articoli">
+    <h3>{{ icon('cartella') }} Cartella ARTICOLI (iCloud)</h3>
+    <p class="descr">La tua libreria da usare anche fuori dall'app, con il Finder o con File sull'iPad. Ogni PDF che trovo o che mi dai ci finisce con il <b>titolo dell'articolo</b> come nome, per esempio «Assessing And Treating Vocal Stereotypy In Children With Autism.pdf». Le traduzioni con l'impaginato originale vanno accanto, con <b>ITA_</b> davanti. Se trascini un PDF direttamente nella cartella, entro un paio di minuti lo aggiungo alla libreria e gli do il nome giusto.</p>
+    {% set ar = articoli_stato %}
+    <div class="cartella-scelta" id="articoli-scelta">
+      <div class="cartella-icona">{{ icon('cartella') }}</div>
+      <div class="info">
+        {% if ar.attiva %}
+        <b>{{ ar.leggibile[-1] }}</b>
+        <div class="percorso">{% for parte in ar.leggibile %}<span>{{ parte }}</span>{% endfor %}</div>
+        <small>Attiva</small>
+        {% elif ar.spenta %}
+        <b>Spenta</b><small>I PDF restano solo nella libreria dell'app.</small>
+        {% else %}
+        <b>Non la trovo</b><small>Scegli la cartella dove tieni i tuoi articoli.</small>
+        {% endif %}
+      </div>
+      <div class="pulsanti">
+        {% if ar.attiva %}
+        <button class="btn solo-mac" onclick="api('/api/articoli/apri', {})">Apri nel Finder</button>
+        <button class="btn solo-mac" onclick="controllaArticoli(this)">Controlla adesso</button>
+        {% endif %}
+        <button class="btn primario solo-mac" onclick="cartellaArticoli({}, this)">{{ icon('cartella') }}{{ 'Cambia…' if ar.attiva else 'Scegli…' }}</button>
+        {% if ar.attiva %}<button class="btn solo-mac" onclick="cartellaArticoli({spegni: true}, this)">Spegni</button>{% endif %}
+        <span class="muto piccolo solo-fuori">Si cambia dal Mac.</span>
+      </div>
+    </div>
+    <div class="avanzamento nascosto" id="av-articoli"></div>
+    <div class="esito-ia" id="esito-articoli"></div>
+    <div class="cartella-scelta" style="margin-top:12px">
+      <div class="cartella-icona">{{ icon('traduci') }}</div>
+      <div class="info">
+        <b>Traduttore dei PDF {{ 'pronto' if traduttore.installato else 'non installato' }}</b>
+        <small>{% if traduttore.installato %}Nella pagina di ogni articolo: «Traduci il PDF (stesso impaginato)».{% else %}Serve una volta sola: qualche minuto e circa 1 GB di spazio. Traduce con Claude del tuo abbonamento.{% endif %}</small>
+      </div>
+      <div class="pulsanti">
+        {% if not traduttore.installato %}<button class="btn primario solo-mac" onclick="installaTraduttore(this)">Installa il traduttore</button>{% endif %}
+      </div>
+    </div>
+    <div class="avanzamento nascosto" id="av-traduttore"></div>
+  </section>
+
   <section class="riquadro" id="ia">
     <h3>{{ icon('scintilla') }} Intelligenza artificiale</h3>
     <p class="descr">Per riassunti, traduzioni e domande uso il tuo abbonamento Claude, senza chiavi a pagamento.</p>
@@ -408,6 +450,33 @@ async function provaFuori(b) {
 // ---- Cartella della libreria ----
 const N_ARTICOLI = {{ filtri.totale }};
 function percorsoHtml(parti) { return parti.map(p => `<span>${esc(p)}</span>`).join(""); }
+async function cartellaArticoli(dati, btn) {
+  btn.disabled = true;
+  try { const r = await api('/api/articoli/cartella', dati); if (!r.annullato) location.reload(); }
+  catch (e) { toast(e.message, 5000); } finally { btn.disabled = false; }
+}
+async function controllaArticoli(btn) {
+  btn.disabled = true;
+  const box = document.getElementById('esito-articoli'); box.innerHTML = '';
+  try {
+    const jid = (await api('/api/articoli/controlla', {})).lavoro;
+    const r = await seguiLavoro(jid, document.getElementById('av-articoli'));
+    const nuovi = (r.nuovi || []).filter(x => x.stato !== 'duplicato');
+    const righe = [];
+    if (r.copiati) righe.push(`${r.copiati} PDF della libreria copiati in ARTICOLI.`);
+    nuovi.forEach(x => righe.push(`${esc(x.file)}: ${x.stato === 'importato' ? 'aggiunto alla libreria' + (x.rinominato ? ' e rinominato «' + esc(x.rinominato) + '»' : '') : x.stato === 'da verificare' ? 'aggiunto, ma non l\'ho riconosciuto: controllalo in «Da verificare»' : 'non riuscito (' + esc(x.dettaglio) + ')'}`));
+    box.innerHTML = `<div class="avviso blu" style="margin-top:12px"><div>${righe.length ? righe.join('<br>') : 'Tutto in ordine: niente di nuovo.'}</div></div>`;
+  } catch (e) { box.innerHTML = `<div class="avviso giallo" style="margin-top:12px"><div>${esc(e.message)}</div></div>`; }
+  finally { btn.disabled = false; }
+}
+async function installaTraduttore(btn) {
+  btn.disabled = true;
+  try {
+    const jid = (await api('/api/traduttore/installa', {})).lavoro;
+    await seguiLavoro(jid, document.getElementById('av-traduttore'), { suggerimento: "Ci vogliono alcuni minuti: puoi usare l'app nel frattempo." });
+    toast('Traduttore installato'); setTimeout(() => location.reload(), 800);
+  } catch (e) { toast(e.message, 6000); btn.disabled = false; }
+}
 async function scegliCartella(btn) {
   btn.disabled = true;
   let v;
