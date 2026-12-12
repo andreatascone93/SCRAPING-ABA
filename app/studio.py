@@ -44,6 +44,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 import lettura
+import liste
 import libreria as lib
 import motori
 
@@ -386,6 +387,16 @@ def crea_router(pagina, templates) -> APIRouter:
     @r.get("/studio/dati", response_class=HTMLResponse)
     def dati_lettura(request: Request):
         return pagina(request, "studio_dati.html", attivo="studio", r=lettura.riepilogo())
+
+    # Le liste dello Studio: «Da studiare» (divisa per argomento) e «Letti»
+    @r.get("/studio/da-studiare", response_class=HTMLResponse)
+    def da_studiare(request: Request, per: str = "raccolta"):
+        return pagina(request, "da_studiare.html", attivo="studio", sotto="da-studiare",
+                      l=liste.da_studiare("tag" if per == "tag" else "raccolta"))
+
+    @r.get("/studio/letti", response_class=HTMLResponse)
+    def letti(request: Request):
+        return pagina(request, "letti.html", attivo="studio", sotto="letti", l=liste.letti_per_mese())
 
     @r.put("/api/lettura")
     async def salva_lettura(request: Request):

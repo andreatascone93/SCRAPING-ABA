@@ -1,20 +1,21 @@
 {% extends "base.html" %}
-{% from "_macro.html" import icon, vuoto, copertina, tasto_studiare %}
+{% from "_macro.html" import icon, vuoto, copertina, tasto_studiare, schede_studio %}
 {% block titolo %}Da studiare · ABA Libreria{% endblock %}
 {% block contenuto %}
 <link rel="stylesheet" href="/static/studio.css?v=4">
 <link rel="stylesheet" href="/static/liste.css?v=1">
 <div class="pagina li">
+  {{ schede_studio('da-studiare', filtri.n_da_studiare, n_letti) }}
   <div class="intestazione">
     <div class="titoli">
-      <div class="sopratitolo">Le mie liste</div>
+      <div class="sopratitolo"><a href="/studio">Studio</a></div>
       <h1>Da studiare</h1>
       <div class="sottotitolo">{% if l.n %}{{ l.n }} {{ 'articolo' if l.n == 1 else 'articoli' }}{% if l.n_letti %}, {{ l.n_letti }} già {{ 'letto' if l.n_letti == 1 else 'letti' }}{% endif %}. Li aggiungi col segnalibro <span class="li-segno">{{ icon('segnalibro') }}</span> dalla libreria, dalla scheda dell'articolo o dalla ricerca.{% else %}Gli articoli che vuoi studiare, divisi per argomento.{% endif %}</div>
     </div>
     {% if l.n %}
     <div class="segmenti" role="group" aria-label="Dividi per">
-      <label><input type="radio" name="per" {{ 'checked' if l.per == 'raccolta' }} onchange="location.href='/da-studiare'">{{ icon('cartella') }}Per raccolta</label>
-      <label><input type="radio" name="per" {{ 'checked' if l.per == 'tag' }} onchange="location.href='/da-studiare?per=tag'">{{ icon('tag') }}Per tag</label>
+      <label><input type="radio" name="per" {{ 'checked' if l.per == 'raccolta' }} onchange="location.href='/studio/da-studiare'">{{ icon('cartella') }}Per raccolta</label>
+      <label><input type="radio" name="per" {{ 'checked' if l.per == 'tag' }} onchange="location.href='/studio/da-studiare?per=tag'">{{ icon('tag') }}Per tag</label>
     </div>
     {% endif %}
   </div>

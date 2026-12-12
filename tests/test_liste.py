@@ -132,20 +132,20 @@ class Liste(unittest.TestCase):
         self.assertEqual(liste.conta_letti(), 2)
 
     def test_pagine(self):
-        r = self.c.get("/da-studiare")
+        r = self.c.get("/studio/da-studiare")
         self.assertEqual(r.status_code, 200)
         self.assertIn("La lista è vuota", r.text)
-        r = self.c.get("/letti")
+        r = self.c.get("/studio/letti")
         self.assertIn("Ancora nessun articolo letto", r.text)
         self.segna("Vocal")
         self.c.put("/api/lettura", json=self.sessione("Vocal", datetime.now() - timedelta(hours=1)))
-        r = self.c.get("/da-studiare")
+        r = self.c.get("/studio/da-studiare")
         self.assertIn("Vocal stereotypy and RIRD", r.text)
         self.assertIn("Letto tutto", r.text)
         self.assertIn(">1</span>", r.text.split('id="conta-da-studiare"')[1][:20])
-        r = self.c.get("/da-studiare?per=tag")
+        r = self.c.get("/studio/da-studiare?per=tag")
         self.assertIn("RIRD", r.text)
-        r = self.c.get("/letti")
+        r = self.c.get("/studio/letti")
         self.assertIn("Vocal stereotypy and RIRD", r.text)
         # libreria e scheda articolo: il segnalibro c'è, acceso, solo per chi ha il PDF
         r = self.c.get("/libreria")
@@ -153,6 +153,15 @@ class Liste(unittest.TestCase):
         self.assertNotIn(f'data-studiare="{self.uid["Senza"]}"', r.text)
         r = self.c.get(f"/articolo/{self.uid['Teaching']}")
         self.assertIn(f'data-studiare="{self.uid["Teaching"]}" aria-pressed="false"', r.text)
+
+    def test_le_liste_stanno_nello_studio(self):
+        r = self.c.get("/da-studiare", follow_redirects=False)
+        self.assertEqual(r.headers["location"], "/studio/da-studiare")
+        self.assertEqual(self.c.get("/letti", follow_redirects=False).headers["location"], "/studio/letti")
+        h = self.c.get("/studio").text
+        self.assertNotIn("Le mie liste", h)
+        self.assertIn('href="/studio/da-studiare" class="nav-sotto', h)
+        self.assertIn('class="st-schede"', h)
 
     def test_ricerca_sa_cosa_e_in_libreria(self):
         self.segna("Vocal")

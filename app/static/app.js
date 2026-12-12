@@ -451,7 +451,7 @@ document.addEventListener("click", async e => {
     toast(si ? "Aggiunto a «Da studiare»" : "Tolto da «Da studiare»");
     // nella pagina della lista l'articolo tolto sparisce
     const card = b.closest(".li-card");
-    if (!si && card && location.pathname === "/da-studiare") {
+    if (!si && card && location.pathname === "/studio/da-studiare") {
       card.classList.add("via");
       setTimeout(() => location.reload(), 320);
     }
