@@ -9,6 +9,7 @@ Due LaunchAgent utente in ~/Library/LaunchAgents:
 
 from __future__ import annotations
 
+import getpass
 import os
 import plistlib
 import subprocess
@@ -24,13 +25,27 @@ ETICHETTA = "com.abalibreria.report"
 ETICHETTA_RECUPERO = "com.abalibreria.report-recupero"
 
 
+def _ambiente_utente() -> dict:
+    """Le variabili che dicono chi è l'utente del Mac.
+
+    Claude Code ne ha bisogno per ritrovare il login dell'abbonamento: con le sole HOME e PATH risponde
+    "Not logged in" (visto il 9 dicembre 2026). Il report delle 20 chiede a Claude la sintesi delle novità.
+    """
+    utente = getpass.getuser()
+    ambiente = {"HOME": str(Path.home()), "USER": utente, "LOGNAME": utente,
+                "SHELL": os.environ.get("SHELL") or "/bin/zsh"}
+    if os.environ.get("TMPDIR"):
+        ambiente["TMPDIR"] = os.environ["TMPDIR"]
+    return ambiente
+
+
 def _plist(etichetta: str, argomenti: list[str], extra: dict) -> dict:
     return {
         "Label": etichetta,
         "ProgramArguments": [str(UV), "run", "--quiet", "--project", str(BASE_DIR), "python",
                              str(BASE_DIR / "app" / "report.py"), *argomenti],
         "WorkingDirectory": str(BASE_DIR),
-        "EnvironmentVariables": {"PATH": f"{UV.parent}:/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(Path.home())},
+        "EnvironmentVariables": {"PATH": f"{UV.parent}:/usr/bin:/bin:/usr/sbin:/sbin", **_ambiente_utente()},
         "StandardOutPath": str(BASE_DIR / "logs" / "launchd.log"),
         "StandardErrorPath": str(BASE_DIR / "logs" / "launchd.log"),
         "ProcessType": "Background",
@@ -39,7 +54,10 @@ def _plist(etichetta: str, argomenti: list[str], extra: dict) -> dict:
 
 
 def _launchctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["launchctl", *args], capture_output=True, text=True)
+    try:
+        return subprocess.run(["launchctl", *args], capture_output=True, text=True)
+    except FileNotFoundError:        # non è un Mac (prove automatiche): nessun agente è caricato
+        return subprocess.CompletedProcess(args, 127, "", "launchctl non trovato")
 
 
 def _dominio() -> str:

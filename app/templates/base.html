@@ -38,6 +38,7 @@
     </nav>
 
     <nav class="nav" style="margin-top:18px">
+      {% if aggiornamento.disponibile %}<a href="/impostazioni#aggiornamenti" class="nav-avviso">{{ icon('aggiorna') }}Nuova versione disponibile</a>{% endif %}
       <a href="/impostazioni" class="{{ 'attivo' if attivo == 'impostazioni' }}">{{ icon('ingranaggio') }}Impostazioni</a>
     </nav>
   </aside>

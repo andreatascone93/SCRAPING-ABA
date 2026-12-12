@@ -52,6 +52,8 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 | `ia.py` | riassunti, traduzioni (riprendibili), domande, note, coda "riassumi raccolta", sintesi del report |
 | `scheda.py` | «Scheda procedura»: trascrive la procedura di un articolo in un file per le Misurazioni del gestionale (forma in `docs/scheda-procedura.md`) |
 | `finestra.py` | finestra nativa del Mac (pywebview) usata da `ABA Libreria.app` |
+| `aggiornamenti.py` | versione installata e aggiornamenti dal sito (solo nelle copie installate dal sito; vedi `docs/distribuzione.md`) |
+| `sicurezza.py` | il server risponde solo alle pagine dell'app aperte su questo Mac |
 | `importa_cartella.py` | import di un'intera cartella da riga di comando |
 
 ## Regole
@@ -91,3 +93,11 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
   consumi finti con `ABA_SIMULATO_CONSUMI="24,13"`.
 - Elenco articoli: filtro Tutti / Con PDF / Senza PDF (parametro `pdf=si|no`), con i conteggi.
 - Spazio previsto a destra nell'interfaccia per la futura chat sulla libreria (passo 4).
+- Distribuzione ad altre persone: sito su Cloudflare (cartella `sito/`) con la pagina di download e un installatore da
+  incollare nel Terminale; le copie installate da lì si aggiornano da sole (Impostazioni → "Versione e aggiornamenti").
+  Questa copia (con `.git`) è quella di sviluppo e si aggiorna da GitHub. Come si pubblica: `docs/distribuzione.md`.
+- Il server risponde solo se chiamato come `127.0.0.1`/`localhost` e accetta modifiche solo dalle pagine dell'app
+  (`sicurezza.py`): un sito aperto nel browser non può comandarla.
+- Gli agenti di launchd (report delle 20) passano a Claude Code anche `USER`, `LOGNAME`, `SHELL`, `TMPDIR`: con le sole
+  `HOME` e `PATH` Claude Code risponde "Not logged in".
+- Il saluto della pagina "Oggi" usa `nome` di `impostazioni.json` o, se manca, il nome dell'account del Mac.

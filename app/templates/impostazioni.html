@@ -39,8 +39,16 @@
         <button class="btn primario" onclick="collega('claude', this)">Collega Claude</button>
       {% else %}
         <span class="badge b-neutro">Non installato</span>
+        <button class="btn primario" onclick="collega('claude', this)">Installa e collega Claude</button>
       {% endif %}
     </div>
+    {% if not c.installato %}
+    <ol class="passi" style="margin-left:0;padding-left:20px">
+      <li>Premi <b>Installa e collega Claude</b>: si apre una piccola finestra che installa Claude Code, il programma ufficiale di Anthropic (circa un minuto).</li>
+      <li>Poi si apre il browser: accedi con il tuo account Claude (serve un abbonamento Pro, Max o superiore) e premi <b>Autorizza</b>. Se ti mostra un codice, copialo nella piccola finestra e premi Invio.</li>
+      <li>Quando la finestra dice “Login successful” chiudila: qui lo stato diventa “Collegato” da solo.</li>
+    </ol>
+    {% endif %}
     {% if c.installato and not c.collegato %}
     <ol class="passi" style="margin-left:0;padding-left:20px">
       <li>Premi <b>Collega Claude</b>: si apre una piccola finestra con le istruzioni e poi il browser.</li>
@@ -136,6 +144,36 @@
     <div style="margin-top:16px"><button class="btn primario" onclick="salvaServizi()">{{ icon('spunta') }}Salva</button></div>
   </section>
 
+  <section class="riquadro" id="aggiornamenti">
+    <h3>{{ icon('aggiorna') }} Versione e aggiornamenti</h3>
+    {% set g = aggiornamento %}
+    {% if g.sviluppo %}
+    <p class="descr" style="margin-bottom:0">Questa è la copia di sviluppo di ABA Libreria: si aggiorna da GitHub. Le copie installate dal sito
+      di ABA Libreria trovano e installano gli aggiornamenti da sole, da qui.</p>
+    {% else %}
+    <p class="descr">Articoli, impostazioni e report restano dove sono: un aggiornamento sostituisce solo i file del programma.</p>
+    <div class="riga-imp">
+      <div class="info"><b>Versione del {{ g.data or g.versione }}</b>
+        <small>{% if g.disponibile %}È uscita la versione del {{ g.nuova.data_leggibile or g.nuova.versione }}.
+          {% elif g.errore %}{{ g.errore }}
+          {% elif g.controllato %}È l'ultima versione (controllato {{ quando_ts(g.controllato) }}).
+          {% else %}Controllo gli aggiornamenti da solo, due volte al giorno.{% endif %}</small></div>
+      {% if g.disponibile %}<span class="badge b-oa">Novità</span>{% endif %}
+      <button class="btn {{ '' if g.disponibile else 'primario' }}" id="btn-controlla" onclick="controllaAggiornamenti(this)">{{ icon('aggiorna') }}Controlla</button>
+    </div>
+    {% if g.disponibile %}
+    {% if g.nuova.novita %}
+    <div class="etichetta" style="margin:6px 0 6px">Cosa cambia</div>
+    <ul class="piccolo" style="margin:0 0 12px;padding-left:18px;color:var(--testo-2)">{% for n in g.nuova.novita %}<li>{{ n }}</li>{% endfor %}</ul>
+    {% endif %}
+    <button class="btn primario" id="btn-aggiorna" onclick="installaAggiornamento(this)">{{ icon('scarica') }}Aggiorna adesso</button>
+    <span class="muto piccolo" style="margin-left:8px">Alla fine l'app si chiude e si riapre da sola.</span>
+    {% endif %}
+    <div class="avanzamento nascosto" id="av-aggiornamento" style="margin-top:12px"></div>
+    <div id="esito-aggiornamento" class="esito-prova"></div>
+    {% endif %}
+  </section>
+
   <section class="riquadro">
     <h3>{{ icon('libri') }} Catalogo</h3>
     <div class="riga-imp"><div class="info"><b>Ricostruisci il catalogo</b><small>Se hai spostato o modificato cartelle a mano, rileggo tutto.</small></div><button class="btn" onclick="ricostruisci(this)">{{ icon('aggiorna') }}Ricostruisci</button></div>
@@ -196,6 +234,36 @@ async function salvaServizi() {
 async function salvaRiprova(el) {
   try { await api("/api/impostazioni", { riprova_pdf: el.checked }); toast(el.checked ? "Riprovo ogni giorno i PDF mancanti" : "Non riprovo più in automatico"); }
   catch (e) { toast(e.message); }
+}
+
+// ---- Versione e aggiornamenti ----
+function avvisoAggiornamento(colore, html) {
+  const ico = colore === "verde" ? '<path d="m5 12.5 4.5 4.5L19 7.5"/>' : '<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/>';
+  document.getElementById("esito-aggiornamento").innerHTML = `<div class="avviso ${colore}"><svg class="ico" viewBox="0 0 24 24">${ico}</svg><div>${html}</div></div>`;
+}
+async function controllaAggiornamenti(b) {
+  b.disabled = true;
+  try {
+    const s = await api("/api/aggiornamenti/controlla", {});
+    if (s.disponibile) location.reload();
+    else avvisoAggiornamento("verde", "Hai già l'ultima versione.");
+  } catch (e) { avvisoAggiornamento("giallo", esc(e.message)); }
+  b.disabled = false;
+}
+async function installaAggiornamento(b) {
+  b.disabled = true;
+  document.getElementById("esito-aggiornamento").innerHTML = "";
+  try {
+    const { lavoro } = await api("/api/aggiornamenti/installa", {});
+    const r = await seguiLavoro(lavoro, document.getElementById("av-aggiornamento"));
+    if (r && r.gia_aggiornata) { avvisoAggiornamento("verde", "Hai già l'ultima versione."); return; }
+    avvisoAggiornamento("verde", `<b>Versione del ${esc(r.data || r.versione)} installata.</b> Riavvio ABA Libreria…`);
+    await api("/api/aggiornamenti/riavvia", {});
+    setTimeout(() => avvisoAggiornamento("verde", "<b>Aggiornamento installato.</b> Se l'app non si riapre da sola, aprila di nuovo dalla Scrivania."), 6000);
+  } catch (e) {
+    avvisoAggiornamento("giallo", esc(e.message) + (e.dettaglio ? `<details class="dettagli-tecnici"><summary>Dettagli tecnici</summary><pre>${esc(e.dettaglio)}</pre></details>` : ""));
+    b.disabled = false;
+  }
 }
 
 // ---- Cartella della libreria ----

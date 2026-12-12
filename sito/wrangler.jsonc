@@ -1,0 +1,9 @@
+// Sito di distribuzione di ABA Libreria su Cloudflare Workers: solo file statici (piano gratuito).
+// Si pubblica con sito/pubblica.sh, che prima costruisce la cartella dist/.
+{
+  "name": "aba-libreria",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}

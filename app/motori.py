@@ -31,6 +31,7 @@ import impostazioni
 
 HOME = Path.home()
 BIN = HOME / ".local" / "bin"
+INSTALLATORE_CLAUDE = "https://claude.ai/install.sh"   # installazione ufficiale (code.claude.com/docs/en/setup)
 LOG = Path(__file__).resolve().parent.parent / "logs"
 PATH_BASE = [str(BIN), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 
@@ -410,6 +411,20 @@ class Claude:
     def collega(self) -> dict:
         self.collega_con_finestra()
         return {"avviato": True}
+
+    def installa_con_finestra(self) -> None:
+        """Su un Mac senza Claude Code: il programma di installazione ufficiale di Anthropic, poi l'accesso."""
+        _finestra_login(
+            "Installa Claude",
+            "Installo Claude Code, il programma ufficiale di Anthropic che ABA Libreria usa per parlare con Claude.\n"
+            "Ci vuole circa un minuto e qui sotto non si vede nessun avanzamento: aspetta.\n"
+            "Poi si apre il browser sulla pagina di Claude:\n"
+            "1. Accedi con il tuo account Claude (serve un abbonamento Pro, Max o superiore).\n"
+            "2. Premi 'Autorizza'.\n"
+            "3. Se il browser mostra un codice, copialo, incollalo qui e premi Invio.\n"
+            "Quando qui compare 'Login successful' puoi chiudere questa finestra.",
+            f'curl -fsSL {INSTALLATORE_CLAUDE} | bash && "{BIN / "claude"}" auth login --claudeai',
+        )
 
     def collega_con_finestra(self) -> None:
         _finestra_login(

@@ -19,3 +19,8 @@ impostazioni.json
 dati/
 Report/
 logs/
+
+# distribuzione: sito costruito, file delle copie installate dal sito
+sito/dist/
+/distribuzione.json
+.aggiornamento-*/

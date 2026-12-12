@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -26,7 +27,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aggiornamenti  # noqa: E402
 import attivita  # noqa: E402
+import sicurezza  # noqa: E402
 import consumi  # noqa: E402
 import ia  # noqa: E402
 import importa  # noqa: E402
@@ -49,6 +52,31 @@ PORTA = 8510
 app = FastAPI(title="ABA Libreria", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=QUI / "static"), name="static")
 T = Jinja2Templates(directory=QUI / "templates")
+
+
+
+@app.middleware("http")
+async def solo_da_questo_mac(request: Request, call_next):
+    """Risponde solo alle pagine dell'app aperte su questo Mac (vedi sicurezza.py)."""
+    try:
+        sicurezza.controlla(request.headers, request.method)
+    except sicurezza.Rifiutata as e:
+        logging.getLogger("aba.sicurezza").warning("Rifiutata %s %s: %s", request.method, request.url.path, e)
+        return JSONResponse({"errore": str(e)}, status_code=403)
+    return await call_next(request)
+
+
+def nome_utente() -> str:
+    """Il nome per il saluto: quello scelto nelle impostazioni, altrimenti il nome dell'account del Mac."""
+    nome = str(impostazioni.leggi().get("nome") or "").strip()
+    if not nome:
+        try:
+            import pwd
+            nome = (pwd.getpwuid(os.getuid()).pw_gecos or "").split(",")[0].strip().split(" ")[0]
+        except (ImportError, KeyError, OSError):
+            nome = ""
+    return nome[:40]
+
 
 MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto",
         "settembre", "ottobre", "novembre", "dicembre"]
@@ -111,7 +139,16 @@ def quando(iso: str | None) -> str:
     return f"{giorno} {d:%H:%M}"
 
 
-T.env.globals.update(tinta=tinta, autori_breve=autori_breve, data_lunga=data_lunga, durata=durata, quando=quando)
+def quando_ts(secondi) -> str:
+    """Come `quando`, a partire da un istante in secondi (time.time())."""
+    try:
+        return quando(datetime.fromtimestamp(float(secondi)).isoformat())
+    except (TypeError, ValueError, OSError):
+        return ""
+
+
+T.env.globals.update(tinta=tinta, autori_breve=autori_breve, data_lunga=data_lunga, durata=durata, quando=quando,
+                     quando_ts=quando_ts)
 T.env.filters.update(md=md, senza_intestazione=senza_intestazione)
 
 
@@ -122,6 +159,7 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     ctx.setdefault("libreria_assente", None if lib.disponibile() else str(lib.LIBRERIA))
     ctx.setdefault("ia_in_corso", attivita.in_corso())
     ctx.setdefault("consumi", consumi.stato())
+    ctx.setdefault("aggiornamento", aggiornamenti.stato())
     return T.TemplateResponse(request, nome, {"filtri": filtri, "topics": topics, **ctx})
 
 
@@ -179,6 +217,10 @@ def lavoro(funzione, *args, ia_info: dict | None = None, **kwargs) -> str:
                 attivita.concludi(jid, "errore", e.messaggio, e.dettaglio)
             stato["dettaglio"] = e.dettaglio
             stato["stato"], stato["messaggio"] = "errore", e.messaggio
+        except aggiornamenti.ErroreAggiornamento as e:
+            logging.warning("Aggiornamento non riuscito: %s (%r)", e, e.__cause__)
+            stato["dettaglio"] = repr(e.__cause__)[:2000] if e.__cause__ else ""
+            stato["stato"], stato["messaggio"] = "errore", str(e)
         except Exception as e:  # mostrato all'utente in modo leggibile
             logging.exception("Lavoro fallito")
             messaggio = f"Qualcosa non ha funzionato: {e}"
@@ -226,6 +268,7 @@ def oggi(request: Request):
     ora = datetime.now().hour
     saluto = "Buongiorno" if 5 <= ora < 13 else ("Buon pomeriggio" if ora < 18 else "Buonasera")
     return pagina(request, "oggi.html", attivo="oggi", recenti=lib.recenti(6), ultimo=ultimo, saluto=saluto,
+                  chi=nome_utente(),
                   oggi=data_lunga(date.today().isoformat()))
 
 
@@ -855,6 +898,9 @@ def motori_collega(mid: str, finestra: bool = False):
     if not m or not getattr(m, "disponibile", True):
         return JSONResponse({"errore": "Questo motore non è disponibile."}, status_code=400)
     if not m.eseguibile():
+        if mid == "claude":           # su un Mac nuovo: installazione ufficiale e poi accesso, nella stessa finestra
+            m.installa_con_finestra()
+            return {"avviato": True, "installazione": True}
         return JSONResponse({"errore": "Questo motore non è installato sul Mac."}, status_code=400)
     if finestra:
         m.collega_con_finestra()
@@ -920,12 +966,48 @@ def stato():
 
 
 # --------------------------------------------------------------------------- #
+# API: versione e aggiornamenti (copie installate dal sito; vedi aggiornamenti.py)
+# --------------------------------------------------------------------------- #
+
+@app.get("/api/aggiornamenti")
+def aggiornamenti_stato():
+    return aggiornamenti.stato()
+
+
+@app.post("/api/aggiornamenti/controlla")
+def aggiornamenti_controlla():
+    try:
+        return aggiornamenti.controlla()
+    except aggiornamenti.ErroreAggiornamento as e:
+        return JSONResponse({"errore": str(e)}, status_code=502)
+
+
+@app.post("/api/aggiornamenti/installa")
+def aggiornamenti_installa():
+    if aggiornamenti.sviluppo():
+        return JSONResponse({"errore": "Questa è la copia di sviluppo: si aggiorna da GitHub."}, status_code=409)
+    if lavori_in_corso():
+        return JSONResponse({"errore": "Sto ancora lavorando (download, ricerca o riassunti): aggiorna quando ho finito."},
+                            status_code=409)
+    return {"lavoro": lavoro(aggiornamenti.installa)}
+
+
+@app.post("/api/aggiornamenti/riavvia")
+def aggiornamenti_riavvia():
+    if lavori_in_corso():
+        return JSONResponse({"errore": "Sto ancora lavorando: riavvia quando ho finito."}, status_code=409)
+    aggiornamenti.riavvia()
+    return {"ok": True}
+
+
+# --------------------------------------------------------------------------- #
 # Avvio
 # --------------------------------------------------------------------------- #
 
 @app.on_event("startup")
 def all_avvio():
     lib.allinea_catalogo()   # catalogo mancante o di un'altra cartella: lo ricostruisco
+    aggiornamenti.controlla_in_sottofondo()   # solo nelle copie installate dal sito, al massimo ogni 12 ore
     riviste.elenco()  # crea l'elenco predefinito al primo avvio
     # Recupero: se il report programmato è saltato (Mac spento), lo faccio ora in background
     if impostazioni.leggi().get("report_attivo", True) and report.serve_recupero(24):
