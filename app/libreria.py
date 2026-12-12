@@ -192,7 +192,8 @@ CREATE TABLE IF NOT EXISTS articoli (
     da_procurare INTEGER DEFAULT 0,       -- 1 = manca il PDF
     ha_riassunto INTEGER DEFAULT 0,
     ha_traduzione INTEGER DEFAULT 0,
-    elaborato_il TEXT                     -- data dell'ultimo riassunto/traduzione
+    elaborato_il TEXT,                    -- data dell'ultimo riassunto/traduzione
+    da_studiare  TEXT                     -- quando l'ho messo nella lista «Da studiare» (vuoto = non c'è)
 );
 CREATE TABLE IF NOT EXISTS tag (
     id   INTEGER PRIMARY KEY,
@@ -219,7 +220,8 @@ def connetti() -> sqlite3.Connection:
         con.execute("ALTER TABLE articoli ADD COLUMN da_procurare INTEGER DEFAULT 0")
     if "uid" not in colonne:
         con.execute("ALTER TABLE articoli ADD COLUMN uid TEXT")
-    for col, tipo in (("ha_riassunto", "INTEGER DEFAULT 0"), ("ha_traduzione", "INTEGER DEFAULT 0"), ("elaborato_il", "TEXT")):
+    for col, tipo in (("ha_riassunto", "INTEGER DEFAULT 0"), ("ha_traduzione", "INTEGER DEFAULT 0"), ("elaborato_il", "TEXT"),
+                      ("da_studiare", "TEXT")):
         if col not in colonne:
             con.execute(f"ALTER TABLE articoli ADD COLUMN {col} {tipo}")
     con.execute("CREATE INDEX IF NOT EXISTS idx_uid ON articoli(uid)")
@@ -265,8 +267,8 @@ def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> N
     cur = con.execute(
         """INSERT INTO articoli (uid, cartella, doi, title, authors, year, journal, abstract, topic,
                                  source, imported_at, pdf_file, file_hash, da_verificare, da_procurare,
-                                 ha_riassunto, ha_traduzione, elaborato_il)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                 ha_riassunto, ha_traduzione, elaborato_il, da_studiare)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             meta.get("id"),
             rel,
@@ -286,6 +288,7 @@ def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> N
             1 if (cartella / "riassunto.md").exists() else 0,
             1 if (cartella / "traduzione.md").exists() else 0,
             max((x.get("creato", "") for x in (meta.get("riassunto"), meta.get("traduzione")) if x), default=None),
+            meta.get("da_studiare") or None,
         ),
     )
     art_id = cur.lastrowid
@@ -386,6 +389,12 @@ def articolo(uid: str) -> dict | None:
     return a
 
 
+def uid_da_cartella(cartella_rel: str) -> str | None:
+    with connetti() as con:
+        r = con.execute("SELECT uid FROM articoli WHERE cartella = ?", (cartella_rel,)).fetchone()
+    return r[0] if r else None
+
+
 def recenti(n: int = 6) -> list[dict]:
     with connetti() as con:
         uids = [r[0] for r in con.execute("SELECT uid FROM articoli ORDER BY imported_at DESC LIMIT ?", (n,))]
@@ -401,9 +410,10 @@ def valori_filtri() -> dict:
         n_verifica = con.execute("SELECT COUNT(*) FROM articoli WHERE da_verificare = 1").fetchone()[0]
         n_procurare = con.execute("SELECT COUNT(*) FROM articoli WHERE da_procurare = 1").fetchone()[0]
         n_elaborati = con.execute("SELECT COUNT(*) FROM articoli WHERE ha_riassunto = 1 OR ha_traduzione = 1").fetchone()[0]
+        n_da_studiare = con.execute("SELECT COUNT(*) FROM articoli WHERE da_studiare IS NOT NULL").fetchone()[0]
         totale = con.execute("SELECT COUNT(*) FROM articoli").fetchone()[0]
     return {"tags": tags, "riviste": riviste, "anni": tuple(anni), "conteggi": conteggi,
-            "n_verifica": n_verifica, "n_procurare": n_procurare, "n_elaborati": n_elaborati, "totale": totale}
+            "n_verifica": n_verifica, "n_procurare": n_procurare, "n_elaborati": n_elaborati, "n_da_studiare": n_da_studiare, "totale": totale}
 
 
 def titoli_in_libreria() -> dict[str, str]:

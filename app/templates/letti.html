@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, vuoto, copertina, tasto_studiare %}
+{% block titolo %}Letti · ABA Libreria{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/studio.css?v=4">
+<link rel="stylesheet" href="/static/liste.css?v=1">
+<div class="pagina li">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">Le mie liste</div>
+      <h1>Letti</h1>
+      <div class="sottotitolo">Gli articoli che hai letto nello Studio con «Avvia lettura» e «Termina», dal più recente.</div>
+    </div>
+    {% if l.n %}<a class="btn" href="/studio/dati">{{ icon('studio') }}I tuoi dati di lettura</a>{% endif %}
+  </div>
+
+  {% if not l.n %}
+  {% call vuoto('letto', 'Ancora nessun articolo letto', 'Apri un articolo nello Studio e tocca <b>Avvia lettura</b>. Quando tocchi <b>Termina</b>, l\'articolo compare qui con il tempo che ci hai passato.') %}
+  <div style="margin-top:16px"><a class="btn primario" href="/studio">{{ icon('studio') }}Vai allo Studio</a></div>
+  {% endcall %}
+  {% else %}
+
+  <section class="dl-tiles li-tiles" aria-label="In sintesi">
+    <div class="dl-tile"><span class="et">Articoli letti</span><b class="num">{{ l.n }}</b><span class="sub">almeno una lettura terminata</span></div>
+    <div class="dl-tile"><span class="et">Letti fino in fondo</span><b class="num">{{ l.finiti }}</b><span class="sub">{{ (100 * l.finiti / l.n)|round|int }}% di quelli iniziati</span></div>
+    <div class="dl-tile"><span class="et">Tempo di lettura</span><b class="num">{{ tempo(l.ore * 3600) }}</b><span class="sub">senza contare le pause</span></div>
+  </section>
+
+  {% for m in l.mesi %}
+  <section class="li-mese">
+    <h2>{{ m.nome }} <span class="li-conta">{{ m.articoli|length }}</span></h2>
+    <div class="li-righe">
+      {% for a in m.articoli %}
+      <article class="li-riga">
+        <a class="li-cop" href="/studio/{{ a.uid }}" tabindex="-1" aria-hidden="true">{{ copertina(a.uid) }}</a>
+        <div class="li-bd">
+          <h3><a href="/articolo/{{ a.uid }}">{{ a.title or 'Senza titolo' }}</a></h3>
+          <div class="m">{{ autori_breve(a.authors) or 'Autori non indicati' }}{% if a.year %} · {{ a.year }}{% endif %}{% if a.journal %} · <i>{{ a.journal }}</i>{% endif %}</div>
+          <div class="li-dati">
+            <span>{{ icon('studio') }}{{ giorno_breve(a.quando) }}</span>
+            <span>{{ a.sessioni }} {{ 'lettura' if a.sessioni == 1 else 'letture' }} · {{ tempo(a.secondi) }}</span>
+            {% if a.ppm %}<span>{{ numero(a.ppm) }} parole/min</span>{% endif %}
+            {% if 'it' in a.versioni %}<span>in italiano{% if 'or' in a.versioni %} e in inglese{% endif %}</span>{% endif %}
+            <span class="chip raccolta" style="--h:{{ tinta(a.topic) }}">{{ a.topic }}</span>
+          </div>
+        </div>
+        <div class="li-fine">
+          {% if a.finito %}<span class="badge b-pdf">{{ icon('spunta') }}Letto tutto</span>
+          {% elif a.fino_a is not none %}<span class="li-avanz" title="Arrivato a pagina {{ a.pagina_max + 1 }} di {{ a.npag }}"><span>p. {{ a.pagina_max + 1 }} di {{ a.npag }}</span><span class="li-barra"><i style="width:{{ (100 * a.fino_a)|round }}%"></i></span></span>{% endif %}
+          <div class="li-azioni">
+            <a class="btn piccolo" href="/studio/{{ a.uid }}">{{ 'Rileggi' if a.finito else 'Continua' }}</a>
+            {{ tasto_studiare(a) }}
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

@@ -31,6 +31,8 @@
 {%- elif nome == 'stop' -%}<rect x="6" y="6" width="12" height="12" rx="2"/>
 {%- elif nome == 'studio' -%}<path d="M2 5.5C4.5 4 8 4 12 6c4-2 7.5-2 10-.5V19c-2.5-1.5-6-1.5-10 .5-4-2-7.5-2-10-.5Z"/><path d="M12 6v13.5"/>
 {%- elif nome == 'ipad' -%}<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/>
+{%- elif nome == 'segnalibro' -%}<path d="M6.5 3.5h11v17l-5.5-4-5.5 4Z"/>
+{%- elif nome == 'letto' -%}<path d="M4 19V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h13"/><path d="m8.5 10 2.5 2.5 4.5-4.5"/>
 {%- elif nome == 'matita' -%}<path d="M4 20h4L19 9l-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>
 {%- endif -%}
 </svg>
@@ -47,8 +49,17 @@
 {% else %}<span class="badge b-pdf">{{ icon('documento') }}PDF presente</span>{% endif %}
 {%- endmacro %}
 
+{# Tasto «Da studiare»: si accende e si spegne al tocco (app.js, data-studiare). Solo per chi ha il PDF. #}
+{% macro tasto_studiare(a, testo=False, classe='') -%}
+{% if not a.da_procurare or a.da_studiare %}
+<button type="button" class="tasto-studiare {{ classe }} {{ 'con-testo btn' if testo }}" data-studiare="{{ a.uid }}" aria-pressed="{{ 'true' if a.da_studiare else 'false' }}"
+        title="{{ 'Togli da «Da studiare»' if a.da_studiare else 'Metti in «Da studiare»' }}">{{ icon('segnalibro') }}{% if testo %}<span class="t-no">Da studiare</span><span class="t-si">In «Da studiare»</span>{% endif %}</button>
+{% endif %}
+{%- endmacro %}
+
 {% macro scheda(a, mostra_raccolta=True) -%}
-<a class="scheda" href="/articolo/{{ a.uid }}">
+<div class="scheda-box">{{ tasto_studiare(a, classe='sulla-scheda') }}
+<a class="scheda {{ 'ha-tasto' if not a.da_procurare }}" href="/articolo/{{ a.uid }}">
   <div class="riga-badge">{{ badge_stato(a) }}
     {% if mostra_raccolta and a.topic %}<span class="chip raccolta" style="--h:{{ tinta(a.topic) }}">{{ a.topic }}</span>{% endif %}
   </div>
@@ -61,7 +72,7 @@
     {% else %}<div class="nota-pdf">PDF non ancora cercato</div>{% endif %}
   {% endif %}
   {% if a.tags %}<div class="piede-scheda">{% for t in a.tags[:5] %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}</span>{% endfor %}{% if a.tags|length > 5 %}<span class="muto piccolo">+{{ a.tags|length - 5 }}</span>{% endif %}</div>{% endif %}
-</a>
+</a></div>
 {%- endmacro %}
 
 {% macro scheda_elaborata(a) -%}
@@ -108,4 +119,9 @@
     </div>
   </div>
 </details>
+{%- endmacro %}
+
+{% macro copertina(uid) -%}
+<div class="st-copertina"><div class="cv" aria-hidden="true"><i class="t1"></i><i class="t2"></i><i class="t3"></i><i class="a"></i><i class="c"></i></div>
+  <img src="/studio/miniatura/{{ uid }}.png" alt="" loading="lazy" onerror="this.remove()"></div>
 {%- endmacro %}

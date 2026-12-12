@@ -579,3 +579,26 @@ dialog.dialogo p { margin: 12px 0 0; font-size: 14px; }
 @media (max-width: 1180px) { .consumi-eta { display: none; } }
 @media (max-width: 1080px) { .consumi-misure .misura-azzera { display: none; } }
 @media (max-width: 700px) { .consumi-titolo span, .consumi-misure .misura-traccia { display: none; } }
+
+/* ---------- Tasto «Da studiare» (segnalibro) ---------- */
+.tasto-studiare { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 10px;
+  border: 1px solid transparent; background: transparent; color: var(--testo-3); cursor: pointer; flex: none;
+  transition: color .15s, background .15s, transform .15s; }
+.tasto-studiare:hover { color: var(--accento); background: var(--accento-tenue); }
+.tasto-studiare svg.ico { width: 19px; height: 19px; transition: fill .15s; }
+.tasto-studiare[aria-pressed="true"] { color: var(--accento); }
+.tasto-studiare[aria-pressed="true"] svg.ico { fill: currentColor; }
+.tasto-studiare.scatta svg.ico { animation: segno-scatta .35s ease; }
+@keyframes segno-scatta { 40% { transform: scale(1.3) translateY(-2px); } }
+.tasto-studiare.con-testo { display: inline-flex; width: auto; gap: 7px; padding: 9px 15px; border-color: var(--bordo); background: var(--superficie); color: var(--testo); }
+.tasto-studiare.con-testo svg.ico { width: 16px; height: 16px; }
+.tasto-studiare.con-testo[aria-pressed="true"] { background: var(--accento-tenue); border-color: transparent; color: var(--accento-forte); font-weight: 600; }
+.tasto-studiare .t-si, .tasto-studiare[aria-pressed="true"] .t-no { display: none; }
+.tasto-studiare[aria-pressed="true"] .t-si { display: inline; }
+.scheda-box { position: relative; display: flex; min-width: 0; }
+.scheda-box > .scheda { flex: 1; }
+.scheda-box > .tasto-studiare.sulla-scheda { position: absolute; top: 10px; right: 10px; z-index: 2; }
+.scheda.ha-tasto .riga-badge { padding-right: 34px; }
+.scheda-box:hover > .tasto-studiare.sulla-scheda { transform: translateY(-2px); }
+.scheda .studiare-ricerca { position: absolute; top: 10px; right: 10px; }
+.scheda.con-studiare .riga-badge { padding-right: 34px; }
