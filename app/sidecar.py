@@ -160,14 +160,13 @@ def _webview_di(vista):
 
 
 def _e_taccuino(w) -> bool:
-    """L'evento è nella finestra del taccuino (o comunque in una finestra sullo schermo dell'iPad)?"""
-    if w is None:
+    """L'evento è nella finestra del taccuino sull'iPad? Solo lì si scarta il palmo:
+    la finestra dell'app sul Mac non va mai toccata (trackpad e mouse devono funzionare come sempre)."""
+    f = _finestra
+    if w is None or f is None or getattr(f, "native", None) is None:
         return False
     try:
-        if str(w.title()) == TITOLO:
-            return True
-        sc = w.screen()
-        return sc is not None and e_ipad(str(sc.localizedName()))
+        return int(w.windowNumber()) == int(f.native.windowNumber())
     except Exception:   # noqa: BLE001
         return False
 
