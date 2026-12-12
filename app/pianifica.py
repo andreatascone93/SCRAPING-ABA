@@ -10,7 +10,8 @@ Report giornaliero:
 
 Accesso da fuori casa (solo se acceso in Impostazioni, vedi accesso.py):
 - com.abalibreria.server   l'app resta in funzione in sottofondo dal login, anche a finestra chiusa
-- com.abalibreria.tunnel   `cloudflared`: il collegamento in uscita verso Cloudflare
+- com.abalibreria.tunnel   `cloudflared`: il collegamento in uscita verso Cloudflare (solo nel modo Cloudflare;
+                           nel modo Tailscale ci pensa l'app Tailscale con `tailscale serve`)
 """
 
 from __future__ import annotations
@@ -174,12 +175,15 @@ def dentro_agente() -> bool:
 def applica_fuori() -> None:
     """Accende o spegne l'accesso da fuori casa secondo le impostazioni.
 
-    Acceso: l'app resta in sottofondo e `cloudflared` tiene aperto il tunnel. Spento: il tunnel si ferma subito.
+    Acceso: l'app resta in sottofondo e `tailscale serve` (o `cloudflared`) la fa raggiungere da fuori.
+    Spento: la pubblicazione su Tailscale e il tunnel si fermano subito.
     L'app in sottofondo non spegne mai sé stessa a metà di una richiesta: se è lei a ricevere lo spegnimento,
     toglie solo l'avvio automatico e resta in funzione fino al prossimo riavvio del Mac (da fuori non entra più
     nessuno: il tunnel è chiuso e `accesso.controlla` rifiuta tutti).
     """
     conf = accesso.configurazione()
+    if not conf["attivo"] or conf["modo"] != "tailscale":
+        accesso.disattiva_serve()
     if not conf["attivo"]:
         _carica(ETICHETTA_TUNNEL, None)
         if dentro_agente():
@@ -187,11 +191,19 @@ def applica_fuori() -> None:
         else:
             _carica(ETICHETTA_SERVER, None)
         return
-    cloudflared = trova_cloudflared()
-    if not cloudflared:
-        raise RuntimeError("Su questo Mac manca il programma «cloudflared», che tiene il collegamento con Cloudflare.")
-    if not accesso.token_salvato():
-        raise RuntimeError("Manca il token del tunnel: incollalo nel campo qui sopra.")
+    if conf["modo"] == "tailscale":
+        ts = accesso.stato_tailscale()
+        if not ts["installato"]:
+            raise RuntimeError("Su questo Mac manca l'app Tailscale: installala dal sito di Tailscale o dall'App Store.")
+        if not ts["collegato"]:
+            raise RuntimeError("Tailscale è installato ma non collegato: aprilo dalla barra in alto e fai l'accesso.")
+        _carica(ETICHETTA_TUNNEL, None)
+    else:
+        cloudflared = trova_cloudflared()
+        if not cloudflared:
+            raise RuntimeError("Su questo Mac manca il programma «cloudflared», che tiene il collegamento con Cloudflare.")
+        if not accesso.token_salvato():
+            raise RuntimeError("Manca il token del tunnel: incollalo nel campo qui sopra.")
     server = _agente(ETICHETTA_SERVER, [str(UV), "run", "--quiet", "--project", str(BASE_DIR), "python",
                                        str(BASE_DIR / "app" / "server.py"), "--attendi"],
                      "server.log", {VAR_AGENTE: "1"})
@@ -201,6 +213,9 @@ def applica_fuori() -> None:
                 plistlib.dump(server, f)
         else:
             _carica(ETICHETTA_SERVER, server)
+    if conf["modo"] == "tailscale":
+        accesso.attiva_serve()             # Tailscale ricorda la pubblicazione anche dopo un riavvio
+        return
     tunnel = _agente(ETICHETTA_TUNNEL, [cloudflared, "tunnel", "--no-autoupdate", "run", "--token-file",
                                        str(accesso.FILE_TOKEN)], "tunnel.log")
     _carica(ETICHETTA_TUNNEL, tunnel)      # sempre ricaricato: così un token nuovo viene letto subito
@@ -208,7 +223,7 @@ def applica_fuori() -> None:
 
 def stato_fuori() -> dict:
     return {"cloudflared": bool(trova_cloudflared()), "tunnel": _attivo(ETICHETTA_TUNNEL),
-            "server": _attivo(ETICHETTA_SERVER)}
+            "server": _attivo(ETICHETTA_SERVER), "tailscale": accesso.stato_tailscale()}
 
 
 def riavvia_server() -> None:

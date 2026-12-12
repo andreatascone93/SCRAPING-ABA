@@ -1,14 +1,15 @@
-"""Prove dell'accesso da fuori casa (Cloudflare Tunnel + Access). Si lanciano con:
+"""Prove dell'accesso da fuori casa (Tailscale, oppure Cloudflare Tunnel + Access). Si lanciano con:
 
     ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest discover -s tests
 
-Niente rete e niente Cloudflare: i gettoni di login sono firmati qui con una chiave di prova, e `launchctl`
-è finto. Si controlla che dal Mac si entri liberamente, che da fuori entri solo chi ha un login valido per
+Niente rete, niente Cloudflare e niente Tailscale: i gettoni di login sono firmati qui con una chiave di prova,
+`launchctl` e `tailscale` sono finti. Si controlla che dal Mac si entri liberamente, che da fuori entri solo chi ha un login valido per
 questa app e con un'email autorizzata, e che le azioni che aprono programmi sul Mac da fuori siano rifiutate.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import plistlib
 import stat
@@ -50,6 +51,8 @@ INDIRIZZO = "libreria.esempio.it"
 CHIAVE = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 CHIAVE_ALTRUI = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 TOKEN_TUNNEL = "eyJ" + "x" * 150
+TS = "mac-di-prova.tail1234.ts.net"
+TS_ACCOUNT = "andrea@esempio.it"
 
 
 def gettone(chiave=CHIAVE, kid="chiave-1", **modifiche) -> str:
@@ -67,6 +70,43 @@ def da_cloudflare(token: str | None = None, **altre) -> dict:
     if token is not None:
         h["cf-access-jwt-assertion"] = token
     return h
+
+
+def da_tailscale(account: str | None = TS_ACCOUNT, host: str = TS, **altre) -> dict:
+    """Le intestazioni di una richiesta che arriva da `tailscale serve`."""
+    h = {"host": host, **altre}
+    if account is not None:
+        h["tailscale-user-login"] = account
+    return h
+
+
+class _FintoTailscale:
+    """Finto comando `tailscale`: stato della rete e pubblicazione con `serve`."""
+
+    def __init__(self):
+        self.collegato, self.https, self.pubblica = True, True, False
+        self.comandi: list[tuple] = []
+
+    def __call__(self, *args, attesa: float = 15):
+        self.comandi.append(args)
+        if args[:2] == ("status", "--json"):
+            return 0, json.dumps({"BackendState": "Running" if self.collegato else "Stopped",
+                                  "Self": {"DNSName": TS + ".", "UserID": 42},
+                                  "User": {"42": {"ID": 42, "LoginName": TS_ACCOUNT}}})
+        if args[:3] == ("serve", "status", "--json"):
+            if not self.pubblica:
+                return 0, "{}"
+            return 0, json.dumps({"Web": {f"{TS}:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8511"}}}}})
+        if args[0] == "serve" and args[-1] == "off":
+            self.pubblica = False
+            return 0, ""
+        if args[:2] == ("serve", "--bg"):
+            if not self.https:
+                return 124, ("Serve is not enabled on your tailnet.\nTo enable, visit:\n\n"
+                             "         https://login.tailscale.com/f/serve?node=abc123\n")
+            self.pubblica = True
+            return 0, f"Available within your tailnet:\n\nhttps://{TS}/\n|-- proxy http://127.0.0.1:8511\n"
+        return 1, ""
 
 
 class _Launchctl:
@@ -118,6 +158,7 @@ class _ConCartella(unittest.TestCase):
             mock.patch.object(pianifica, "BASE_DIR", self.radice),
             mock.patch.object(pianifica, "_launchctl", self.launchctl),
             mock.patch.object(pianifica, "trova_cloudflared", lambda: "/opt/homebrew/bin/cloudflared"),
+            mock.patch.object(accesso, "trova_tailscale", lambda: None),
             mock.patch.dict(os.environ, {pianifica.VAR_AGENTE: ""}),
         ]
         for p in self.patch:
@@ -132,8 +173,8 @@ class _ConCartella(unittest.TestCase):
         self.tmp.cleanup()
 
     def accendi(self, **altre):
-        impostazioni.salva({"fuori_attivo": True, "fuori_indirizzo": INDIRIZZO, "fuori_squadra": SQUADRA,
-                            "fuori_aud": AUD, "fuori_email": [EMAIL], **altre})
+        impostazioni.salva({"fuori_attivo": True, "fuori_modo": "cloudflare", "fuori_indirizzo": INDIRIZZO,
+                            "fuori_squadra": SQUADRA, "fuori_aud": AUD, "fuori_email": [EMAIL], **altre})
 
 
 class Gettone(_ConCartella):
@@ -343,7 +384,8 @@ class Pagine(_ConCartella):
     # ---- impostazioni --------------------------------------------------------------------------------------
 
     def dati(self, **altri) -> dict:
-        return {"indirizzo": f"https://{INDIRIZZO}/", "squadra": "squadradiprova", "aud": AUD, "email": EMAIL,
+        return {"modo": "cloudflare", "indirizzo": f"https://{INDIRIZZO}/", "squadra": "squadradiprova", "aud": AUD,
+                "email": EMAIL,
                 "sveglio": True, "attivo": True, "token": f"sudo cloudflared service install {TOKEN_TUNNEL}", **altri}
 
     def test_accendere_senza_dati(self):
@@ -473,6 +515,129 @@ class DuePorte(_ConCartella):
             finally:
                 s.should_exit = True
                 filo.join(timeout=10)
+
+
+@unittest.skipIf(TestClient is None, "serve httpx")
+class Tailscale(_ConCartella):
+    """Modo Tailscale: il Mac pubblica l'app sulla rete privata con `tailscale serve`, senza dominio né tunnel."""
+
+    def setUp(self):
+        super().setUp()
+        self.ts = _FintoTailscale()
+        for p in (mock.patch.object(accesso, "_tailscale", self.ts),
+                  mock.patch.object(accesso, "trova_tailscale", lambda: "/Applications/Tailscale.app/Contents/MacOS/Tailscale")):
+            p.start()
+            self.patch.append(p)
+        impostazioni.salva({"report_attivo": False})
+        lib.allinea_catalogo()
+        self.c = TestClient(server.app)
+
+    def accendi_tailscale(self):
+        r = self.c.post("/api/accesso", json={"modo": "tailscale", "attivo": True, "sveglio": True})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()["stato"]
+
+    def test_accendere_prende_indirizzo_e_account_da_tailscale(self):
+        stato = self.accendi_tailscale()
+        conf = accesso.configurazione()
+        self.assertEqual((conf["modo"], conf["indirizzo"], conf["email"]), ("tailscale", TS, [TS_ACCOUNT]))
+        self.assertTrue(stato["attivo"] and stato["server"] and stato["tailscale"]["pubblica"])
+        self.assertFalse(stato["tunnel"])                          # niente cloudflared in questo modo
+        self.assertIn(("serve", "--bg", "http://127.0.0.1:8511"), self.ts.comandi)
+        self.assertFalse((pianifica.AGENTI / "com.abalibreria.tunnel.plist").exists())
+        pagina = self.c.get("/impostazioni").text
+        self.assertIn("Acceso con Tailscale", pagina)
+        self.assertIn(TS, pagina)
+
+    def test_entra_solo_l_account_giusto_dall_indirizzo_giusto(self):
+        self.accendi_tailscale()
+        r = self.c.get("/", headers=da_tailscale())
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('class="da-fuori"', r.text)
+        self.assertIn(TS_ACCOUNT, r.text)
+        self.assertNotIn("/cdn-cgi/access/logout", r.text)         # "Esci" vale solo per Cloudflare
+        self.assertEqual(r.headers["cache-control"], "private, no-store")
+        for h, frase in ((da_tailscale("estraneo@esempio.it"), "non è tra quelli"),
+                         (da_tailscale(None), "non dice chi sei"),
+                         (da_tailscale(host="altro-mac.tail1234.ts.net"), "indirizzo"),
+                         (da_tailscale(host="sito-qualunque.example"), "indirizzo")):
+            r = self.c.get("/libreria", headers=h)
+            self.assertEqual(r.status_code, 403, h)
+            self.assertIn(frase, r.text)
+        # un gettone di Cloudflare non apre la porta di Tailscale
+        self.assertEqual(self.c.get("/", headers=da_cloudflare(gettone(), host=TS)).status_code, 403)
+
+    def test_da_tailscale_le_modifiche_solo_dalle_pagine_dell_app(self):
+        self.accendi_tailscale()
+        r = self.c.post("/api/raccolte", json={"nome": "Dall iPad"}, headers=da_tailscale(origin=f"https://{TS}"))
+        self.assertEqual(r.status_code, 200, r.text)
+        r = self.c.post("/api/raccolte", json={"nome": "Intrusa"},
+                        headers=da_tailscale(origin="https://sito-qualunque.example"))
+        self.assertEqual(r.status_code, 403)
+        self.assertNotIn("Intrusa", lib.elenco_topic())
+        # e da fuori non si cambia chi entra
+        r = self.c.post("/api/accesso", json={"email": "altro@esempio.it"}, headers=da_tailscale(origin=f"https://{TS}"))
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(accesso.configurazione()["email"], [TS_ACCOUNT])
+
+    def test_https_da_attivare_su_tailscale(self):
+        self.ts.https = False
+        r = self.c.post("/api/accesso", json={"modo": "tailscale", "attivo": True})
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.json()["link"], "https://login.tailscale.com/f/serve?node=abc123")
+        self.assertIn("HTTPS", r.json()["errore"])
+        self.assertFalse(accesso.configurazione()["attivo"])
+        self.assertFalse(self.launchctl.caricati)                  # tutto spento di nuovo
+        self.ts.https = True
+        self.accendi_tailscale()
+
+    def test_tailscale_non_collegato_o_mancante(self):
+        self.ts.collegato = False
+        r = self.c.post("/api/accesso", json={"modo": "tailscale", "attivo": True})
+        self.assertEqual(r.status_code, 500)
+        self.assertIn("non collegato", r.json()["errore"])
+        with mock.patch.object(accesso, "trova_tailscale", lambda: None):
+            r = self.c.post("/api/accesso", json={"modo": "tailscale", "attivo": True,
+                                                  "indirizzo": TS, "email": TS_ACCOUNT})
+        self.assertEqual(r.status_code, 500)
+        self.assertIn("manca l'app Tailscale", r.json()["errore"])
+        self.assertFalse(self.launchctl.caricati)
+
+    def test_spegnere_o_cambiare_modo_toglie_la_pubblicazione(self):
+        self.accendi_tailscale()
+        r = self.c.post("/api/accesso", json={"attivo": False})
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(self.ts.pubblica)
+        self.assertIn(("serve", "--https=443", "off"), self.ts.comandi)
+        self.assertEqual(self.c.get("/", headers=da_tailscale()).status_code, 403)
+        self.accendi_tailscale()
+        self.c.post("/api/accesso", json={"modo": "cloudflare", "attivo": False})
+        self.assertFalse(self.ts.pubblica)
+
+    def test_non_tocca_altre_pubblicazioni_di_tailscale(self):
+        self.ts.comandi.clear()
+        accesso.disattiva_serve()                                   # non sta pubblicando ABA Libreria
+        self.assertNotIn(("serve", "--https=443", "off"), self.ts.comandi)
+
+    def test_prova(self):
+        self.accendi_tailscale()
+
+        class R:
+            def __init__(self, codice, testo=""):
+                self.status_code, self.text = codice, testo
+
+            def json(self):
+                return json.loads(self.text)
+
+        with mock.patch.object(accesso.requests, "get", return_value=R(200, '{"app": "ABA Libreria"}')) as chiamata:
+            esito = self.c.post("/api/accesso/prova", json={}).json()
+        self.assertTrue(esito["ok"])
+        self.assertEqual(chiamata.call_args.args[0], f"https://{TS}/api/stato")
+        with mock.patch.object(accesso.requests, "get",
+                               return_value=R(403, '{"errore": "account sbagliato", "app": "ABA Libreria"}')):
+            esito = self.c.post("/api/accesso/prova", json={}).json()
+        self.assertFalse(esito["ok"])
+        self.assertIn("account sbagliato", esito["messaggio"])
 
 
 if __name__ == "__main__":

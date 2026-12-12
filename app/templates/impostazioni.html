@@ -181,49 +181,88 @@
 
   <section class="riquadro" id="fuori">
     <h3>{{ icon('esterno') }} Accesso da fuori casa</h3>
+    {% set ts = fuori.tailscale %}
     {% if da_fuori %}
     <p class="descr">Stai già usando la libreria da fuori casa{% if utente %}, come <b>{{ utente }}</b>{% endif %}. Gli articoli restano sul Mac.
       Per sicurezza queste impostazioni, la cartella della libreria e il collegamento a Claude si cambiano solo dal Mac.</p>
     {% else %}
-    <p class="descr">Per aprire ABA Libreria dal telefono o da un altro computer. Gli articoli restano su questo Mac:
-      Cloudflare fa solo da portineria e lascia passare chi fa il login con un'email che decidi tu. Il Mac deve essere acceso e collegato a internet.</p>
+    <p class="descr">Per aprire ABA Libreria dall'iPad, dal telefono o da un altro computer. Gli articoli restano su questo Mac
+      e Claude usa l'abbonamento collegato qui. Il Mac deve essere acceso e collegato a internet.</p>
     <div class="riga-imp">
       <div class="info"><b>Accesso da fuori casa</b>
-        <small id="fuori-riga">{% if fuori.attivo %}Acceso su <a class="fuori-indirizzo" href="https://{{ fuori.indirizzo }}" target="_blank" rel="noopener">{{ fuori.indirizzo }}</a>
+        <small id="fuori-riga">{% if fuori.attivo %}Acceso{{ ' con Tailscale' if fuori.modo == 'tailscale' else ' con Cloudflare' }} su <a class="fuori-indirizzo" href="https://{{ fuori.indirizzo }}" target="_blank" rel="noopener">{{ fuori.indirizzo }}</a>
+          {% elif fuori.modo == 'tailscale' %}{% if ts.collegato %}Spento. È tutto pronto: basta accendere l'interruttore.{% else %}Spento. Prima serve Tailscale sul Mac e sull'iPad (passi qui sotto).{% endif %}
           {% elif fuori.manca or not fuori.token %}Spento. Prima di accenderlo servono i dati qui sotto (li prepariamo insieme una volta sola).
           {% else %}Spento. È tutto pronto: basta accendere l'interruttore.{% endif %}</small></div>
       <label class="interruttore"><input type="checkbox" id="fuori_attivo" {{ 'checked' if fuori.attivo }} onchange="salvaFuori(true)"><span></span></label>
     </div>
-    <div class="fuori-stato">
-      <span><i class="{{ 'si' if fuori.cloudflared else 'no' }}"></i>Programma cloudflared {{ 'installato' if fuori.cloudflared else 'da installare' }}</span>
-      <span><i class="{{ 'si' if fuori.token else 'no' }}"></i>Token del tunnel {{ 'salvato' if fuori.token else 'mancante' }}</span>
-      <span><i class="{{ 'si' if fuori.tunnel else '' }}"></i>Tunnel {{ 'in funzione' if fuori.tunnel else 'fermo' }}</span>
-      <span><i class="{{ 'si' if fuori.server else '' }}"></i>App in sottofondo {{ 'attiva' if fuori.server else 'non attiva' }}</span>
+
+    <div class="scelta-modo" role="radiogroup" aria-label="Come si entra da fuori">
+      <label><input type="radio" name="fuori_modo" value="tailscale" {{ 'checked' if fuori.modo == 'tailscale' }} onchange="mostraModo()">
+        <span><b>Tailscale</b><small>Gratis, senza dominio. L'app Tailscale sul Mac e sull'iPad, con lo stesso account: si entra solo dai tuoi dispositivi.</small></span></label>
+      <label><input type="radio" name="fuori_modo" value="cloudflare" {{ 'checked' if fuori.modo == 'cloudflare' }} onchange="mostraModo()">
+        <span><b>Cloudflare</b><small>Da qualsiasi browser, con un codice via email. Serve un dominio (circa 10 euro l'anno) e una preparazione più lunga.</small></span></label>
     </div>
-    <details class="abstract" {{ 'open' if (fuori.manca or not fuori.token) and not fuori.attivo }} style="margin-top:12px"><summary>Dati di Cloudflare</summary>
-      <div class="fuori-griglia" style="margin-top:12px">
-        <div class="campo"><label for="fuori_indirizzo">Indirizzo dell'app</label>
-          <input type="text" id="fuori_indirizzo" value="{{ fuori.indirizzo }}" placeholder="libreria.tuodominio.it" autocomplete="off" spellcheck="false">
-          <span class="aiuto">L'indirizzo che scriverai nel browser quando sei fuori.</span></div>
-        <div class="campo"><label for="fuori_squadra">Nome della squadra Cloudflare</label>
-          <input type="text" id="fuori_squadra" value="{{ fuori.squadra.split('.')[0] if fuori.squadra }}" placeholder="nomesquadra" autocomplete="off" spellcheck="false">
-          <span class="aiuto">La parola prima di “.cloudflareaccess.com”.</span></div>
-        <div class="campo larga"><label for="fuori_aud">Codice dell'applicazione (AUD)</label>
-          <input type="text" id="fuori_aud" value="{{ fuori.aud }}" placeholder="Una lunga serie di lettere e numeri" autocomplete="off" spellcheck="false">
-          <span class="aiuto">Cloudflare lo mostra nella scheda dell'applicazione Access. Serve all'app per ricontrollare ogni login.</span></div>
-        <div class="campo larga"><label for="fuori_email">Email che possono entrare</label>
-          <input type="text" id="fuori_email" value="{{ fuori.email|join(', ') }}" placeholder="nome@esempio.it" autocomplete="off" spellcheck="false">
-          <span class="aiuto">Solo questi indirizzi entrano, anche se su Cloudflare ne venissero aggiunti altri. Più indirizzi separati da una virgola.</span></div>
-        <div class="campo larga"><label for="fuori_token">Token del tunnel</label>
-          <input type="password" id="fuori_token" value="" placeholder="{{ 'Già salvato: lascia vuoto per non cambiarlo' if fuori.token else 'Incolla qui il token copiato da Cloudflare' }}" autocomplete="off">
-          <span class="aiuto">Resta in un file su questo Mac che può leggere solo il tuo utente. Non viene mai mostrato di nuovo.</span></div>
+
+    <div class="modo" data-modo="tailscale" {{ 'hidden' if fuori.modo != 'tailscale' }}>
+      <div class="fuori-stato">
+        <span><i class="{{ 'si' if ts.installato else 'no' }}"></i>App Tailscale {{ 'installata' if ts.installato else 'da installare' }}</span>
+        <span><i class="{{ 'si' if ts.collegato else 'no' }}"></i>{% if ts.collegato %}Collegata{% if ts.account %} come {{ ts.account }}{% endif %}{% else %}Non collegata{% endif %}</span>
+        <span><i class="{{ 'si' if ts.pubblica else '' }}"></i>App {{ 'raggiungibile' if ts.pubblica else 'non ancora raggiungibile' }} da Tailscale</span>
+        <span><i class="{{ 'si' if fuori.server else '' }}"></i>App in sottofondo {{ 'attiva' if fuori.server else 'non attiva' }}</span>
       </div>
-      <div class="riga-imp" style="border-top:0;padding-bottom:4px">
-        <div class="info"><b>Tieni sveglio il Mac quando è collegato alla corrente</b>
-          <small>Se il Mac va in stop, da fuori l'app non risponde. A batteria o con il coperchio chiuso va in stop lo stesso.</small></div>
-        <label class="interruttore"><input type="checkbox" id="fuori_sveglio" {{ 'checked' if fuori.sveglio }}><span></span></label>
+      {% if not ts.collegato %}
+      <ol class="passi" style="margin:12px 0 0;padding-left:20px">
+        <li>Installa Tailscale sul Mac (<a href="https://tailscale.com/download/mac" target="_blank" rel="noopener">tailscale.com/download</a>) e sull'iPad (App Store). È gratis.</li>
+        <li>Apri Tailscale su tutti e due e accedi con lo stesso account (per esempio Google o Apple).</li>
+        <li>Torna qui e accendi l'interruttore: indirizzo e account li prendo io da Tailscale.</li>
+      </ol>
+      {% endif %}
+      <details class="abstract" style="margin-top:12px"><summary>Dati di Tailscale</summary>
+        <div class="fuori-griglia" style="margin-top:12px">
+          <div class="campo larga"><label for="fuori_ts_indirizzo">Indirizzo dell'app</label>
+            <input type="text" id="fuori_ts_indirizzo" value="{{ fuori.indirizzo if fuori.modo == 'tailscale' else ts.indirizzo }}" placeholder="nome-del-mac.nomerete.ts.net" autocomplete="off" spellcheck="false">
+            <span class="aiuto">Lo prendo da Tailscale. Dall'iPad, con Tailscale acceso, apri https:// seguito da questo indirizzo.</span></div>
+          <div class="campo larga"><label for="fuori_ts_email">Account Tailscale che possono entrare</label>
+            <input type="text" id="fuori_ts_email" value="{{ fuori.email|join(', ') if fuori.modo == 'tailscale' else ts.account }}" placeholder="nome@esempio.it" autocomplete="off" spellcheck="false">
+            <span class="aiuto">Di solito solo il tuo. Più account separati da una virgola.</span></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="modo" data-modo="cloudflare" {{ 'hidden' if fuori.modo != 'cloudflare' }}>
+      <div class="fuori-stato">
+        <span><i class="{{ 'si' if fuori.cloudflared else 'no' }}"></i>Programma cloudflared {{ 'installato' if fuori.cloudflared else 'da installare' }}</span>
+        <span><i class="{{ 'si' if fuori.token else 'no' }}"></i>Token del tunnel {{ 'salvato' if fuori.token else 'mancante' }}</span>
+        <span><i class="{{ 'si' if fuori.tunnel else '' }}"></i>Tunnel {{ 'in funzione' if fuori.tunnel else 'fermo' }}</span>
+        <span><i class="{{ 'si' if fuori.server else '' }}"></i>App in sottofondo {{ 'attiva' if fuori.server else 'non attiva' }}</span>
       </div>
-    </details>
+      <details class="abstract" {{ 'open' if fuori.modo == 'cloudflare' and (fuori.manca or not fuori.token) and not fuori.attivo }} style="margin-top:12px"><summary>Dati di Cloudflare</summary>
+        <div class="fuori-griglia" style="margin-top:12px">
+          <div class="campo"><label for="fuori_indirizzo">Indirizzo dell'app</label>
+            <input type="text" id="fuori_indirizzo" value="{{ fuori.indirizzo if fuori.modo == 'cloudflare' }}" placeholder="libreria.tuodominio.it" autocomplete="off" spellcheck="false">
+            <span class="aiuto">L'indirizzo che scriverai nel browser quando sei fuori.</span></div>
+          <div class="campo"><label for="fuori_squadra">Nome della squadra Cloudflare</label>
+            <input type="text" id="fuori_squadra" value="{{ fuori.squadra.split('.')[0] if fuori.squadra }}" placeholder="nomesquadra" autocomplete="off" spellcheck="false">
+            <span class="aiuto">La parola prima di “.cloudflareaccess.com”.</span></div>
+          <div class="campo larga"><label for="fuori_aud">Codice dell'applicazione (AUD)</label>
+            <input type="text" id="fuori_aud" value="{{ fuori.aud }}" placeholder="Una lunga serie di lettere e numeri" autocomplete="off" spellcheck="false">
+            <span class="aiuto">Cloudflare lo mostra nella scheda dell'applicazione Access. Serve all'app per ricontrollare ogni login.</span></div>
+          <div class="campo larga"><label for="fuori_email">Email che possono entrare</label>
+            <input type="text" id="fuori_email" value="{{ fuori.email|join(', ') if fuori.modo == 'cloudflare' }}" placeholder="nome@esempio.it" autocomplete="off" spellcheck="false">
+            <span class="aiuto">Solo questi indirizzi entrano, anche se su Cloudflare ne venissero aggiunti altri. Più indirizzi separati da una virgola.</span></div>
+          <div class="campo larga"><label for="fuori_token">Token del tunnel</label>
+            <input type="password" id="fuori_token" value="" placeholder="{{ 'Già salvato: lascia vuoto per non cambiarlo' if fuori.token else 'Incolla qui il token copiato da Cloudflare' }}" autocomplete="off">
+            <span class="aiuto">Resta in un file su questo Mac che può leggere solo il tuo utente. Non viene mai mostrato di nuovo.</span></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="riga-imp" style="margin-top:8px">
+      <div class="info"><b>Tieni sveglio il Mac quando è collegato alla corrente</b>
+        <small>Se il Mac va in stop, da fuori l'app non risponde. A batteria o con il coperchio chiuso va in stop lo stesso.</small></div>
+      <label class="interruttore"><input type="checkbox" id="fuori_sveglio" {{ 'checked' if fuori.sveglio }}><span></span></label>
+    </div>
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn primario" onclick="salvaFuori(false)">{{ icon('spunta') }}Salva</button>
       <button class="btn" onclick="provaFuori(this)">Prova da fuori</button>
@@ -329,21 +368,34 @@ async function installaAggiornamento(b) {
   }
 }
 // ---- Accesso da fuori casa ----
-function avvisoFuori(colore, testo) {
+function avvisoFuori(colore, testo, link) {
   const ico = colore === "verde" ? '<path d="m5 12.5 4.5 4.5L19 7.5"/>' : '<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/>';
-  document.getElementById("esito-fuori").innerHTML = `<div class="avviso ${colore}"><svg class="ico" viewBox="0 0 24 24">${ico}</svg><div>${esc(testo)}</div></div>`;
+  const apri = link && /^https:\/\/login\.tailscale\.com\//.test(link)
+    ? `<p style="margin:8px 0 0"><a class="btn piccolo primario" href="${esc(link)}" target="_blank" rel="noopener">Apri Tailscale per attivare HTTPS</a></p>` : "";
+  document.getElementById("esito-fuori").innerHTML = `<div class="avviso ${colore}"><svg class="ico" viewBox="0 0 24 24">${ico}</svg><div>${esc(testo)}${apri}</div></div>`;
+}
+function modoFuori() { return (document.querySelector('input[name="fuori_modo"]:checked') || {}).value || "tailscale"; }
+function mostraModo() {
+  const m = modoFuori();
+  document.querySelectorAll("#fuori .modo").forEach(d => d.hidden = d.dataset.modo !== m);
 }
 async function salvaFuori(daInterruttore) {
   const v = id => document.getElementById(id);
-  const dati = { indirizzo: v("fuori_indirizzo").value, squadra: v("fuori_squadra").value, aud: v("fuori_aud").value,
-                 email: v("fuori_email").value, sveglio: v("fuori_sveglio").checked, attivo: v("fuori_attivo").checked };
-  if (v("fuori_token").value.trim()) dati.token = v("fuori_token").value.trim();
+  const modo = modoFuori();
+  const dati = { modo, sveglio: v("fuori_sveglio").checked, attivo: v("fuori_attivo").checked };
+  if (modo === "tailscale") {
+    Object.assign(dati, { indirizzo: v("fuori_ts_indirizzo").value, email: v("fuori_ts_email").value });
+  } else {
+    Object.assign(dati, { indirizzo: v("fuori_indirizzo").value, squadra: v("fuori_squadra").value, aud: v("fuori_aud").value,
+                          email: v("fuori_email").value });
+    if (v("fuori_token").value.trim()) dati.token = v("fuori_token").value.trim();
+  }
   try {
     const r = await api("/api/accesso", dati);
     toast(r.messaggio, 4000); setTimeout(() => location.reload(), 900);
   } catch (e) {
     v("fuori_attivo").checked = false;
-    avvisoFuori(daInterruttore ? "giallo" : "rosso", e.message);
+    avvisoFuori(e.link ? "giallo" : daInterruttore ? "giallo" : "rosso", e.message, e.link);
   }
 }
 async function provaFuori(b) {

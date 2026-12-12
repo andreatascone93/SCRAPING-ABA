@@ -55,7 +55,7 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 | `finestra.py` | finestra nativa del Mac (pywebview) usata da `ABA Libreria.app` |
 | `aggiornamenti.py` | versione installata e aggiornamenti dal sito (solo nelle copie installate dal sito; vedi `docs/distribuzione.md`) |
 | `sicurezza.py` | controlli comuni: nome con cui è chiamato il server e provenienza delle richieste (usati da `accesso.py`) |
-| `accesso.py` | accesso da fuori casa: riconosce chi arriva dal tunnel di Cloudflare e ricontrolla il login (vedi `docs/accesso-da-fuori.md`) |
+| `accesso.py` | accesso da fuori casa: riconosce chi arriva da Tailscale o dal tunnel di Cloudflare e ricontrolla chi è (vedi `docs/accesso-da-fuori.md`) |
 | `importa_cartella.py` | import di un'intera cartella da riga di comando |
 
 ## Regole
@@ -105,7 +105,8 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
   `HOME` e `PATH` Claude Code risponde "Not logged in".
 - Il saluto della pagina "Oggi" usa `nome` di `impostazioni.json` o, se manca, il nome dell'account del Mac.
 - Accesso da fuori casa (Impostazioni → "Accesso da fuori casa", spento finché non lo si configura): l'app resta sul Mac
-  e si raggiunge da iPad, telefono o altri computer attraverso Cloudflare Tunnel, con il login di Cloudflare Access. L'app
+  e si raggiunge da iPad, telefono o altri computer con Tailscale (`tailscale serve`, gratis, solo dai propri
+  dispositivi; consigliato) oppure con Cloudflare Tunnel e il login di Cloudflare Access. L'app
   ascolta solo su `127.0.0.1` (8510 per la finestra, 8511 per il tunnel) e ricontrolla ogni login; da fuori le azioni
   che aprono programmi sul Mac sono sostituite o nascoste. Con l'accesso acceso l'app gira in sottofondo dal login:
   dopo un aggiornamento del codice va fatta ripartire con `launchctl kickstart -k gui/$(id -u)/com.abalibreria.server`.

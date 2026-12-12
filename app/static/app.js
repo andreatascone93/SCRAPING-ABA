@@ -20,6 +20,7 @@ async function api(url, dati, metodo = "POST") {
   if (!r.ok) {
     const err = new Error((corpo && (corpo.errore || corpo.detail)) || "Qualcosa non ha funzionato");
     if (corpo && corpo.dettaglio) err.dettaglio = corpo.dettaglio;
+    if (corpo && corpo.link) err.link = corpo.link;
     throw err;
   }
   return corpo;

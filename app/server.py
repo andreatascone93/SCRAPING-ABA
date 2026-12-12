@@ -185,6 +185,7 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     ctx.setdefault("ia_in_corso", attivita.in_corso())
     ctx.setdefault("da_fuori", getattr(request.state, "da_fuori", False))
     ctx.setdefault("utente", getattr(request.state, "utente", ""))
+    ctx.setdefault("modo_fuori", accesso.configurazione()["modo"] if ctx["da_fuori"] else "")
     ctx.setdefault("consumi", consumi.stato())
     ctx.setdefault("aggiornamento", aggiornamenti.stato())
     return T.TemplateResponse(request, nome, {"filtri": filtri, "topics": topics, **ctx})
@@ -790,10 +791,14 @@ async def salva_accesso(request: Request):
     d = await request.json()
     if not isinstance(d, dict):
         return JSONResponse({"errore": "Dati non validi."}, status_code=400)
-    for campo in ("indirizzo", "squadra", "aud", "token"):
+    for campo in ("modo", "indirizzo", "squadra", "aud", "token"):
         if campo in d:
             d[campo] = str(d[campo] or "")
     nuove = {}
+    if "modo" in d:
+        if d["modo"] not in accesso.MODI:
+            return JSONResponse({"errore": "Modo di accesso sconosciuto."}, status_code=400)
+        nuove["fuori_modo"] = d["modo"]
     if "indirizzo" in d:
         nuove["fuori_indirizzo"] = accesso.pulisci_indirizzo(d["indirizzo"])
         if d["indirizzo"].strip() and not nuove["fuori_indirizzo"]:
@@ -819,8 +824,18 @@ async def salva_accesso(request: Request):
     impostazioni.salva({**nuove, "fuori_attivo": False})      # prima salvo i dati, poi accendo solo se è tutto in ordine
     if accendi:
         conf = accesso.configurazione()
+        if conf["modo"] == "tailscale":        # indirizzo e account li conosce già Tailscale: li riempio io se mancano
+            ts = accesso.stato_tailscale()
+            completa = {}
+            if not conf["indirizzo"] and ts["indirizzo"]:
+                completa["fuori_indirizzo"] = ts["indirizzo"]
+            if not conf["email"] and ts["account"]:
+                completa["fuori_email"] = [ts["account"]]
+            if completa:
+                impostazioni.salva(completa)
+                conf = accesso.configurazione()
         manca = accesso.cosa_manca(conf)
-        if not accesso.token_salvato():
+        if conf["modo"] == "cloudflare" and not accesso.token_salvato():
             manca.append("il token del tunnel")
         if manca:
             pianifica.applica_fuori()
@@ -836,6 +851,8 @@ async def salva_accesso(request: Request):
         except Exception:
             logging.exception("Spegnimento dell'accesso da fuori non riuscito")
         accesso.tieni_sveglio()
+        if isinstance(e, accesso.ServeDaAbilitare):
+            return JSONResponse({"errore": str(e), "link": e.link, "stato": _stato_fuori()}, status_code=409)
         return JSONResponse({"errore": f"Ho salvato, ma non sono riuscito ad accendere l'accesso da fuori: {e}",
                              "stato": _stato_fuori()}, status_code=500)
     accesso.svuota_chiavi()

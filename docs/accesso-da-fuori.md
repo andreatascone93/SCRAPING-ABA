@@ -1,14 +1,50 @@
-# Accesso da fuori casa (Cloudflare)
+# Accesso da fuori casa (Tailscale o Cloudflare)
 
 Serve per aprire ABA Libreria dall'iPad, dal telefono o da un altro computer. **L'app e gli articoli restano sul Mac**:
-Cloudflare fa da portineria (chiede il login) e fa passare le pagine. Quindi il Mac deve essere acceso, sveglio
-e collegato a internet; Claude continua a lavorare sul Mac con l'abbonamento di Andrea e il report delle 20 non cambia.
+un servizio esterno fa da portineria e fa passare le pagine. Quindi il Mac deve essere acceso, sveglio e collegato
+a internet; Claude continua a lavorare sul Mac con l'abbonamento collegato lì e il report delle 20 non cambia.
 
-Non è un sito "vero" ospitato su Cloudflare, e non può esserlo: un sito non può usare l'abbonamento Claude
+Non è un sito "vero" ospitato fuori dal Mac, e non può esserlo: un sito non può usare l'abbonamento Claude
 (Anthropic vieta il login Claude dentro app di terzi; va bene solo Claude Code installato sul computer di chi lo usa)
 e la lettura delle cartelle locali da una pagina web funziona solo in Chrome/Edge su computer.
 
-## Come è fatto
+Due modi, si sceglie in Impostazioni → "Accesso da fuori casa":
+
+| | Tailscale (consigliato) | Cloudflare |
+|---|---|---|
+| Costo | gratis (piano Personal: fino a 6 utenti) | gratis + un dominio (circa 10 euro l'anno) |
+| Da dove si entra | solo dai dispositivi con l'app Tailscale e lo stesso account | da qualsiasi browser, con codice via email |
+| Preparazione | installare Tailscale su Mac e iPad, accendere l'interruttore | tunnel, applicazione Access, AUD, token |
+| Strada dei dati | di solito diretta Mac ↔ iPad | passa dai server di Cloudflare |
+
+## Tailscale
+
+```
+iPad (app Tailscale) ── https://<mac>.<rete>.ts.net ──► tailscale serve sul Mac ──► ABA Libreria, porta 8511
+```
+
+- `tailscale serve --bg http://127.0.0.1:8511` pubblica la porta 8511 sulla rete privata, con un certificato HTTPS
+  valido; Tailscale ricorda la pubblicazione anche dopo un riavvio. Lo lancia l'app quando si accende l'interruttore,
+  e la toglie (`tailscale serve --https=443 off`) quando si spegne, solo se è la sua.
+- Tailscale toglie le intestazioni d'identità mandate da chi naviga e mette le sue: l'app controlla che il nome
+  chiamato sia quello del Mac (`fuori_indirizzo`, finisce con `.ts.net`) e che `Tailscale-User-Login` sia uno degli
+  account ammessi (`fuori_email`). Indirizzo e account li prende da `tailscale status --json` se mancano.
+- Il comando `tailscale` è quello dentro l'app per Mac (`/Applications/Tailscale.app/Contents/MacOS/Tailscale`),
+  di Homebrew o nel PATH.
+- La prima volta Tailscale può chiedere di accendere HTTPS per la rete: l'app mostra il collegamento
+  (login.tailscale.com), si preme «Enable» e poi di nuovo Salva.
+
+Preparazione (una volta sola, da fare insieme ad Andrea):
+1. Installare Tailscale sul Mac (tailscale.com/download o App Store) e sull'iPad (App Store), accedere con lo stesso
+   account su tutti e due.
+2. Impostazioni → "Accesso da fuori casa" → Tailscale → accendere l'interruttore (se chiede HTTPS: collegamento,
+   «Enable», Salva).
+3. "Prova da fuori", poi dall'iPad con Tailscale acceso aprire `https://<mac>.<rete>.ts.net` e chiedere un riassunto
+   breve con la finestra dell'app chiusa sul Mac.
+
+## Cloudflare
+
+### Come è fatto
 
 ```
 iPad, telefono ── https://libreria.tuodominio.it ──► Cloudflare Access (login) ──► Cloudflare Tunnel
@@ -32,7 +68,7 @@ iPad, telefono ── https://libreria.tuodominio.it ──► Cloudflare Access
 - Le pagine viste da fuori hanno `Cache-Control: private, no-store`: Cloudflare non tiene copie degli articoli.
 - Il token del tunnel sta in `dati/tunnel-token` (leggibile solo dall'utente del Mac, fuori da git).
 
-## Cosa serve
+### Cosa serve
 
 1. Un account Cloudflare (gratuito) con dentro **un dominio** (circa 10 € l'anno; senza dominio Cloudflare dà solo
    indirizzi provvisori che cambiano a ogni avvio).
@@ -40,7 +76,7 @@ iPad, telefono ── https://libreria.tuodominio.it ──► Cloudflare Access
 3. Il programma `cloudflared` sul Mac, versione 2025.4.0 o successiva: `brew install cloudflared`, oppure il file
    scaricato dalla pagina ufficiale di Cloudflare messo in `~/ABA Libreria/strumenti/cloudflared`.
 
-## Preparazione (una volta sola)
+### Preparazione (una volta sola)
 
 I nomi dei menu sono quelli del pannello di Cloudflare al 9 dicembre 2026.
 

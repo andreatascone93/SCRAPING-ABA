@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titolo %}ABA Libreria{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css?v=8">
-<link rel="stylesheet" href="/static/fuori.css?v=2">
+<link rel="stylesheet" href="/static/fuori.css?v=3">
 <link rel="icon" href="/static/icona.png">
 </head>
 <body class="{{ 'da-fuori' if da_fuori }}">
@@ -49,7 +49,7 @@
     </nav>
     {% if da_fuori %}
     <div class="utente-fuori">Stai usando la libreria del tuo Mac da fuori casa<b>{{ utente }}</b>
-      <a href="/cdn-cgi/access/logout">Esci</a></div>
+      {% if modo_fuori == 'cloudflare' %}<a href="/cdn-cgi/access/logout">Esci</a>{% endif %}</div>
     {% endif %}
   </aside>
 
@@ -77,7 +77,7 @@
 <div class="consumi-dettagli nascosto" id="consumi-dettagli" role="dialog" aria-label="Consumi del tuo piano Claude"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="notifiche" aria-live="polite"></div>
-<script src="/static/app.js?v=8"></script>
+<script src="/static/app.js?v=9"></script>
 <script>avviaAttivita({{ ia_in_corso|tojson }}); avviaConsumi({{ consumi|tojson }});</script>
 {% block script %}{% endblock %}
 </body>
