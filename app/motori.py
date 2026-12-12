@@ -204,7 +204,8 @@ class Gemini:
         env["GEMINI_CLI_TRUST_WORKSPACE"] = "true"     # cartella temporanea vuota creata da noi
         return env
 
-    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "") -> str:
+    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "",
+               regole: str | None = None) -> str:
         if not self.eseguibile():
             raise ErroreMotore("non_collegato", "Gemini CLI non è installato su questo Mac.")
         cwd = _cartella_vuota()
@@ -367,14 +368,16 @@ class Claude:
         d["_durata"] = durata
         return d, letti
 
-    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "richiesta") -> str:
+    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "richiesta",
+               regole: str | None = None) -> str:
+        """`regole`: istruzioni fisse diverse da REGOLE (per esempio per la traduzione dei PDF)."""
         programma = self.eseguibile()
         log = registro()
         if not programma:
             log.error("Claude: %s non partito, programma 'claude' non trovato", etichetta)
             raise ErroreMotore("non_collegato", "Claude Code non è installato su questo Mac.",
                                "programma 'claude' non trovato in " + ", ".join(PATH_BASE))
-        cmd = self._comando(programma, REGOLE)
+        cmd = self._comando(programma, regole or REGOLE)
         modello, sforzo = scelta_claude()
         if modello:
             cmd += ["--model", modello]
@@ -446,7 +449,8 @@ class Simulato:
     def stato(self) -> dict:
         return {"installato": True, "collegato": True, "dettaglio": "Motore di prova"}
 
-    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "") -> str:
+    def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "",
+               regole: str | None = None) -> str:
         time.sleep(float(os.environ.get("ABA_SIMULATO_ATTESA", "0.2")))
         if os.environ.get("ABA_SIMULATO_ERRORE"):
             raise _errore(self.nome, os.environ["ABA_SIMULATO_ERRORE"], "errore di prova")

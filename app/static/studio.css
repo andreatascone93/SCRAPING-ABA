@@ -108,6 +108,12 @@ body.studio-body { overflow: hidden; touch-action: manipulation; overscroll-beha
   border-radius: 14px 0 0 14px; background: var(--superficie); color: var(--accento-forte); display: grid; place-items: center; cursor: pointer;
   box-shadow: var(--ombra-su); z-index: 4; transition: opacity .2s; touch-action: none; padding: 0; }
 .reader .tab .d { position: absolute; top: 12px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--blu); }
+/* tasto IT/EN: stessa pagina nell'altra lingua, al tocco; resta anche a schermo intero */
+.reader .scambia { position: absolute; left: 12px; bottom: 12px; z-index: 5; min-width: 48px; height: 44px; padding: 0 12px; border-radius: 22px;
+  border: 1px solid var(--bordo); background: var(--superficie); color: var(--accento-forte); font: 600 15px/1 -apple-system, system-ui, sans-serif;
+  letter-spacing: .04em; box-shadow: var(--ombra-su); cursor: pointer; touch-action: manipulation; opacity: .92; }
+.reader .scambia:active { transform: scale(.96); }
+.reader.immersivo .scambia { opacity: .7; }
 .reader .sheet { position: absolute; top: 0; right: 0; bottom: 0; background: var(--superficie); border-left: 1px solid var(--bordo);
   box-shadow: -14px 0 36px rgba(0, 0, 0, .18); display: flex; flex-direction: column; transform: translateX(calc(100% + 40px));
   transition: transform .32s cubic-bezier(.2, .8, .2, 1); z-index: 6; }

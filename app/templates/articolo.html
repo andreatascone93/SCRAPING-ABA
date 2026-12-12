@@ -109,6 +109,31 @@
             </div>
             {% if sospesa %}<div class="muto piccolo" style="margin-top:6px">Traduzione interrotta: {{ sospesa.fatti }} parti su {{ sospesa.totale }} già fatte, riparto da lì.</div>{% endif %}
           </div>
+          <div class="gruppo" id="traduzione-pdf">
+            {% set tp = meta.traduzione_pdf %}
+            <div class="etichetta">PDF in italiano, con l'impaginato originale</div>
+            <div class="pulsanti">
+              {% if traduttore.installato %}
+              <button class="btn {{ '' if tp else 'primario' }}" onclick="traduciPdf(this)" {{ 'disabled' if not ha_pdf or scansionato }}>{{ icon('traduci') }}{{ 'Traduci di nuovo' if tp else 'Traduci il PDF (stesso impaginato)' }}</button>
+              {% else %}
+              <button class="btn primario solo-mac" onclick="installaTraduttore(this)">{{ icon('traduci') }}Installa il traduttore</button>
+              <span class="muto piccolo solo-fuori">Il traduttore si installa dal Mac.</span>
+              {% endif %}
+              {% if tp %}
+              <button class="btn solo-mac" onclick="apri('italiano')">{{ icon('occhio') }}Apri in italiano</button>
+              <a class="btn solo-fuori" href="/studio/file/{{ a.uid }}/italiano.pdf" target="_blank" rel="noopener">{{ icon('occhio') }}Apri in italiano</a>
+              <a class="btn" href="/studio/{{ a.uid }}">{{ icon('studio') }}Studia in italiano</a>
+              {% if tp.articoli and articoli_stato.attiva %}<button class="btn solo-mac" onclick="api('/api/articoli/apri', {uid: UID, ita: true})">{{ icon('cartella') }}Mostra in ARTICOLI</button>{% endif %}
+              {% endif %}
+            </div>
+            <div class="muto piccolo" style="margin-top:6px">
+              {% if not ha_pdf %}Serve il PDF dell'articolo.
+              {% elif scansionato %}Questo PDF è una scansione (fotografie delle pagine): non si può tradurre mantenendo l'impaginato.
+              {% elif not traduttore.installato %}Serve una volta sola: qualche minuto e circa 1 GB di spazio. Poi traduce con Claude del tuo abbonamento.
+              {% else %}Stesse pagine, colonne e figure; le scritte dentro le figure restano in inglese. Circa 1-2 minuti ogni 7 pagine.{% if articoli_stato.attiva %} La salvo anche in ARTICOLI, accanto all'originale, con ITA_ davanti.{% endif %}{% endif %}
+              {% if tp %}<br>Fatta il {{ tp.creato[8:10] }}/{{ tp.creato[5:7] }}{% if tp.articoli %} · in ARTICOLI: «{{ tp.articoli }}»{% endif %}.{% endif %}
+            </div>
+          </div>
           <div class="gruppo">
             <div class="etichetta">Procedura per le Misurazioni del gestionale</div>
             <div class="pulsanti">
@@ -292,6 +317,7 @@ function mostraErrore(e, boxId = "esito-ia", colore = "giallo") {
 const DOPO = {
   riassunto: () => { location.href = `/lettura/${UID}/riassunto`; },
   traduzione: () => { location.href = `/lettura/${UID}/traduzione`; },
+  traduzione_pdf: () => { location.href = `/articolo/${UID}#traduzione-pdf`; location.reload(); },
   scheda: r => {
     if (r.schede) location.href = `/scheda/${UID}`;
     else mostraErrore("Nessuna procedura da trascrivere: " + (r.motivo || "l'articolo non ne descrive una."), "esito-ia", "blu");
@@ -324,6 +350,16 @@ async function avviaIA(url, dati, tipo) {
 function riassumi(lunghezza) { return avviaIA(`/api/ia/${UID}/riassunto`, { lunghezza }, "riassunto"); }
 function traduci(cosa) { return avviaIA(`/api/ia/${UID}/traduzione`, { cosa, lingua: document.getElementById("lingua").value }, "traduzione"); }
 function schedaProcedura() { return avviaIA(`/api/ia/${UID}/scheda`, {}, "scheda"); }
+function traduciPdf() { return avviaIA(`/api/ia/${UID}/traduzione-pdf`, {}, "traduzione_pdf"); }
+async function installaTraduttore(btn) {
+  btn.disabled = true;
+  document.getElementById("esito-ia").innerHTML = "";
+  try {
+    const jid = (await api("/api/traduttore/installa", {})).lavoro;
+    await seguiLavoro(jid, document.getElementById("av-ia"), { suggerimento: "Serve una volta sola e ci vogliono alcuni minuti. Puoi cambiare pagina." });
+    toast("Traduttore installato"); setTimeout(() => location.reload(), 800);
+  } catch (e) { mostraErrore(e); btn.disabled = false; }
+}
 let ULTIMA = null;
 // (non si chiama chiedi: quel nome è la finestra "Nuova raccolta" di app.js)
 function chiediAgente(preset) {

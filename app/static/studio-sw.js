@@ -4,7 +4,7 @@
 //  - le pagine dello Studio dal Mac; dalla copia solo se il Mac non risponde;
 //  - i PDF aperti nello Studio restano su questo dispositivo (gli ultimi MAX_PDF).
 // Una risposta lenta del Mac non è mai trattata come "Mac spento": si aspetta. Gli appunti non passano di qui.
-const STATICI = 'aba-statici-2', PAGINE = 'aba-pagine-2', PDF = 'aba-pdf-1';
+const STATICI = 'aba-statici-3', PAGINE = 'aba-pagine-3', PDF = 'aba-pdf-1';
 const MAX_PDF = 60;
 const BASE = ['/static/pdfjs/pdf.min.js', '/static/pdfjs/pdf.worker.min.js'];
 
@@ -13,7 +13,15 @@ self.addEventListener('install', e => {
     const c = await caches.open(STATICI);
     await Promise.all(BASE.map(u => fetch(u).then(r => (buona(r) ? c.put(u, r) : null)).catch(() => null)));
     const p = await caches.open(PAGINE);                  // lo scaffale, per ritrovarlo anche senza rete
-    await fetch('/studio', { credentials: 'same-origin' }).then(r => (buona(r) ? p.put('/studio', r) : null)).catch(() => null);
+    try {
+      const r = await fetch('/studio', { credentials: 'same-origin' });
+      if (buona(r)) {
+        await p.put('/studio', r.clone());
+        // e i file che lo scaffale usa (stili, app.js…), con la loro versione: senza rete deve funzionare uguale
+        const usati = [...new Set([...(await r.text()).matchAll(/(?:href|src)="(\/static\/[^"]+)"/g)].map(m => m[1]))];
+        await Promise.all(usati.map(u => fetch(u).then(x => (buona(x) ? c.put(u, x) : null)).catch(() => null)));
+      }
+    } catch (x) { /* senza rete: ci riprovo alla prossima installazione */ }
     await self.skipWaiting();
   })());
 });
