@@ -26,8 +26,7 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 - `Report/` – i report giornalieri delle riviste seguite (`AAAA-MM-GG.md` leggibile + `.json` per l'app).
 - `dati/` – riviste seguite (`riviste.json`), storico dei report (`report.db`, per non segnalare due volte lo stesso
   articolo) e ultima lettura dei consumi del piano Claude (`consumi.json`).
-- `impostazioni.json` – cartella della libreria, email Unpaywall, chiave OpenAlex, orario del report, nuovi tentativi sui PDF,
-  dati dell'accesso da fuori casa (`fuori_*`; il token del tunnel sta a parte, in `dati/tunnel-token`).
+- `impostazioni.json` – cartella della libreria, email Unpaywall, chiave OpenAlex, orario del report, nuovi tentativi sui PDF.
 - `logs/` – registri dell'app e del report. `ia.log`: registro tecnico di ogni richiesta a Claude (inizio, modello,
   durata, errori con il testo del programma). `attivita_ia.jsonl`: le operazioni dell'agente mostrate nell'app
   (Riassunti e traduzioni → "Registro dell'agente", e "Ultime richieste" nella pagina di ogni articolo).
@@ -43,7 +42,7 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 | `raccoglitore.py` | prende dalla cartella Download il PDF scaricato a mano dal browser ("Apri la copia gratuita") |
 | `riviste.py` | elenco delle riviste seguite |
 | `report.py` | report giornaliero (funziona anche ad app chiusa: `uv run python app/report.py`) |
-| `pianifica.py` | launchd: avvio automatico del report; con l'accesso da fuori acceso, anche app in sottofondo e tunnel |
+| `pianifica.py` | installa/aggiorna l'avvio automatico del report con launchd |
 | `server.py` | server web locale (FastAPI) e API dell'interfaccia |
 | `templates/`, `static/` | interfaccia (HTML, CSS, JavaScript, nessuna risorsa esterna) |
 | `motori.py` | motori IA tramite abbonamento: Claude Code CLI (predefinito); Gemini CLI non disponibile (vedi sotto); solo testo dentro/fuori; registro tecnico `logs/ia.log` |
@@ -53,7 +52,6 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
 | `ia.py` | riassunti, traduzioni (riprendibili), domande, note, coda "riassumi raccolta", sintesi del report |
 | `scheda.py` | «Scheda procedura»: trascrive la procedura di un articolo in un file per le Misurazioni del gestionale (forma in `docs/scheda-procedura.md`) |
 | `finestra.py` | finestra nativa del Mac (pywebview) usata da `ABA Libreria.app` |
-| `accesso.py` | accesso da fuori casa: riconosce chi arriva dal tunnel di Cloudflare e ricontrolla il login (vedi `docs/accesso-da-fuori.md`) |
 | `importa_cartella.py` | import di un'intera cartella da riga di comando |
 
 ## Regole
@@ -93,13 +91,3 @@ Avvio di riserva: `Avvia ABA Libreria.command` apre la stessa interfaccia nel br
   consumi finti con `ABA_SIMULATO_CONSUMI="24,13"`.
 - Elenco articoli: filtro Tutti / Con PDF / Senza PDF (parametro `pdf=si|no`), con i conteggi.
 - Spazio previsto a destra nell'interfaccia per la futura chat sulla libreria (passo 4).
-- Accesso da fuori casa (Impostazioni → "Accesso da fuori casa", spento finché non lo si configura): l'app resta sul Mac
-  e si raggiunge da telefono o altri computer attraverso Cloudflare Tunnel, con il login di Cloudflare Access. L'app
-  ascolta solo su `127.0.0.1` (8510 per la finestra, 8511 per il tunnel) e ricontrolla ogni login; da fuori le azioni
-  che aprono programmi sul Mac sono sostituite o nascoste. Con l'accesso acceso l'app gira in sottofondo dal login:
-  dopo un aggiornamento del codice va fatta ripartire con `launchctl kickstart -k gui/$(id -u)/com.abalibreria.server`.
-  Dettagli e preparazione: `docs/accesso-da-fuori.md`. Prove: `tests/test_accesso.py`.
-- Schermi piccoli (telefono): la colonna di sinistra diventa un menu a scomparsa e la barra dei consumi resta
-  attaccata in basso, in forma ridotta (`static/fuori.css`).
-- Le richieste che modificano qualcosa devono partire dalle pagine dell'app (controllo dell'intestazione `Origin`):
-  un altro sito aperto nel browser non può comandare l'app.

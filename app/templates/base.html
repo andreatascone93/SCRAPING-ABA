@@ -5,16 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titolo %}ABA Libreria{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css?v=8">
-<link rel="stylesheet" href="/static/fuori.css?v=2">
 <link rel="icon" href="/static/icona.png">
 </head>
-<body class="{{ 'da-fuori' if da_fuori }}">
+<body>
 <div class="app">
-  <header class="barra-mobile">
-    <button type="button" onclick="document.body.classList.toggle('menu-aperto')" aria-label="Apri il menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu</button>
-    <b>ABA Libreria</b>
-  </header>
-  <div class="velo-menu" onclick="document.body.classList.remove('menu-aperto')"></div>
   <aside class="laterale">
     <div class="marchio"><div class="logo">{{ icon('libri') }}</div><b>ABA Libreria</b></div>
     <a id="ia-indicatore" class="ia-indicatore {{ 'nascosto' if not ia_in_corso }}" href="/elaborazioni#registro">
@@ -46,10 +40,6 @@
     <nav class="nav" style="margin-top:18px">
       <a href="/impostazioni" class="{{ 'attivo' if attivo == 'impostazioni' }}">{{ icon('ingranaggio') }}Impostazioni</a>
     </nav>
-    {% if da_fuori %}
-    <div class="utente-fuori">Stai usando la libreria del tuo Mac da fuori casa<b>{{ utente }}</b>
-      <a href="/cdn-cgi/access/logout">Esci</a></div>
-    {% endif %}
   </aside>
 
   <main class="contenuto" id="contenuto">

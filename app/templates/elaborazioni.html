@@ -50,7 +50,7 @@
 
   <h2 class="sezione" id="registro">Registro dell'agente</h2>
   <p class="muto piccolo" style="margin:-6px 0 14px">Ogni richiesta a {{ motore }}: quando è partita, quanto è durata e com'è andata. Se qualcosa non va, qui trovi il motivo.
-    <button class="btn piccolo leggero solo-mac" style="margin-left:6px" onclick="api('/api/ia/registro/apri', {})">{{ icon('documento') }}Registro tecnico</button></p>
+    <button class="btn piccolo leggero" style="margin-left:6px" onclick="api('/api/ia/registro/apri', {})">{{ icon('documento') }}Registro tecnico</button></p>
   {% if registro %}
   <div class="registro">{% for v in registro %}{{ riga_attivita(v) }}{% endfor %}</div>
   {% else %}
