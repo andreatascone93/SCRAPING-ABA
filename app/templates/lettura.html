@@ -7,7 +7,8 @@
     <a class="btn leggero piccolo" href="/elaborazioni" style="margin-left:-10px">{{ icon('indietro') }}Riassunti e traduzioni</a>
     <span style="flex:1"></span>
     <button class="btn piccolo" onclick="copia(document.getElementById('documento').innerText)">{{ icon('copia') }}Copia</button>
-    <button class="btn piccolo" onclick="apriWord(this)">{{ icon('documento') }}Apri in Word</button>
+    <button class="btn piccolo solo-mac" onclick="apriWord(this)">{{ icon('documento') }}Apri in Word</button>
+    <a class="btn piccolo solo-fuori" href="/esporta/{{ a.uid }}/{{ tipo }}.docx">{{ icon('documento') }}Scarica per Word</a>
     <a class="btn piccolo" href="/articolo/{{ a.uid }}">{{ icon('libri') }}Scheda articolo</a>
   </div>
 

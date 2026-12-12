@@ -43,8 +43,12 @@ indirizzo finché non si reinstallano, quindi conviene tenere attivo anche quell
   Installa: scarica, controlla sha256 e contenuto, sposta i file del programma attuali in `.aggiornamento-precedente/`,
   mette i nuovi, `uv sync --frozen`; se qualcosa va storto rimette quelli di prima. Poi l'app si riavvia.
   La copia di sviluppo (con `.git`, senza `distribuzione.json`) non si aggiorna mai da sola.
-- `app/sicurezza.py`: il server risponde solo se chiamato come `127.0.0.1`/`localhost`, e le richieste che modificano
-  qualcosa devono partire dalle pagine dell'app (`Origin`, `Sec-Fetch-Site`): un sito aperto nel browser non può comandarla.
+- `app/sicurezza.py` + `app/accesso.py`: il server risponde liberamente solo se chiamato come `127.0.0.1`/`localhost`
+  (altrimenti serve il login dell'accesso da fuori casa), e le richieste che modificano qualcosa devono partire dalle
+  pagine dell'app (`Origin`, `Sec-Fetch-Site`): un sito aperto nel browser non può comandarla.
+- Accesso dall'iPad: ogni copia installata ha anche "Accesso da fuori casa" (Cloudflare Tunnel + Access, spento
+  finché non lo si configura; vedi `docs/accesso-da-fuori.md`). Con l'accesso acceso gli aggiornamenti si installano
+  solo dal Mac; l'app in sottofondo si chiude e launchd la fa ripartire.
 - Saluto nella pagina "Oggi": `nome` in `impostazioni.json`, altrimenti il nome dell'account del Mac.
 - Su un Mac senza Claude Code, Impostazioni → Intelligenza artificiale ha "Installa e collega Claude"
   (installatore ufficiale e poi accesso, in una finestra del Terminale).

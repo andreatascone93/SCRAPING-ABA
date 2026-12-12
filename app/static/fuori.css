@@ -1,0 +1,60 @@
+/* ABA Libreria: accesso da fuori casa e schermi piccoli (telefono, tablet). */
+
+/* Cose che hanno senso solo sul Mac (aprire Anteprima, il Finder, Word…) o solo da fuori */
+body:not(.da-fuori) .solo-fuori { display: none !important; }
+body.da-fuori .solo-mac { display: none !important; }
+
+.utente-fuori { margin: 14px 6px 0; padding: 10px 12px; border-radius: 12px; background: var(--superficie);
+  border: 1px solid var(--bordo); font-size: 12.5px; color: var(--testo-2); }
+.utente-fuori b { display: block; color: var(--testo); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.utente-fuori a { color: var(--accento); font-weight: 600; }
+
+/* Riquadro "Accesso da fuori casa" nelle Impostazioni */
+.fuori-griglia { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; margin: 6px 0 4px; }
+.fuori-griglia .larga { grid-column: 1 / -1; }
+.fuori-stato { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 14px 0 2px; font-size: 13px; color: var(--testo-2); }
+.fuori-stato span { display: inline-flex; align-items: center; gap: 6px; }
+.fuori-stato i { width: 8px; height: 8px; border-radius: 50%; background: var(--testo-3); display: inline-block; }
+.fuori-stato i.si { background: var(--verde); }
+.fuori-stato i.no { background: var(--giallo); }
+.fuori-indirizzo { font-weight: 600; color: var(--accento); word-break: break-all; }
+
+/* Barra in alto con il menu: compare solo quando la colonna di sinistra non ci sta */
+.barra-mobile { display: none; }
+.velo-menu { display: none; }
+
+@media (max-width: 860px) {
+  .app { display: block; height: auto; min-height: 100vh; }
+  .contenuto { overflow: visible; }
+  .barra-mobile { display: flex; position: sticky; top: 0; z-index: 40; align-items: center; gap: 12px;
+    padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top));
+    background: var(--superficie); border-bottom: 1px solid var(--bordo); }
+  .barra-mobile b { font-family: var(--font-titoli); font-size: 17px; flex: 1; }
+  .barra-mobile button { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--bordo);
+    background: var(--superficie-2); border-radius: 10px; padding: 8px 12px; font-weight: 600; cursor: pointer; }
+  .laterale { display: flex !important; position: fixed; inset: 0 auto 0 0; z-index: 60; width: min(300px, 86vw);
+    transform: translateX(-102%); transition: transform .22s ease; box-shadow: var(--ombra-su);
+    padding-top: max(22px, env(safe-area-inset-top)); }
+  body.menu-aperto .laterale { transform: none; }
+  body.menu-aperto .velo-menu { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(20, 25, 23, .4); }
+  body.menu-aperto { overflow: hidden; }
+  .fuori-griglia { grid-template-columns: 1fr; }
+  .azioni, .azioni-pdf { flex-wrap: wrap; }
+  .riga-imp { flex-wrap: wrap; }
+  .cartella-scelta { flex-wrap: wrap; }
+  .visore { height: 70vh; }
+  /* La barra dei consumi resta attaccata in basso anche qui, dove la pagina scorre tutta intera */
+  .consumi { position: sticky; bottom: 0; z-index: 30; padding-bottom: env(safe-area-inset-bottom); height: auto;
+    min-height: var(--h-consumi); }
+}
+/* Telefono: nella barra dei consumi restano il nome e la percentuale (il resto è nei dettagli, toccando la barra) */
+@media (max-width: 520px) {
+  .consumi { gap: 6px; padding-left: 6px; padding-right: 4px; }
+  .consumi-misure { gap: 14px; }
+  .misura { gap: 6px; }
+  .misura-nome { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .misura-valore { font-size: 0; }             /* nasconde la parola "usato", resta il numero */
+  .misura-valore b { font-size: 13px; }
+  .misura-valore svg.ico { margin-right: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .laterale { transition: none; } }

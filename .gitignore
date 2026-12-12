@@ -24,3 +24,5 @@ logs/
 sito/dist/
 /distribuzione.json
 .aggiornamento-*/
+# programmi scaricati sul Mac (es. cloudflared)
+strumenti/

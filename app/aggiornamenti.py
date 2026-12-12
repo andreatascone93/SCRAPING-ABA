@@ -326,6 +326,12 @@ def installa(avanzamento=lambda f, m: None) -> dict:
 
 def riavvia() -> None:
     """Chiude l'app e la riapre (serve dopo un aggiornamento: il codice nuovo parte solo da capo)."""
+    import pianifica
+    if pianifica.dentro_agente():
+        # Con l'accesso da fuori casa l'app gira in sottofondo: launchd la fa ripartire da solo (KeepAlive)
+        # e la finestra già aperta si ricarica quando il server risponde di nuovo.
+        threading.Timer(0.8, os._exit, args=(0,)).start()
+        return
     app = BASE / "ABA Libreria.app"
     subprocess.Popen(["/bin/sh", "-c", f'sleep 2; open "{app}"'], start_new_session=True, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

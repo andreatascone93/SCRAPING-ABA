@@ -306,6 +306,9 @@ class Pagine(unittest.TestCase):
         self.assertEqual(self.c.get("/").status_code, 200)
         r = self.c.get("/", headers={"host": "sito-qualunque.example:8510"})
         self.assertEqual(r.status_code, 403)
+        self.assertIn("solo dal Mac", r.text)          # pagina di rifiuto
+        r = self.c.get("/api/aggiornamenti", headers={"host": "sito-qualunque.example:8510"})
+        self.assertEqual(r.status_code, 403)
         self.assertIn("solo dal Mac", r.json()["errore"])
 
     def test_un_altro_sito_non_comanda_l_app(self):
@@ -352,6 +355,27 @@ class AgentiDelReport(unittest.TestCase):
         dati = pianifica._plist("com.abalibreria.report", [], {})
         self.assertTrue({"HOME", "PATH", "USER", "LOGNAME", "SHELL"} <= set(dati["EnvironmentVariables"]))
         plistlib.dumps(dati)
+
+
+class Riavvio(unittest.TestCase):
+
+    def _riavvia(self, ambiente):
+        with mock.patch.dict(os.environ, ambiente), mock.patch.object(aggiornamenti.subprocess, "Popen") as avvia, \
+                mock.patch.object(aggiornamenti.threading, "Timer") as timer:
+            aggiornamenti.riavvia()
+        timer.assert_called_once()           # in ogni caso il server si chiude
+        return avvia
+
+    def test_con_la_finestra_riapre_l_app(self):
+        with mock.patch.dict(os.environ, {}):
+            os.environ.pop(pianifica.VAR_AGENTE, None)
+            avvia = self._riavvia({})
+        avvia.assert_called_once()
+        self.assertIn("ABA Libreria.app", avvia.call_args.args[0][-1])
+
+    def test_in_sottofondo_ci_pensa_launchd(self):
+        avvia = self._riavvia({pianifica.VAR_AGENTE: "1"})
+        avvia.assert_not_called()            # niente seconda finestra: launchd riavvia il server da solo
 
 
 class Protezioni(unittest.TestCase):

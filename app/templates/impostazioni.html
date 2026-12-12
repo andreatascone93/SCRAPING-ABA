@@ -17,8 +17,9 @@
           {% else %}{{ filtri.totale }} {{ 'articolo' if filtri.totale == 1 else 'articoli' }}{% if predefinita %} · cartella predefinita{% endif %}{% endif %}</small>
       </div>
       <div class="pulsanti">
-        <button class="btn" onclick="api('/api/apri-cartella', {})" {{ 'disabled' if libreria_assente }}>Apri nel Finder</button>
-        <button class="btn primario" id="cambia-cartella" onclick="scegliCartella(this)">{{ icon('cartella') }}Cambia cartella…</button>
+        <button class="btn solo-mac" onclick="api('/api/apri-cartella', {})" {{ 'disabled' if libreria_assente }}>Apri nel Finder</button>
+        <button class="btn primario solo-mac" id="cambia-cartella" onclick="scegliCartella(this)">{{ icon('cartella') }}Cambia cartella…</button>
+        <span class="muto piccolo solo-fuori">La cartella si cambia dal Mac.</span>
       </div>
     </div>
   </section>
@@ -33,23 +34,25 @@
       {% if c.collegato %}
         <span class="badge {{ 'b-verificare' if c.a_consumo else 'b-pdf' }}">{{ icon('spunta') }}Collegato</span>
         <button class="btn piccolo" onclick="prova('claude', this)">Prova</button>
-        {% if c.a_consumo %}<button class="btn piccolo primario" onclick="collega('claude', this)">Collega Claude</button>{% endif %}
+        {% if c.a_consumo %}<button class="btn piccolo primario solo-mac" onclick="collega('claude', this)">Collega Claude</button>{% endif %}
       {% elif c.installato %}
         <span class="badge b-verificare">Non collegato</span>
-        <button class="btn primario" onclick="collega('claude', this)">Collega Claude</button>
+        <button class="btn primario solo-mac" onclick="collega('claude', this)">Collega Claude</button>
+        <span class="muto piccolo solo-fuori">Si collega dal Mac.</span>
       {% else %}
         <span class="badge b-neutro">Non installato</span>
-        <button class="btn primario" onclick="collega('claude', this)">Installa e collega Claude</button>
+        <button class="btn primario solo-mac" onclick="collega('claude', this)">Installa e collega Claude</button>
+        <span class="muto piccolo solo-fuori">Si installa dal Mac.</span>
       {% endif %}
     </div>
-    {% if not c.installato %}
+    {% if not c.installato and not da_fuori %}
     <ol class="passi" style="margin-left:0;padding-left:20px">
       <li>Premi <b>Installa e collega Claude</b>: si apre una piccola finestra che installa Claude Code, il programma ufficiale di Anthropic (circa un minuto).</li>
       <li>Poi si apre il browser: accedi con il tuo account Claude (serve un abbonamento Pro, Max o superiore) e premi <b>Autorizza</b>. Se ti mostra un codice, copialo nella piccola finestra e premi Invio.</li>
       <li>Quando la finestra dice “Login successful” chiudila: qui lo stato diventa “Collegato” da solo.</li>
     </ol>
     {% endif %}
-    {% if c.installato and not c.collegato %}
+    {% if c.installato and not c.collegato and not da_fuori %}
     <ol class="passi" style="margin-left:0;padding-left:20px">
       <li>Premi <b>Collega Claude</b>: si apre una piccola finestra con le istruzioni e poi il browser.</li>
       <li>Nel browser accedi con il tuo account Claude e premi <b>Autorizza</b>. Se ti mostra un codice, copialo e incollalo nella piccola finestra, poi premi Invio.</li>
@@ -79,7 +82,7 @@
       <label class="interruttore"><input type="checkbox" id="consumi_auto" {{ 'checked' if imp.consumi_auto }} onchange="salvaConsumi(this)"><span></span></label>
     </div>
     <div class="muto piccolo" style="margin-top:12px">Ogni richiesta resta nel <a href="/elaborazioni#registro" style="color:var(--accento)">registro dell'agente</a>.
-      <button class="btn piccolo leggero" onclick="api('/api/ia/registro/apri', {})">Registro tecnico</button></div>
+      <button class="btn piccolo leggero solo-mac" onclick="api('/api/ia/registro/apri', {})">Registro tecnico</button></div>
     {% endif %}
     <div class="riga-imp" style="margin-top:6px">
       <div class="info"><b>Gemini <span class="muto piccolo">(Google)</span></b>
@@ -166,11 +169,66 @@
     <div class="etichetta" style="margin:6px 0 6px">Cosa cambia</div>
     <ul class="piccolo" style="margin:0 0 12px;padding-left:18px;color:var(--testo-2)">{% for n in g.nuova.novita %}<li>{{ n }}</li>{% endfor %}</ul>
     {% endif %}
-    <button class="btn primario" id="btn-aggiorna" onclick="installaAggiornamento(this)">{{ icon('scarica') }}Aggiorna adesso</button>
-    <span class="muto piccolo" style="margin-left:8px">Alla fine l'app si chiude e si riapre da sola.</span>
+    <button class="btn primario solo-mac" id="btn-aggiorna" onclick="installaAggiornamento(this)">{{ icon('scarica') }}Aggiorna adesso</button>
+    <span class="muto piccolo solo-mac" style="margin-left:8px">Alla fine l'app si chiude e si riapre da sola.</span>
+    <span class="muto piccolo solo-fuori">L'aggiornamento si installa dal Mac.</span>
     {% endif %}
     <div class="avanzamento nascosto" id="av-aggiornamento" style="margin-top:12px"></div>
     <div id="esito-aggiornamento" class="esito-prova"></div>
+    {% endif %}
+  </section>
+
+
+  <section class="riquadro" id="fuori">
+    <h3>{{ icon('esterno') }} Accesso da fuori casa</h3>
+    {% if da_fuori %}
+    <p class="descr">Stai già usando la libreria da fuori casa{% if utente %}, come <b>{{ utente }}</b>{% endif %}. Gli articoli restano sul Mac.
+      Per sicurezza queste impostazioni, la cartella della libreria e il collegamento a Claude si cambiano solo dal Mac.</p>
+    {% else %}
+    <p class="descr">Per aprire ABA Libreria dal telefono o da un altro computer. Gli articoli restano su questo Mac:
+      Cloudflare fa solo da portineria e lascia passare chi fa il login con un'email che decidi tu. Il Mac deve essere acceso e collegato a internet.</p>
+    <div class="riga-imp">
+      <div class="info"><b>Accesso da fuori casa</b>
+        <small id="fuori-riga">{% if fuori.attivo %}Acceso su <a class="fuori-indirizzo" href="https://{{ fuori.indirizzo }}" target="_blank" rel="noopener">{{ fuori.indirizzo }}</a>
+          {% elif fuori.manca or not fuori.token %}Spento. Prima di accenderlo servono i dati qui sotto (li prepariamo insieme una volta sola).
+          {% else %}Spento. È tutto pronto: basta accendere l'interruttore.{% endif %}</small></div>
+      <label class="interruttore"><input type="checkbox" id="fuori_attivo" {{ 'checked' if fuori.attivo }} onchange="salvaFuori(true)"><span></span></label>
+    </div>
+    <div class="fuori-stato">
+      <span><i class="{{ 'si' if fuori.cloudflared else 'no' }}"></i>Programma cloudflared {{ 'installato' if fuori.cloudflared else 'da installare' }}</span>
+      <span><i class="{{ 'si' if fuori.token else 'no' }}"></i>Token del tunnel {{ 'salvato' if fuori.token else 'mancante' }}</span>
+      <span><i class="{{ 'si' if fuori.tunnel else '' }}"></i>Tunnel {{ 'in funzione' if fuori.tunnel else 'fermo' }}</span>
+      <span><i class="{{ 'si' if fuori.server else '' }}"></i>App in sottofondo {{ 'attiva' if fuori.server else 'non attiva' }}</span>
+    </div>
+    <details class="abstract" {{ 'open' if (fuori.manca or not fuori.token) and not fuori.attivo }} style="margin-top:12px"><summary>Dati di Cloudflare</summary>
+      <div class="fuori-griglia" style="margin-top:12px">
+        <div class="campo"><label for="fuori_indirizzo">Indirizzo dell'app</label>
+          <input type="text" id="fuori_indirizzo" value="{{ fuori.indirizzo }}" placeholder="libreria.tuodominio.it" autocomplete="off" spellcheck="false">
+          <span class="aiuto">L'indirizzo che scriverai nel browser quando sei fuori.</span></div>
+        <div class="campo"><label for="fuori_squadra">Nome della squadra Cloudflare</label>
+          <input type="text" id="fuori_squadra" value="{{ fuori.squadra.split('.')[0] if fuori.squadra }}" placeholder="nomesquadra" autocomplete="off" spellcheck="false">
+          <span class="aiuto">La parola prima di “.cloudflareaccess.com”.</span></div>
+        <div class="campo larga"><label for="fuori_aud">Codice dell'applicazione (AUD)</label>
+          <input type="text" id="fuori_aud" value="{{ fuori.aud }}" placeholder="Una lunga serie di lettere e numeri" autocomplete="off" spellcheck="false">
+          <span class="aiuto">Cloudflare lo mostra nella scheda dell'applicazione Access. Serve all'app per ricontrollare ogni login.</span></div>
+        <div class="campo larga"><label for="fuori_email">Email che possono entrare</label>
+          <input type="text" id="fuori_email" value="{{ fuori.email|join(', ') }}" placeholder="nome@esempio.it" autocomplete="off" spellcheck="false">
+          <span class="aiuto">Solo questi indirizzi entrano, anche se su Cloudflare ne venissero aggiunti altri. Più indirizzi separati da una virgola.</span></div>
+        <div class="campo larga"><label for="fuori_token">Token del tunnel</label>
+          <input type="password" id="fuori_token" value="" placeholder="{{ 'Già salvato: lascia vuoto per non cambiarlo' if fuori.token else 'Incolla qui il token copiato da Cloudflare' }}" autocomplete="off">
+          <span class="aiuto">Resta in un file su questo Mac che può leggere solo il tuo utente. Non viene mai mostrato di nuovo.</span></div>
+      </div>
+      <div class="riga-imp" style="border-top:0;padding-bottom:4px">
+        <div class="info"><b>Tieni sveglio il Mac quando è collegato alla corrente</b>
+          <small>Se il Mac va in stop, da fuori l'app non risponde. A batteria o con il coperchio chiuso va in stop lo stesso.</small></div>
+        <label class="interruttore"><input type="checkbox" id="fuori_sveglio" {{ 'checked' if fuori.sveglio }}><span></span></label>
+      </div>
+    </details>
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn primario" onclick="salvaFuori(false)">{{ icon('spunta') }}Salva</button>
+      <button class="btn" onclick="provaFuori(this)">Prova da fuori</button>
+    </div>
+    <div id="esito-fuori" class="esito-prova"></div>
     {% endif %}
   </section>
 
@@ -260,10 +318,39 @@ async function installaAggiornamento(b) {
     avvisoAggiornamento("verde", `<b>Versione del ${esc(r.data || r.versione)} installata.</b> Riavvio ABA Libreria…`);
     await api("/api/aggiornamenti/riavvia", {});
     setTimeout(() => avvisoAggiornamento("verde", "<b>Aggiornamento installato.</b> Se l'app non si riapre da sola, aprila di nuovo dalla Scrivania."), 6000);
+    // Se l'app gira in sottofondo (accesso da fuori casa) questa finestra resta aperta: ricarico appena riparte
+    for (let i = 0; i < 60; i++) {
+      await new Promise(ok => setTimeout(ok, 2000));
+      try { if ((await fetch("/api/aggiornamenti", { cache: "no-store" })).ok) { location.reload(); return; } } catch (_) {}
+    }
   } catch (e) {
     avvisoAggiornamento("giallo", esc(e.message) + (e.dettaglio ? `<details class="dettagli-tecnici"><summary>Dettagli tecnici</summary><pre>${esc(e.dettaglio)}</pre></details>` : ""));
     b.disabled = false;
   }
+}
+// ---- Accesso da fuori casa ----
+function avvisoFuori(colore, testo) {
+  const ico = colore === "verde" ? '<path d="m5 12.5 4.5 4.5L19 7.5"/>' : '<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/>';
+  document.getElementById("esito-fuori").innerHTML = `<div class="avviso ${colore}"><svg class="ico" viewBox="0 0 24 24">${ico}</svg><div>${esc(testo)}</div></div>`;
+}
+async function salvaFuori(daInterruttore) {
+  const v = id => document.getElementById(id);
+  const dati = { indirizzo: v("fuori_indirizzo").value, squadra: v("fuori_squadra").value, aud: v("fuori_aud").value,
+                 email: v("fuori_email").value, sveglio: v("fuori_sveglio").checked, attivo: v("fuori_attivo").checked };
+  if (v("fuori_token").value.trim()) dati.token = v("fuori_token").value.trim();
+  try {
+    const r = await api("/api/accesso", dati);
+    toast(r.messaggio, 4000); setTimeout(() => location.reload(), 900);
+  } catch (e) {
+    v("fuori_attivo").checked = false;
+    avvisoFuori(daInterruttore ? "giallo" : "rosso", e.message);
+  }
+}
+async function provaFuori(b) {
+  b.disabled = true; b.textContent = "Provo…";
+  try { const r = await api("/api/accesso/prova", {}); avvisoFuori(r.ok ? "verde" : r.grave ? "rosso" : "giallo", r.messaggio); }
+  catch (e) { avvisoFuori("giallo", e.message); }
+  b.disabled = false; b.textContent = "Prova da fuori";
 }
 
 // ---- Cartella della libreria ----
