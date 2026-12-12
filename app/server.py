@@ -40,6 +40,7 @@ import motori  # noqa: E402
 import testo as tx  # noqa: E402
 import traduzione_pdf  # noqa: E402
 import libreria as lib  # noqa: E402
+import liste  # noqa: E402
 import report  # noqa: E402
 import ricerca  # noqa: E402
 import scheda  # noqa: E402
@@ -174,8 +175,22 @@ def quando_ts(secondi) -> str:
         return ""
 
 
+def data_breve(iso: str | None) -> str:
+    """'oggi', 'ieri', '3 dic', '3 dic 2025'."""
+    try:
+        d = date.fromisoformat((iso or "")[:10])
+    except ValueError:
+        return ""
+    giorni = (date.today() - d).days
+    if giorni == 0:
+        return "oggi"
+    if giorni == 1:
+        return "ieri"
+    return f"{d.day} {MESI[d.month - 1][:3]}" + (f" {d.year}" if d.year != date.today().year else "")
+
+
 T.env.globals.update(tinta=tinta, autori_breve=autori_breve, data_lunga=data_lunga, durata=durata, quando=quando,
-                     quando_ts=quando_ts)
+                     quando_ts=quando_ts, data_breve=data_breve)
 T.env.filters.update(md=md, senza_intestazione=senza_intestazione)
 
 
@@ -190,6 +205,7 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     ctx.setdefault("modo_fuori", accesso.configurazione()["modo"] if ctx["da_fuori"] else "")
     ctx.setdefault("consumi", consumi.stato())
     ctx.setdefault("aggiornamento", aggiornamenti.stato())
+    ctx.setdefault("n_letti", liste.conta_letti())
     return T.TemplateResponse(request, nome, {"filtri": filtri, "topics": topics, **ctx})
 
 
@@ -409,6 +425,30 @@ def scheda_pagina(request: Request, uid: str, n: int = 1):
                   titolo=titolo.group(1) if titolo else "Scheda procedura")
 
 
+@app.get("/da-studiare", response_class=HTMLResponse)
+def da_studiare_pagina(request: Request, per: str = "raccolta"):
+    return pagina(request, "da_studiare.html", attivo="da-studiare", l=liste.da_studiare("tag" if per == "tag" else "raccolta"))
+
+
+@app.get("/letti", response_class=HTMLResponse)
+def letti_pagina(request: Request):
+    return pagina(request, "letti.html", attivo="letti", l=liste.letti_per_mese())
+
+
+@app.get("/api/da-studiare/conta")
+def da_studiare_conta():
+    return {"n": liste.conta_da_studiare()}
+
+
+@app.post("/api/da-studiare")
+async def da_studiare_imposta(request: Request):
+    d = await request.json()
+    try:
+        return await run_in_threadpool(liste.imposta_da_studiare, str(d.get("uid", "")), bool(d.get("si")))
+    except liste.NonSiPuo as e:
+        return JSONResponse({"errore": str(e)}, status_code=400)
+
+
 @app.get("/importa", response_class=HTMLResponse)
 def importa_pagina(request: Request):
     return pagina(request, "importa.html", attivo="importa")
@@ -596,9 +636,36 @@ async def cerca(request: Request):
         rid = uuid.uuid4().hex[:8]
         RICERCHE[rid] = risultati
         return {"id": rid, "q": q, "errori": errori,
-                "risultati": [{**asdict(r), "autori": autori_breve(r.authors)} for r in risultati]}
+                "risultati": [{**asdict(r), "autori": autori_breve(r.authors), **_in_libreria(r.in_libreria)}
+                              for r in risultati]}
 
     return {"lavoro": lavoro(esegui)}
+
+
+def _in_libreria(cartella_rel: str) -> dict:
+    """Per un risultato già in libreria: il suo id, se ha il PDF e se è già da studiare."""
+    uid = lib.uid_da_cartella(cartella_rel) if cartella_rel else None
+    a = lib.articolo(uid) if uid else None
+    if not a:
+        return {"uid": None, "ha_pdf": False, "da_studiare": False}
+    return {"uid": uid, "ha_pdf": not a.get("da_procurare"), "da_studiare": bool(a.get("da_studiare"))}
+
+
+def _aggiungi_e_segna(scelti, topic, tags, q, da_studiare, avanzamento=None):
+    """Aggiunge i risultati alla libreria e, se chiesto, mette da studiare quelli che hanno il PDF."""
+    esiti = ricerca.aggiungi_risultati(scelti, topic, tags, q, avanzamento=avanzamento)
+    for e in esiti:
+        if e.get("stato") == "errore":
+            continue
+        info = _in_libreria(e.get("cartella") or "")
+        if da_studiare and info["ha_pdf"] and not info["da_studiare"]:
+            try:
+                liste.imposta_da_studiare(info["uid"], True)
+                info["da_studiare"] = True
+            except liste.NonSiPuo:
+                pass
+        e.update(info)
+    return esiti
 
 
 @app.post("/api/aggiungi")
@@ -610,7 +677,7 @@ async def aggiungi(request: Request):
     scelti = [risultati[i] for i in d.get("indici", []) if 0 <= i < len(risultati)]
     topic = lib.crea_topic(d.get("topic") or lib.TOPIC_DEFAULT)
     tags = [t for t in d.get("tags", []) if t.strip()]
-    return {"lavoro": lavoro(ricerca.aggiungi_risultati, scelti, topic, tags, d.get("q", ""))}
+    return {"lavoro": lavoro(_aggiungi_e_segna, scelti, topic, tags, d.get("q", ""), bool(d.get("da_studiare")))}
 
 
 @app.post("/api/report/aggiungi")

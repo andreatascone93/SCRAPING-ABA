@@ -269,18 +269,18 @@ class Pagine(_ConCartella):
     def test_filtro_pdf(self):
         h = self.c.get("/libreria").text
         self.assertIn('class="segmenti"', h)
-        self.assertEqual(h.count('class="scheda"'), 3)
+        self.assertEqual(h.count('class="scheda-box"'), 3)
         si = self.c.get("/libreria?pdf=si").text
-        self.assertEqual(si.count('class="scheda"'), 2)
+        self.assertEqual(si.count('class="scheda-box"'), 2)
         self.assertNotIn("Articolo senza PDF", si)
         self.assertIn('value="si" checked', si)
         no = self.c.get("/libreria?pdf=no&raccolta=Mand").text
-        self.assertEqual(no.count('class="scheda"'), 1)
+        self.assertEqual(no.count('class="scheda-box"'), 1)
         self.assertIn("Articolo senza PDF", no)
         self.assertIn('<span class="n">3</span>', no)       # i conteggi restano quelli di tutta la vista
         self.assertIn("Azzera", no)
         self.assertNotIn('class="segmenti"', self.c.get("/libreria?stato=procurare").text)
-        self.assertEqual(self.c.get("/libreria?pdf=boh").text.count('class="scheda"'), 3)
+        self.assertEqual(self.c.get("/libreria?pdf=boh").text.count('class="scheda-box"'), 3)
 
     def test_riassunto_lascia_traccia(self):
         jid = self.c.post(f"/api/ia/{self.uid}/riassunto", json={"lunghezza": "breve"}).json()["lavoro"]

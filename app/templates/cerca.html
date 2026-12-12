@@ -69,10 +69,17 @@ document.getElementById("form").addEventListener("submit", async e => {
 });
 
 function etichettaPdf(r) {
-  if (r.in_libreria) return '<span class="badge b-neutro">Già in libreria</span>';
+  if (r.in_libreria && r.ha_pdf) return `<a class="badge b-pdf" href="/articolo/${esc(r.uid)}" onclick="event.stopPropagation()">In libreria · PDF</a>`;
+  if (r.in_libreria) return '<span class="badge b-neutro">Già in libreria, senza PDF</span>';
   if (r.is_oa) return '<span class="badge b-oa"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>PDF libero</span>';
   if (r.pmcid) return '<span class="badge b-procurare">Gratis su PubMed Central</span>';
   return '<span class="badge b-neutro"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>A pagamento</span>';
+}
+
+const SEGNALIBRO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4Z"/></svg>';
+function tastoStudiare(r) {
+  return `<button type="button" class="tasto-studiare studiare-ricerca" data-studiare="${esc(r.uid)}" aria-pressed="${r.da_studiare ? "true" : "false"}"
+    title="${r.da_studiare ? "Togli da «Da studiare»" : "Metti in «Da studiare»"}">${SEGNALIBRO}</button>`;
 }
 
 function mostra() {
@@ -95,8 +102,8 @@ function mostra() {
         <button class="btn piccolo" onclick="seleziona('tutti')">Tutti</button>
         <button class="btn piccolo leggero" onclick="seleziona('nessuno')">Nessuno</button></div></div>
     <div class="schede lista" id="schede">${R.map((r, i) => `
-      <div class="scheda con-spunta ${r.in_libreria ? "" : "cliccabile"}" data-i="${i}">
-        ${r.in_libreria ? "" : `<label class="seleziona"><input type="checkbox" ${r.is_oa ? "checked" : ""} aria-label="Seleziona"></label>`}
+      <div class="scheda con-spunta ${r.in_libreria ? "" : "cliccabile"} ${r.in_libreria && r.ha_pdf ? "con-studiare" : ""}" data-i="${i}">
+        ${r.in_libreria ? (r.ha_pdf ? tastoStudiare(r) : "") : `<label class="seleziona"><input type="checkbox" ${r.is_oa ? "checked" : ""} aria-label="Seleziona"></label>`}
         <div class="riga-badge">${etichettaPdf(r)}${r.fonti.map(f => `<span class="badge b-neutro">${esc(f)}</span>`).join("")}</div>
         <h3>${esc(r.title)}</h3>
         <div class="autori">${esc(r.autori || "Autori non indicati")}</div>
@@ -105,7 +112,8 @@ function mostra() {
         ${r.abstract ? `<details class="abstract" onclick="event.stopPropagation()"><summary>Leggi l'abstract</summary><p>${esc(r.abstract)}</p></details>` : ""}
       </div>`).join("")}</div>
     <div class="riquadro" style="position:sticky;bottom:16px;margin-top:20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1;min-width:240px"><div class="etichetta" style="margin-bottom:6px">Tag da assegnare</div><div class="editor-tag" id="tag-ric"></div></div>
+      <div style="flex:1;min-width:240px"><div class="etichetta" style="margin-bottom:6px">Tag da assegnare</div><div class="editor-tag" id="tag-ric"></div>
+        <label class="spunta" style="margin-top:10px"><input type="checkbox" id="da-studiare"><span>Metti anche in <b>Da studiare</b> quelli di cui scarico il PDF</span></label></div>
       <div style="text-align:right"><div class="muto piccolo" id="conta-sel"></div>
         <button class="btn primario" id="aggiungi" style="margin-top:6px"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/></svg>Aggiungi alla libreria</button></div>
     </div>
@@ -139,13 +147,27 @@ function aggiornaSel() {
 async function aggiungi() {
   const btn = document.getElementById("aggiungi"); btn.disabled = true;
   try {
-    const { lavoro } = await api("/api/aggiungi", { ricerca: RICERCA.id, indici: scelti(), topic: sel.value === "__nuova__" ? "" : sel.value, tags: TAG.valori(), q: RICERCA.q });
+    const { lavoro } = await api("/api/aggiungi", { ricerca: RICERCA.id, indici: scelti(), topic: sel.value === "__nuova__" ? "" : sel.value, tags: TAG.valori(), q: RICERCA.q, da_studiare: document.getElementById("da-studiare").checked });
     const esiti = await seguiLavoro(lavoro, document.getElementById("av2"));
     const n = s => esiti.filter(e => e.stato === s).length;
     document.getElementById("esito").innerHTML = `<div class="avviso verde" style="margin-top:16px"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><div><b>Fatto.</b> ${n("scaricato")} PDF scaricati, ${n("da procurare")} da procurare, ${n("già in libreria")} già presenti${n("errore") ? ", " + n("errore") + " errori" : ""}.
       ${esiti.filter(e => e.gratis_a_mano).length ? `${esiti.filter(e => e.gratis_a_mano).length} di quelli da procurare si leggono gratis ma il sito vuole il browser: aprili dalla loro scheda con “Apri la copia gratuita”.` : ""}
       <a href="/libreria?raccolta=${encodeURIComponent(sel.value)}" style="color:var(--accento);font-weight:600">Apri la raccolta →</a></div></div>`;
-    esiti.forEach(e => { const i = RICERCA.risultati.findIndex(r => r.title === e.titolo); if (i >= 0 && e.stato !== "errore") RICERCA.risultati[i].in_libreria = e.cartella; });
+    esiti.forEach(e => {
+      const i = RICERCA.risultati.findIndex(r => r.title === e.titolo);
+      if (i < 0 || e.stato === "errore") return;
+      const r = Object.assign(RICERCA.risultati[i], { in_libreria: e.cartella, uid: e.uid, ha_pdf: e.ha_pdf, da_studiare: e.da_studiare });
+      // la scheda ora è in libreria: niente più spunta; se ha il PDF, il segnalibro «Da studiare»
+      const s = document.querySelector(`#schede .scheda[data-i="${i}"]`);
+      if (!s) return;
+      s.querySelector(".seleziona")?.remove();
+      s.classList.remove("cliccabile", "selezionata");
+      const b = s.querySelector(".riga-badge .badge"); if (b) b.outerHTML = etichettaPdf(r);
+      if (r.uid && r.ha_pdf) { s.classList.add("con-studiare"); s.insertAdjacentHTML("afterbegin", tastoStudiare(r)); }
+    });
+    aggiornaSel();
+    const conta = document.getElementById("conta-da-studiare");
+    if (conta && esiti.some(e => e.da_studiare)) api("/api/da-studiare/conta", undefined, "GET").then(x => conta.textContent = x.n || "").catch(() => {});
   } catch (e) { toast(e.message); }
   btn.disabled = false;
 }
