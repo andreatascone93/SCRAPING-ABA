@@ -171,6 +171,16 @@ def _e_taccuino(w) -> bool:
         return False
 
 
+def _vista_di(w):
+    if w is None:
+        return None
+    n = int(w.windowNumber())
+    wk = _viste.get(n)
+    if wk is None:
+        wk = _viste[n] = _webview_di(w.contentView())
+    return wk
+
+
 def installa_penna() -> None:
     """Da chiamare nel thread principale, una volta.
 
@@ -207,6 +217,10 @@ def installa_penna() -> None:
                 stato["vicina"] = bool(e.isEnteringProximity())
                 stato["ultima"] = ora
                 diagnosi(t, -1, entra=stato["vicina"], taccuino=taccuino)
+                wk = _vista_di(w)
+                if wk is not None:   # la pagina sa che la Pencil è vicina: il clic che arriva scrive, non sfoglia
+                    wk.evaluateJavaScript_completionHandler_(
+                        f"window.__penna&&window.__penna(0,{1 if stato['vicina'] else 0},0,{VICINANZA})", None)
                 return e
             try:
                 sub = int(e.subtype()) if t in (SINISTRO_GIU, SINISTRO_SU, TRASCINA, *CLIC_ALTRI) else -1
@@ -230,12 +244,7 @@ def installa_penna() -> None:
                 tx, ty = round(tl.x, 2), round(tl.y, 2)
             except Exception:   # noqa: BLE001
                 tx = ty = 0
-            wk = None
-            if w is not None:
-                n = int(w.windowNumber())
-                wk = _viste.get(n)
-                if wk is None:
-                    wk = _viste[n] = _webview_di(w.contentView())
+            wk = _vista_di(w)
             if wk is not None:
                 wk.evaluateJavaScript_completionHandler_(
                     f"window.__penna&&window.__penna({p:.3f},{tx},{ty},{t})", None)

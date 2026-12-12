@@ -133,7 +133,10 @@ function mostra(sf) {
   if (vivo && vivo.sf === sf) { c.setTransform(sf.k * sf.d, 0, 0, sf.k * sf.d, 0, 0); tratto(c, vivo.s, vivo.prev); }
 }
 const pianifica = sf => { if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; mostra(sf); }); };
-const puoScrivere = e => e.pointerType === 'pen' || (e.pointerType === 'mouse' && e.button === 0) || (e.pointerType === 'touch' && P.dito && tocchi.size <= 1);
+// Sul Mac il trackpad e il mouse sfogliano e spostano la pagina; scrive la Pencil (anche via Sidecar),
+// oppure anche il mouse se è attivo «scrive anche il dito».
+const puoScrivere = e => e.pointerType === 'pen' || (e.pointerType === 'mouse' && e.button === 0 && (pennaMacOra() || P.dito))
+  || (e.pointerType === 'touch' && P.dito && tocchi.size <= 1);
 // Sull'iPad la Pencil arriva in modo affidabile dagli eventi "touch" (touchType 'stylus', con la forza):
 // gli eventi "pointer" della Pencil a volte si perdono (per esempio con Scribble attivo) e il tratto resta a metà.
 const STILO_TOUCH = typeof Touch !== 'undefined' && 'touchType' in Touch.prototype;
@@ -141,15 +144,17 @@ const STILO_TOUCH = typeof Touch !== 'undefined' && 'touchType' in Touch.prototy
 // la finestra dell'app la legge dagli eventi del Mac e la consegna qui con window.__penna().
 // Con Sidecar i valori sono bassi e stretti (circa 0,04-0,1): li riporto su tutta la scala rispetto
 // alla pressione più forte vista finora, così premere piano e premere forte si vedono davvero.
-let pennaMac = null, pennaMax = 0.09;
+let pennaMac = null, pennaMax = 0.09, pennaMacVicina = false;
 window.__penna = (p, tx, ty, tipo) => {
+  ultimaPenna = performance.now();
+  if (tipo === 24) { pennaMacVicina = tx > 0; return; }               // la Pencil si avvicina (1) o si allontana (0)
   if (p > pennaMax) pennaMax = Math.min(1, p);
   pennaMac = { p: Math.max(0.12, Math.min(1, Math.pow(p / pennaMax, 1.4))), t: performance.now(), grezza: p };
   if (tipo === 2 && vivo && vivo.tipo === 'mouse') termina(vivo.id);   // la penna si è alzata: chiudo il tratto
 };
-const pennaMacOra = () => pennaMac && performance.now() - pennaMac.t < 250;
+const pennaMacOra = () => pennaMacVicina || (pennaMac && performance.now() - pennaMac.t < 250);
 const pressione = e => e.pointerType === 'pen' ? Math.max(0.12, Math.min(1, e.pressure || 0.5))
-  : (e.pointerType === 'mouse' && pennaMacOra()) ? pennaMac.p : 0.5;
+  : (e.pointerType === 'mouse' && pennaMac && performance.now() - pennaMac.t < 250) ? pennaMac.p : 0.5;
 function coord(sf, x, y, pr) {
   const r = sf.el.getBoundingClientRect();
   return [Math.round((x - r.left) / sf.k * 10) / 10, Math.round((y - r.top) / sf.k * 10) / 10, Math.round(pr * 100) / 100];
@@ -581,9 +586,11 @@ $('#affianca').onclick = () => { P.affianca = !P.affianca; salvaPref(); $('#affi
 const tocchi = new Map();
 let gesto = null, pizzico = null;
 const pennaVicina = () => (vivo && vivo.tipo === 'pen') || performance.now() - ultimaPenna < 700;
+// Il mouse o il trackpad del Mac fanno come un dito: trascinare sposta la pagina ingrandita o sfoglia.
+const comeDito = e => e.pointerType === 'touch' || (e.pointerType === 'mouse' && e.button === 0 && !puoScrivere(e));
 stage.addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen') { ultimaPenna = performance.now(); return; }
-  if (e.pointerType !== 'touch' || pennaVicina()) return;          // mentre scrivi, il palmo non fa niente
+  if (!comeDito(e) || pennaVicina()) return;                        // mentre scrivi, il palmo non fa niente
   if (e.target.closest('button, .sh-head, .sh-foot')) return;
   tocchi.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const nelFoglio = !!e.target.closest('#sheet');
@@ -591,7 +598,7 @@ stage.addEventListener('pointerdown', e => {
   if (tocchi.size !== 1 || (P.dito && e.target.closest('canvas'))) { gesto = null; return; }   // col dito si scrive: niente gesti a un dito
   if (nelFoglio) { gesto = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), dove: 'foglio' }; return; }
   const r = stage.getBoundingClientRect();
-  gesto = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), dove: 'pagina', bordo: e.clientX > r.right - 36 && !P.foglio, vx: vista.x, vy: vista.y, mosso: false };
+  gesto = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), dove: 'pagina', bordo: e.clientX > r.right - 36 && !P.foglio, vx: vista.x, vy: vista.y, mosso: false, mouse: e.pointerType === 'mouse' };
 }, true);
 window.addEventListener('pointermove', e => {
   if (e.pointerType === 'pen') { ultimaPenna = performance.now(); return; }
@@ -613,7 +620,7 @@ function alzato(e) {
   if (e.type === 'pointercancel' || g.mosso || pennaVicina()) return;
   const dx = e.clientX - g.x, dy = e.clientY - g.y, dt = performance.now() - g.t;
   if (g.dove === 'foglio') { if (dx > 80 && Math.abs(dy) < 50) foglio(false); return; }
-  if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && dt < 300) { if (!chiudiPop()) R.classList.toggle('immersivo'); return; }
+  if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && dt < 300) { if (!chiudiPop() && !g.mouse) R.classList.toggle('immersivo'); return; }
   if (g.bordo && dx < -40 && Math.abs(dx) > Math.abs(dy)) { foglio(true); return; }
   if (vista.z <= 1.001 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) vaiA(pagina + (dx < 0 ? 1 : -1));
 }
@@ -656,8 +663,20 @@ stage.addEventListener('wheel', e => {
   if (vista.z > 1.001) { senzaAnimazione(); vista.x -= e.deltaX; vista.y -= e.deltaY; limita(); posiziona(); return; }
   const ora = performance.now(); if (ora < rotBlocco) return;
   rotAcc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-  if (Math.abs(rotAcc) > 110) { vaiA(pagina + Math.sign(rotAcc)); rotAcc = 0; rotBlocco = ora + 450; }
+  if (Math.abs(rotAcc) > 60) { vaiA(pagina + Math.sign(rotAcc)); rotAcc = 0; rotBlocco = ora + 380; }
 }, { passive: false });
+let nRotella = 0;
+stage.addEventListener('wheel', e => { if (nRotella++ < 3) diag('rotella', { dx: e.deltaX, dy: e.deltaY, modo: e.deltaMode, ctrl: e.ctrlKey, pronto, foglio: !!e.target.closest('#sheet') }); }, { passive: true, capture: true });
+// Safari sul Mac: allargare due dita sul trackpad arriva come «gesture», non come rotella
+let gestoMac = null;
+stage.addEventListener('gesturestart', e => { e.preventDefault(); gestoMac = { z: vista.z }; diag('pizzico', { scala: e.scale }); });
+stage.addEventListener('gesturechange', e => {
+  e.preventDefault(); if (!gestoMac || !pronto) return;
+  const z = gestoMac.z * e.scale, x = e.clientX, y = e.clientY;
+  if (!rotZoom) requestAnimationFrame(() => { const q = rotZoom; rotZoom = null; if (q) zoomIntorno(q.z, q.x, q.y); });
+  rotZoom = { z, x, y };
+});
+stage.addEventListener('gestureend', e => { e.preventDefault(); gestoMac = null; });
 collegaInchiostro(sPag, $('#c-pag'));
 collegaInchiostro(sFog, $('#c-fog'));
 
