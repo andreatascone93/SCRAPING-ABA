@@ -633,6 +633,14 @@ class Tailscale(_ConCartella):
             esito = self.c.post("/api/accesso/prova", json={}).json()
         self.assertTrue(esito["ok"])
         self.assertEqual(chiamata.call_args.args[0], f"https://{TS}/api/stato")
+        # la prima volta il certificato può tardare: un secondo tentativo, più paziente
+        with mock.patch.object(accesso.requests, "get",
+                               side_effect=[accesso.requests.Timeout(), R(200, '{"app": "ABA Libreria"}')]) as chiamata:
+            esito = self.c.post("/api/accesso/prova", json={}).json()
+        self.assertTrue(esito["ok"])
+        self.assertEqual([c.kwargs["timeout"] for c in chiamata.call_args_list], [15, 45])
+        with mock.patch.object(accesso.requests, "get", side_effect=accesso.requests.ConnectionError()):
+            self.assertIn("non risponde", self.c.post("/api/accesso/prova", json={}).json()["messaggio"])
         with mock.patch.object(accesso.requests, "get",
                                return_value=R(403, '{"errore": "account sbagliato", "app": "ABA Libreria"}')):
             esito = self.c.post("/api/accesso/prova", json={}).json()

@@ -435,11 +435,17 @@ def prova_tailscale(conf: dict) -> dict:
         return {"ok": False, "messaggio": "Tailscale è installato ma non collegato: aprilo e fai l'accesso."}
     if not s["pubblica"]:
         return {"ok": False, "messaggio": "Tailscale non sta pubblicando l'app: accendi l'accesso da fuori casa e premi Salva."}
-    try:
-        r = requests.get(f"https://{conf['indirizzo']}/api/stato", timeout=15, allow_redirects=False,
-                         headers={"User-Agent": "ABA-Libreria/1.0"})
-    except requests.RequestException:
-        return {"ok": False, "messaggio": f"{conf['indirizzo']} non risponde: controlla che Tailscale sia collegato."}
+    r = None
+    for attesa in (15, 45):        # la prima volta Tailscale crea il certificato HTTPS e può metterci un po'
+        try:
+            r = requests.get(f"https://{conf['indirizzo']}/api/stato", timeout=attesa, allow_redirects=False,
+                             headers={"User-Agent": "ABA-Libreria/1.0"})
+            break
+        except requests.RequestException:
+            continue
+    if r is None:
+        return {"ok": False, "messaggio": f"{conf['indirizzo']} non risponde: controlla che Tailscale sia collegato "
+                                          "e riprova tra un minuto."}
     if r.status_code == 200:
         return {"ok": True, "messaggio": f"Tutto a posto: dall'iPad, con Tailscale acceso, apri https://{conf['indirizzo']}"}
     if r.status_code == 403 and "ABA Libreria" in r.text:
