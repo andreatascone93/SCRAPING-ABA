@@ -218,6 +218,38 @@ class Studio(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.headers["content-type"], "image/png")
 
+    def test_miniatura_con_quick_look(self):
+        finto = self.radice / "qlmanage"
+        finto.write_text('#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\nprintf "\\211PNG finta" > "$2/pagina.png"\n')
+        finto.chmod(0o755)
+        with mock.patch.object(studio.shutil, "which", lambda nome: str(finto)):
+            r = self.c.get(f"/studio/miniatura/{self.uid}.png")
+            self.assertEqual(r.status_code, 200)
+            self.assertTrue((studio.cartella_miniature() / f"{self.uid}.png").exists())
+            finto.unlink()                                   # la seconda volta basta la copia
+            self.assertEqual(self.c.get(f"/studio/miniatura/{self.uid}.png").status_code, 200)
+
+    def test_file_di_icloud_non_scaricato(self):
+        class Finto:
+            def __init__(self, flags):
+                self.flags = flags
+
+            def stat(self):
+                return mock.Mock(st_flags=self.flags)
+        self.assertTrue(studio.non_scaricato(Finto(0x40000000)))
+        self.assertFalse(studio.non_scaricato(Finto(0)))
+
+    def test_registro_del_lettore(self):
+        r = self.c.post("/api/studio/registro", json={"evento": "penna", "via": "touch", "pronto": True, "lista": [1, 2]})
+        self.assertEqual(r.status_code, 200)
+        righe = (motori.LOG / "studio.log").read_text().splitlines()
+        voce = json.loads(righe[-1])
+        self.assertEqual((voce["evento"], voce["via"], voce["pronto"], voce["da"]), ("penna", "touch", True, "mac"))
+        self.assertNotIn("lista", voce)                      # solo valori semplici
+        self.assertEqual(self.c.post("/api/studio/registro", json=[1]).status_code, 400)
+        r = self.c.post("/api/studio/registro", json={"evento": "x"}, headers={"origin": "https://sito-qualunque.example"})
+        self.assertEqual(r.status_code, 403)
+
     def test_studia_dalla_scheda_articolo(self):
         r = self.c.get(f"/articolo/{self.uid}")
         self.assertIn(f'href="/studio/{self.uid}"', r.text)

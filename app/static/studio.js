@@ -61,6 +61,18 @@ function messaggio(titolo, testo, opz = {}) {
 }
 const nascondiMessaggio = () => { $('#messaggio').hidden = true; };
 
+/* ---------- registro: cosa succede su questo dispositivo, scritto nel registro del Mac (logs/studio.log) ---------- */
+let nDiag = 0;
+function diag(evento, dati = {}) {
+  if (nDiag++ > 80) return;
+  try {
+    fetch('/api/studio/registro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', keepalive: true,
+      body: JSON.stringify({ evento, uid: UID, ms: Math.round(performance.now()), ...dati }) }).catch(() => {});
+  } catch (e) { /* niente */ }
+}
+window.addEventListener('error', e => diag('errore', { msg: String(e.message || e.error || '?'), dove: `${(e.filename || '').split('/').pop()}:${e.lineno || 0}:${e.colno || 0}` }));
+window.addEventListener('unhandledrejection', e => diag('errore', { msg: 'promessa: ' + String(e.reason && (e.reason.stack || e.reason.message) || e.reason).slice(0, 500) }));
+
 /* ---------- inchiostro ---------- */
 const DPR = () => Math.min(2, window.devicePixelRatio || 1);
 const densita = (w, h) => Math.max(0.5, Math.min(DPR(), Math.sqrt(MAX_AREA / Math.max(1, w * h))));
@@ -122,67 +134,103 @@ function mostra(sf) {
 }
 const pianifica = sf => { if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; mostra(sf); }); };
 const puoScrivere = e => e.pointerType === 'pen' || (e.pointerType === 'mouse' && e.button === 0) || (e.pointerType === 'touch' && P.dito && tocchi.size <= 1);
-function punto(sf, e) {
+// Sull'iPad la Pencil arriva in modo affidabile dagli eventi "touch" (touchType 'stylus', con la forza):
+// gli eventi "pointer" della Pencil a volte si perdono (per esempio con Scribble attivo) e il tratto resta a metà.
+const STILO_TOUCH = typeof Touch !== 'undefined' && 'touchType' in Touch.prototype;
+const pressione = e => e.pointerType === 'pen' ? Math.max(0.12, Math.min(1, e.pressure || 0.5)) : 0.5;
+function coord(sf, x, y, pr) {
   const r = sf.el.getBoundingClientRect();
-  const pr = e.pointerType === 'pen' ? Math.max(0.12, Math.min(1, e.pressure || 0.5)) : 0.5;
-  return [Math.round((e.clientX - r.left) / sf.k * 10) / 10, Math.round((e.clientY - r.top) / sf.k * 10) / 10, Math.round(pr * 100) / 100];
-}
-function aggiungiPunti(sf, e) {
-  const lista = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-  (lista.length ? lista : [e]).forEach(ev => {
-    const q = punto(sf, ev), p = vivo.s.p, u = p[p.length - 1];
-    if (!u || Math.hypot(q[0] - u[0], q[1] - u[1]) > 0.35) p.push(q);
-  });
-  const pred = e.getPredictedEvents ? e.getPredictedEvents() : [];
-  vivo.prev = vivo.s.t === 'pen' ? pred.slice(0, 2).map(ev => punto(sf, ev)) : null;
+  return [Math.round((x - r.left) / sf.k * 10) / 10, Math.round((y - r.top) / sf.k * 10) / 10, Math.round(pr * 100) / 100];
 }
 function distSeg(p, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
   let t = l ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l : 0; t = Math.max(0, Math.min(1, t));
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
-function cancellaIn(sf, e) {
-  const q = punto(sf, e), key = gomma.key, lista = tratti(key), raggio = 8 / Math.max(0.3, sf.k);
+function cancellaA(sf, q) {
+  const key = gomma.key, lista = tratti(key), raggio = 8 / Math.max(0.3, sf.k);
   const via = lista.filter(s => s.p.some((a, i) => distSeg(q, a, s.p[Math.min(i + 1, s.p.length - 1)]) < raggio + s.w / 2));
   if (!via.length) return;
   imposta(key, lista.filter(s => !via.includes(s)));
   gomma.via.push(...via); disegnaBase(sf); segni();
 }
 function interrompiTratto() { if (vivo) { const sf = vivo.sf; vivo = null; mostra(sf); } }
+// Le tre fasi di un tratto, uguali per Pencil (pointer o touch), mouse e dito. `id` distingue i contatti.
+function inizia(sf, id, tipo, x, y, pr) {
+  if (vivo || gomma) termina(vivo ? vivo.id : gomma.id);        // un tratto rimasto aperto (fine persa): lo chiudo
+  chiudiPop();
+  if (P.tool === 'er') { gomma = { sf, id, key: sf.chiave(), via: [] }; cancellaA(sf, coord(sf, x, y, pr)); return; }
+  const hl = P.tool === 'hl';
+  vivo = { sf, id, tipo, prev: null, s: { t: hl ? 'hl' : 'pen', c: hl ? HL[P.col.hl] : PEN[P.col.pen], w: hl ? HSZ[P.size.hl] : PSZ[P.size.pen], p: [coord(sf, x, y, pr)] } };
+  pianifica(sf);
+}
+function continua(id, punti, previsti) {
+  if (vivo && vivo.id === id) {
+    const sf = vivo.sf, p = vivo.s.p;
+    for (const [x, y, pr] of punti) { const q = coord(sf, x, y, pr), u = p[p.length - 1]; if (!u || Math.hypot(q[0] - u[0], q[1] - u[1]) > 0.35) p.push(q); }
+    vivo.prev = vivo.s.t === 'pen' && previsti ? previsti.map(([x, y, pr]) => coord(sf, x, y, pr)) : null;
+    pianifica(sf);
+  } else if (gomma && gomma.id === id) for (const [x, y, pr] of punti) cancellaA(gomma.sf, coord(gomma.sf, x, y, pr));
+}
+let nTratti = 0;
+function termina(id) {
+  if (vivo && vivo.id === id) {
+    const { sf, s } = vivo, key = sf.chiave(); vivo = null;
+    if (s.p.length) { imposta(key, tratti(key).concat([s])); azione({ key, add: [s], via: [] }); }
+    disegnaBase(sf); segni();
+    if (nTratti++ < 3) diag('tratto', { via: id.slice(0, 2), punti: s.p.length, dove: key });
+  } else if (gomma && gomma.id === id) {
+    if (gomma.via.length) azione({ key: gomma.key, add: [], via: gomma.via });
+    gomma = null;
+  }
+}
+let nPenna = 0;
 function collegaInchiostro(sf, el) {
   el.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'pen') ultimaPenna = performance.now();
-    if (!pronto || !puoScrivere(e) || vivo || gomma) return;   // il dito (di solito) sfoglia: ci pensano i gesti
-    e.preventDefault(); chiudiPop();
+    if (e.pointerType === 'pen') {
+      ultimaPenna = performance.now();
+      if (nPenna++ < 4) diag('penna', { via: 'pointer', touch: STILO_TOUCH, pronto, dove: el.id, strumento: P.tool, aperto: !!(vivo || gomma) });
+      if (STILO_TOUCH) return;                                    // sull'iPad ci pensano gli eventi touch, qui sotto
+    }
+    if (!pronto || !puoScrivere(e)) return;                       // il dito (di solito) sfoglia: ci pensano i gesti
+    e.preventDefault();
     try { el.setPointerCapture(e.pointerId); } catch (x) { /* già catturato */ }
-    if (P.tool === 'er') { gomma = { sf, id: e.pointerId, key: sf.chiave(), via: [] }; cancellaIn(sf, e); return; }
-    const hl = P.tool === 'hl';
-    vivo = { sf, id: e.pointerId, tipo: e.pointerType, prev: null,
-      s: { t: hl ? 'hl' : 'pen', c: hl ? HL[P.col.hl] : PEN[P.col.pen], w: hl ? HSZ[P.size.hl] : PSZ[P.size.pen], p: [] } };
-    aggiungiPunti(sf, e); pianifica(sf);
+    inizia(sf, 'p' + e.pointerId, e.pointerType, e.clientX, e.clientY, pressione(e));
   });
   el.addEventListener('pointermove', e => {
     if (e.pointerType === 'pen') ultimaPenna = performance.now();
-    if (vivo && vivo.id === e.pointerId && vivo.sf === sf) { aggiungiPunti(sf, e); pianifica(sf); }
-    else if (gomma && gomma.id === e.pointerId && gomma.sf === sf) cancellaIn(sf, e);
+    const id = 'p' + e.pointerId;
+    if (!(vivo && vivo.id === id) && !(gomma && gomma.id === id)) return;
+    const lista = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const pred = e.getPredictedEvents ? e.getPredictedEvents().slice(0, 2) : [];
+    continua(id, (lista.length ? lista : [e]).map(ev => [ev.clientX, ev.clientY, pressione(ev)]), pred.map(ev => [ev.clientX, ev.clientY, pressione(ev)]));
   });
-  const fine = e => {
-    if (e.pointerType === 'pen') ultimaPenna = performance.now();
-    if (vivo && vivo.id === e.pointerId && vivo.sf === sf) {
-      const s = vivo.s, key = sf.chiave(); vivo = null;
-      if (s.p.length) { imposta(key, tratti(key).concat([s])); azione({ key, add: [s], via: [] }); }
-      disegnaBase(sf); segni();
-    } else if (gomma && gomma.id === e.pointerId && gomma.sf === sf) {
-      if (gomma.via.length) azione({ key: gomma.key, add: [], via: gomma.via });
-      gomma = null;
-    }
-  };
-  el.addEventListener('pointerup', fine); el.addEventListener('pointercancel', fine);
-  // La Pencil non deve far scorrere il foglio: il dito sì.
-  const noScorri = e => { if ([...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault(); };
-  el.addEventListener('touchstart', noScorri, { passive: false });
-  el.addEventListener('touchmove', noScorri, { passive: false });
+  const fine = e => { if (e.pointerType === 'pen') ultimaPenna = performance.now(); termina('p' + e.pointerId); };
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, fine);
+  // Pencil sull'iPad: eventi touch. Bloccarli serve anche contro Scribble, che altrimenti "mangia" pezzi di tratto.
+  const stilo = l => [...l].filter(t => t.touchType === 'stylus');
+  el.addEventListener('touchstart', e => {
+    const s = stilo(e.changedTouches);
+    if (!s.length) return;
+    e.preventDefault(); ultimaPenna = performance.now();
+    if (nPenna++ < 4) diag('penna', { via: 'touch', pronto, dove: el.id, strumento: P.tool, aperto: !!(vivo || gomma), forza: s[0].force });
+    if (!STILO_TOUCH || !pronto) return;
+    const t = s[0];
+    inizia(sf, 't' + t.identifier, 'pen', t.clientX, t.clientY, Math.max(0.12, Math.min(1, t.force || 0.5)));
+  }, { passive: false });
+  el.addEventListener('touchmove', e => {
+    const s = stilo(e.changedTouches);
+    if (s.length || sf === sPag || P.dito) e.preventDefault();   // il dito sul foglio, invece, lo fa scorrere
+    if (!s.length) return;
+    ultimaPenna = performance.now();
+    if (STILO_TOUCH) for (const t of s) continua('t' + t.identifier, [[t.clientX, t.clientY, Math.max(0.12, Math.min(1, t.force || 0.5))]], null);
+  }, { passive: false });
+  const fineT = e => { for (const t of stilo(e.changedTouches)) { ultimaPenna = performance.now(); termina('t' + t.identifier); } };
+  el.addEventListener('touchend', fineT); el.addEventListener('touchcancel', fineT);
 }
+// Se la fine di un tratto arriva altrove (fuori dalla tela), il tratto si chiude lo stesso.
+window.addEventListener('pointerup', e => termina('p' + e.pointerId));
+window.addEventListener('pointercancel', e => termina('p' + e.pointerId));
 function azione(a) { undo.push(a); if (undo.length > 300) undo.shift(); redo = []; }
 function applica(a, inverti) {
   const togli = inverti ? a.add : a.via, metti = inverti ? a.via : a.add;
@@ -269,7 +317,25 @@ $('#zoom').onclick = () => { vista.z = 1; impagina(); };
 const tele = new Map();                 // pagine già disegnate, per sfogliare senza attese
 let rendT = 0, seqRend = 0, compito = null;
 const rendiPresto = () => { clearTimeout(rendT); rendT = setTimeout(rendi, 30); };
-function butta(cv) { if (cv && ![...tele.values()].includes(cv)) { try { cv.width = cv.height = 0; } catch (e) { /* tela passata al worker */ } } }
+function butta(cv) { if (cv && cv !== (gemella && gemella.cv) && ![...tele.values()].includes(cv)) { try { cv.width = cv.height = 0; } catch (e) { /* tela passata al worker */ } } }
+// La stessa pagina nell'altra lingua, già disegnata alla stessa misura: il tasto Originale/Italiano la scambia subito.
+let gemella = null;
+const altra = v => (v === 'it' ? 'or' : 'it');
+const chiaveTela = (v, n, w, d) => `${v}:${n}:${w}:${d.toFixed(2)}`;
+async function preparaGemella(v, n, w, d) {
+  const a = altra(v);
+  if (!HA_IT || !docs[a] || v !== ver || n !== pagina || n >= docs[a].numPages) return;
+  const chiave = chiaveTela(a, n, w, d);
+  if (gemella && gemella.chiave === chiave) return;
+  if (compito) { setTimeout(() => preparaGemella(v, n, w, d), 200); return; }
+  let cv;
+  try { cv = await disegnaPdf(a, n, w, d); } catch (e) { return; }
+  if (!cv) return;
+  if (v !== ver || n !== pagina || Math.round(vista.w) !== w) { try { cv.width = cv.height = 0; } catch (e) { /* */ } return; }
+  const vecchia = gemella;
+  gemella = { chiave, cv };
+  if (vecchia && vecchia.cv !== boxPdf.firstChild) butta(vecchia.cv);
+}
 async function disegnaPdf(v, n, w, d) {
   const pg = await docs[v].getPage(n + 1);
   const vp1 = pg.getViewport({ scale: 1 });
@@ -290,14 +356,15 @@ async function rendi() {
   if (!cv) {
     if (compito) { compito.cancel(); compito = null; }
     try { cv = await disegnaPdf(v, n, w, d); }
-    catch (e) { if (seq === seqRend) messaggio('Non riesco a disegnare questa pagina', String(e && e.message || e)); return; }
+    catch (e) { diag('pagina-errore', { msg: String(e && e.message || e).slice(0, 300) }); if (seq === seqRend) messaggio('Non riesco a disegnare questa pagina', String(e && e.message || e)); return; }
     if (!cv) return;
     if (vista.z <= 1.001) { tele.set(chiave, cv); while (tele.size > 4) { const k = tele.keys().next().value, x = tele.get(k); tele.delete(k); if (boxPdf.firstChild !== x) butta(x); } }
   } else { tele.delete(chiave); tele.set(chiave, cv); }
   if (seq !== seqRend || v !== ver || n !== pagina) { butta(cv); return; }
   const vecchia = boxPdf.firstChild;
   if (vecchia !== cv) { boxPdf.replaceChildren(cv); butta(vecchia); }
-  if (vista.z <= 1.001 && n + 1 < npag) setTimeout(() => prepara(v, n + 1, w, d), 150);
+  if (HA_IT) setTimeout(() => preparaGemella(v, n, w, d), 60);
+  if (vista.z <= 1.001 && n + 1 < npag) setTimeout(() => prepara(v, n + 1, w, d), 400);
 }
 async function prepara(v, n, w, d) {
   if (compito || v !== ver || !docs[v]) return;
@@ -307,7 +374,7 @@ async function prepara(v, n, w, d) {
   catch (e) { /* la disegno quando serve */ }
 }
 
-async function apriPdf(v) {
+async function apriPdf(v, { zitto = false } = {}) {
   const base = v === 'it' ? `/studio/file/${encodeURIComponent(UID)}/italiano.pdf` : `/file/${encodeURIComponent(UID)}.pdf`;
   const url = VERSIONI[v] ? `${base}?v=${encodeURIComponent(VERSIONI[v])}` : base;
   let r;
@@ -315,10 +382,26 @@ async function apriPdf(v) {
   const tipo = (r.headers.get('content-type') || '').toLowerCase();
   if (r.status === 401 || r.status === 403 || (r.ok && !tipo.includes('pdf'))) throw new Scaduto();
   if (!r.ok) throw new Error(r.status === 404 ? 'Sul Mac non trovo più questo PDF.' : `Il Mac ha risposto con un errore (${r.status}).`);
-  const data = new Uint8Array(await r.arrayBuffer());
-  return pdfjs.getDocument({ data, ...OPZ_PDF }).promise;
+  const totale = +(r.headers.get('content-length') || 0), inizio = performance.now();
+  let data;
+  if (r.body && r.body.getReader && totale > 1.5e6) {             // PDF grandi: si vede quanto manca
+    const parti = [], lettore = r.body.getReader(), mb = n => (n / 1048576).toLocaleString('it-IT', { maximumFractionDigits: 1 });
+    let preso = 0, ultimo = 0;
+    for (;;) {
+      const { done, value } = await lettore.read();
+      if (done) break;
+      parti.push(value); preso += value.length;
+      if (!zitto && performance.now() - ultimo > 250) { ultimo = performance.now(); messaggio(`Scarico il PDF dal Mac: ${mb(preso)} di ${mb(totale)} MB`, 'La prima volta può volerci un po\'; poi resta su questo dispositivo e si apre subito.', { rotella: true }); }
+    }
+    data = new Uint8Array(preso); let o = 0; for (const x of parti) { data.set(x, o); o += x.length; }
+  } else data = new Uint8Array(await r.arrayBuffer());
+  const byte = data.length, ms_scarico = Math.round(performance.now() - inizio);     // pdf.js poi si prende i dati
+  const doc = await pdfjs.getDocument({ data, ...OPZ_PDF }).promise;
+  diag('pdf', { versione: v, byte, ms_scarico, pagine: doc.numPages });
+  return doc;
 }
 function erroreApertura(e) {
+  diag('pdf-errore', { tipo: e && e.constructor && e.constructor.name, msg: String(e && e.message || e).slice(0, 300) });
   if (e instanceof SenzaRete) messaggio('Il Mac non è raggiungibile', 'Questo PDF non è ancora salvato su questo dispositivo. Riprova quando il Mac è acceso e collegato.', { azioni: [['Riprova', () => location.reload(), true], ['Torna allo Studio', '/studio']] });
   else if (e instanceof Scaduto) messaggio('Accesso scaduto', 'Ricarica la pagina: potrebbe chiederti di entrare di nuovo.', { azioni: [['Ricarica', () => location.reload(), true]] });
   else messaggio('Non riesco ad aprire il PDF', String(e && e.message || e), { azioni: [['Riprova', () => location.reload(), true], ['Torna allo Studio', '/studio']] });
@@ -345,8 +428,27 @@ async function vaiA(n, forza) {
   impagina(cambia);
   testi(); segni(); ricordaUltima();
 }
+let avvisatoVersione = false;
+// Originale <-> italiano: stessa pagina, stesso ingrandimento, stesso punto. Se la gemella è pronta, al tocco.
+function scambioIstantaneo(v) {
+  const w = Math.round(vista.w), h = Math.round(vista.h);
+  if (!gemella || !docs[v] || pagina >= docs[v].numPages || w < 2) return false;
+  const d = densita(w, h);
+  if (gemella.chiave !== chiaveTela(v, pagina, w, d)) return false;
+  interrompiTratto(); gomma = null;
+  const ora = boxPdf.firstChild, chiaveOra = chiaveTela(ver, pagina, w, d);
+  ver = v; npag = docs[v].numPages; seqRend++;
+  boxPdf.replaceChildren(gemella.cv);
+  gemella = ora ? { chiave: chiaveOra, cv: ora } : null;    // e la pagina di prima diventa la gemella: si torna indietro al tocco
+  disegnaBase(sPag);                                          // i segni sul PDF sono di ciascuna versione
+  testi(); segni(); ricordaUltima();
+  return true;
+}
 async function versione(v, n = pagina) {
   if (v === 'it' && !HA_IT) return;
+  if (v === ver && n === pagina) return;
+  if (!avvisatoVersione) { avvisatoVersione = true; avviso(v === 'it' ? 'Versione italiana: i segni sul PDF sono suoi, il foglio a destra è lo stesso.' : 'Versione originale', 3800); }
+  if (n === pagina && scambioIstantaneo(v)) { diag('versione', { a: v, subito: true }); return; }
   if (!docs[v]) {
     messaggio('Apro la versione italiana…', '', { rotella: true });
     try { docs[v] = await apriPdf(v); }
@@ -357,13 +459,15 @@ async function versione(v, n = pagina) {
     }
     nascondiMessaggio();
   }
-  if (v !== ver) avviso(v === 'it' ? 'Versione italiana: i segni sul PDF sono suoi, il foglio a destra è lo stesso.' : 'Versione originale', 3800);
+  diag('versione', { a: v, subito: false });
   ver = v; npag = docs[v].numPages;
   await vaiA(Math.min(n, npag - 1), true);
 }
+const scambia = () => versione(altra(ver));
 if (HA_IT) {
   $('#v-or').onclick = () => versione('or');
   $('#v-it').onclick = () => versione('it');
+  $('#v-scambia').onclick = scambia;
 }
 function testi() {
   $('#l-pag').textContent = `Pagina ${pagina + 1} di ${npag}` + (HA_IT ? ` · ${ver === 'it' ? 'italiano' : 'originale'}` : '');
@@ -371,7 +475,13 @@ function testi() {
   $('#vai').setAttribute('aria-label', `Pagina ${pagina + 1} di ${npag}: scegli un'altra pagina`);
   $('#sh-tit').textContent = `Foglio della pagina ${pagina + 1}`;
   $('#prec').disabled = pagina <= 0; $('#succ').disabled = pagina >= npag - 1;
-  if (HA_IT) { $('#v-or').setAttribute('aria-pressed', String(ver === 'or')); $('#v-it').setAttribute('aria-pressed', String(ver === 'it')); }
+  if (HA_IT) {
+    $('#v-or').setAttribute('aria-pressed', String(ver === 'or')); $('#v-it').setAttribute('aria-pressed', String(ver === 'it'));
+    const b = $('#v-scambia');
+    b.textContent = ver === 'it' ? 'EN' : 'IT';
+    b.setAttribute('aria-label', ver === 'it' ? 'Passa all\'originale (stesso punto)' : 'Passa all\'italiano (stesso punto)');
+    b.title = b.getAttribute('aria-label') + ' · tasto T';
+  }
 }
 function pagineConSegni() {
   const s = new Set();
@@ -569,6 +679,7 @@ document.addEventListener('keydown', e => {
   if (mod) return;
   if (e.key === 'ArrowRight' || e.key === 'PageDown') vaiA(pagina + 1);
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp') vaiA(pagina - 1);
+  else if ((e.key === 't' || e.key === 'T') && HA_IT) scambia();
   else if (e.key === 'Escape') { if (!chiudiPop()) { if (R.classList.contains('immersivo')) R.classList.remove('immersivo'); else if (P.foglio) foglio(false); } }
 });
 
@@ -640,6 +751,7 @@ async function invia() {
     if (e instanceof Scaduto) { if (statoOra !== 'scaduto') avviso('Accesso al Mac scaduto. I segni restano qui; ricarica la pagina per salvarli sul Mac.', 9000, ['Ricarica', () => location.reload()]); stato('scaduto'); }
     else if (e instanceof TypeError) stato('locale');            // niente rete
     else stato('errore', e.message);
+    diag('salva-errore', { tipo: e && e.constructor && e.constructor.name, msg: String(e && e.message || e).slice(0, 200) });
   } finally { inviando = false; }
   await salvaLocale();
   clearTimeout(riprovaT);
@@ -708,6 +820,8 @@ async function avvia() {
   $('#foglio').setAttribute('aria-pressed', String(!!P.foglio)); sheet.inert = !P.foglio;
   $('#affianca').setAttribute('aria-pressed', String(!!P.affianca));
   messaggio('Apro il PDF…', '', { rotella: true });
+  diag('avvio', { schermo: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, home: navigator.standalone === true, operaio: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
+    stilo_touch: STILO_TOUCH, coalesced: typeof PointerEvent !== 'undefined' && 'getCoalescedEvents' in PointerEvent.prototype, tocchi: navigator.maxTouchPoints, rete: navigator.onLine });
   registraOperaio();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* */ }
   const [, pdf] = await Promise.allSettled([caricaAppunti(), apriPdf('or')]);
@@ -721,6 +835,10 @@ async function avvia() {
   pagina = -1; pronto = true;
   await vaiA(Math.max(0, Math.min(npag - 1, +u.pagina || 0)), true);
   nascondiMessaggio();
+  if (HA_IT && !docs[altra(ver)]) {            // l'altra versione, in sottofondo: così il tasto IT/EN è immediato
+    const a = altra(ver);
+    apriPdf(a, { zitto: true }).then(doc => { if (!docs[a]) docs[a] = doc; rendiPresto(); }).catch(() => { /* la apro quando serve */ });
+  }
   try {
     if (!localStorage.getItem('aba-studio-visto')) {
       localStorage.setItem('aba-studio-visto', '1');

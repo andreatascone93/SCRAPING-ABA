@@ -26,3 +26,5 @@ sito/dist/
 .aggiornamento-*/
 # programmi scaricati sul Mac (es. cloudflared)
 strumenti/
+# traduttore dei PDF (BabelDOC), installato dall'app
+.traduttore/

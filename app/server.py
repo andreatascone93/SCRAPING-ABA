@@ -30,6 +30,7 @@ from fastapi.templating import Jinja2Templates
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aggiornamenti  # noqa: E402
 import accesso  # noqa: E402
+import articoli  # noqa: E402
 import attivita  # noqa: E402
 import consumi  # noqa: E402
 import ia  # noqa: E402
@@ -37,6 +38,7 @@ import importa  # noqa: E402
 import impostazioni  # noqa: E402
 import motori  # noqa: E402
 import testo as tx  # noqa: E402
+import traduzione_pdf  # noqa: E402
 import libreria as lib  # noqa: E402
 import report  # noqa: E402
 import ricerca  # noqa: E402
@@ -209,6 +211,10 @@ def _esito_ia(info: dict, risultato) -> dict:
         return {"messaggio": "Riassunto pronto", "link": f"/lettura/{uid}/riassunto"}
     if tipo == "traduzione":
         return {"messaggio": "Traduzione pronta", "link": f"/lettura/{uid}/traduzione"}
+    if tipo == "traduzione_pdf":
+        nome = (risultato or {}).get("articoli")
+        return {"messaggio": f"PDF in italiano pronto{' (in ARTICOLI: ' + nome + ')' if nome else ''}",
+                "link": f"/articolo/{uid}#agente"}
     if tipo == "scheda":
         n = (risultato or {}).get("schede") or 0
         if n:
@@ -353,8 +359,10 @@ def articolo_pagina(request: Request, uid: str):
                   ricerca_pdf=meta.get("ricerca_pdf") or {}, attesa=raccoglitore.stato(uid),
                   attivo=f"r:{a['topic']}", scansionato=info_testo.get("scansionato"),
                   n_pagine=info_testo.get("n_pagine"), sospesa=ia.traduzione_in_sospeso(cartella),
-                  motore=motori.attivo().nome, preset=ia.PRESET,
-                  attivita_articolo=attivita.elenco(uid, n=8, tipi=("riassunto", "traduzione", "scheda", "domanda", "coda")),
+                  motore=motori.attivo().nome, preset=ia.PRESET, traduttore=traduzione_pdf.stato(),
+                  articoli_stato=articoli.stato(),
+                  attivita_articolo=attivita.elenco(uid, n=8, tipi=("riassunto", "traduzione", "traduzione_pdf", "scheda",
+                                                                     "domanda", "coda")),
                   lavoro_in_corso=next((v for v in attivita.in_corso()
                                         if v.get("uid") == uid and v["id"] in LAVORI), None))
 
@@ -434,7 +442,8 @@ def impostazioni_pagina(request: Request):
     return pagina(request, "impostazioni.html", attivo="impostazioni", imp=impostazioni.leggi(),
                   riviste=riviste.elenco(), agente=pianifica.caricato(), motori_stato=motori.stati(),
                   cartella=str(lib.LIBRERIA), cartella_leggibile=lib.percorso_leggibile(lib.LIBRERIA),
-                  predefinita=lib.LIBRERIA == lib.LIBRERIA_PREDEFINITA, fuori=_stato_fuori())
+                  predefinita=lib.LIBRERIA == lib.LIBRERIA_PREDEFINITA, fuori=_stato_fuori(),
+                  articoli_stato=articoli.stato(), traduttore=traduzione_pdf.stato())
 
 
 # --------------------------------------------------------------------------- #
@@ -462,7 +471,16 @@ def apri(uid: str, modo: str = "anteprima"):
     a = _art(uid)
     cartella = lib.LIBRERIA / a["cartella"]
     p = lib.trova_pdf(cartella)
+    if modo == "italiano":
+        p = studio.file_italiano(a)
+        if not p.exists():
+            return JSONResponse({"errore": "Il PDF in italiano non c'è ancora."}, status_code=404)
     if modo == "finder":
+        # il file nella cartella ARTICOLI, se c'è: è quello che Andrea usa fuori dall'app
+        meta = lib.leggi_meta(cartella)
+        a_dir, nome = articoli.cartella(), meta.get("articoli_file") or ""
+        if a_dir is not None and nome and "/" not in nome and (a_dir / nome).exists():
+            p = a_dir / nome
         subprocess.run(["open", "-R", str(p or cartella)], check=False)
     elif p:
         subprocess.run(["open", "-a", "Preview", str(p)], check=False)
@@ -673,6 +691,22 @@ def ricostruisci():
 @app.post("/api/apri-cartella", dependencies=SOLO_MAC)
 def apri_cartella():
     subprocess.run(["open", str(lib.LIBRERIA)], check=False)
+    return {"ok": True}
+
+
+@app.post("/api/articoli/apri", dependencies=SOLO_MAC)
+async def articoli_apri(request: Request):
+    """Apre ARTICOLI nel Finder; con un uid, mostra il file di quell'articolo (o la sua traduzione) selezionato."""
+    d = await request.json()
+    a_dir = articoli.cartella()
+    if a_dir is None:
+        return JSONResponse({"errore": "La cartella ARTICOLI non è attiva."}, status_code=404)
+    nome = ""
+    if d.get("uid") and (a := lib.articolo(str(d["uid"]))):
+        meta = lib.leggi_meta(lib.LIBRERIA / a["cartella"])
+        nome = ((meta.get("traduzione_pdf") or {}).get("articoli") if d.get("ita") else meta.get("articoli_file")) or ""
+    f = a_dir / nome if nome and "/" not in nome else None
+    subprocess.run(["open", "-R", str(f)] if f and f.exists() else ["open", str(a_dir)], check=False)
     return {"ok": True}
 
 
@@ -896,6 +930,54 @@ async def ia_traduzione(uid: str, request: Request):
     cosa, lingua = d.get("cosa", "abstract"), d.get("lingua") or "italiano"
     etichetta = f"Traduzione {'completa' if cosa == 'completo' else 'dell’abstract'} ({lingua})"
     return {"lavoro": lavoro(ia.traduci, uid, cosa, lingua, ia_info=_info_ia("traduzione", etichetta, uid))}
+
+
+@app.post("/api/ia/{uid}/traduzione-pdf")
+async def ia_traduzione_pdf(uid: str):
+    a = _art(uid)
+    if not lib.trova_pdf(lib.LIBRERIA / a["cartella"]):
+        return JSONResponse({"errore": "Manca il PDF di questo articolo."}, status_code=400)
+    if not traduzione_pdf.programma():
+        return JSONResponse({"errore": "Il traduttore dei PDF non è ancora installato."}, status_code=409)
+    if traduzione_pdf.in_corso:
+        return JSONResponse({"errore": "Sto già traducendo un altro PDF: aspetta che finisca, poi riprova."},
+                            status_code=409)
+    return {"lavoro": lavoro(traduzione_pdf.traduci, uid,
+                             ia_info=_info_ia("traduzione_pdf", "PDF in italiano con l'impaginato originale", uid))}
+
+
+@app.post("/api/traduttore/installa", dependencies=SOLO_MAC)
+def installa_traduttore():
+    if traduzione_pdf.installazione_in_corso():
+        return JSONResponse({"errore": "Lo sto già installando."}, status_code=409)
+    return {"lavoro": lavoro(traduzione_pdf.installa)}
+
+
+@app.post("/api/articoli/controlla", dependencies=SOLO_MAC)
+def articoli_controlla():
+    def esegui(avanzamento):
+        copiati = articoli.allinea(avanzamento)
+        avanzamento(0.95, "Guardo se in ARTICOLI ci sono PDF nuovi…")
+        return {**copiati, "nuovi": articoli.controlla(attesa=0)}
+    return {"lavoro": lavoro(esegui)}
+
+
+@app.post("/api/articoli/cartella", dependencies=SOLO_MAC)
+async def articoli_cartella(request: Request):
+    d = await request.json()
+    if d.get("spegni"):
+        impostazioni.salva({"cartella_articoli": ""})
+        return articoli.stato()
+    if d.get("predefinita"):
+        impostazioni.salva({"cartella_articoli": None})
+        return articoli.stato()
+    iniziale = articoli.cartella() or (articoli.PREDEFINITA.parent if articoli.PREDEFINITA.parent.is_dir()
+                                       else Path.home())
+    scelta = _dialogo_cartella(str(iniziale))
+    if not scelta:
+        return {"annullato": True, **articoli.stato()}
+    impostazioni.salva({"cartella_articoli": scelta})
+    return articoli.stato()
 
 
 @app.post("/api/ia/{uid}/scheda")
@@ -1137,6 +1219,7 @@ def all_avvio():
     except Exception:
         logging.exception("Non riesco a tenere sveglio il Mac")
     riviste.elenco()  # crea l'elenco predefinito al primo avvio
+    articoli.sorveglia()  # cartella ARTICOLI di iCloud: ci copio i PDF nuovi e importo quelli che ci trascini
     # Recupero: se il report programmato è saltato (Mac spento), lo faccio ora in background
     if impostazioni.leggi().get("report_attivo", True) and report.serve_recupero(24):
         report.configura_log()

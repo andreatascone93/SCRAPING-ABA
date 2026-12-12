@@ -33,7 +33,7 @@ DB_PATH = BASE_DIR / "dati" / "catalogo.db"
 META_FILE = "metadati.json"
 MARCATORE = ".aba-libreria"          # file nascosto che riconosce una cartella come libreria
 # cartelle del programma che non possono diventare la libreria
-RISERVATE = ("app", "dati", "Report", "logs", ".venv", ".git", "ABA Libreria.app")
+RISERVATE = ("app", "dati", "Report", "logs", ".venv", ".git", ".traduttore", "ABA Libreria.app")
 
 
 def cartella_configurata() -> Path:
@@ -459,6 +459,8 @@ def aggiungi_articolo(pdf_sorgente: Path | None, meta: dict, da_verificare: bool
         shutil.copy2(pdf_sorgente, dest / nome_pdf)
     scrivi_meta(dest, meta)
     registra(dest, meta)
+    if pdf_sorgente is not None:
+        dopo_pdf(dest)
     return dest
 
 
@@ -512,7 +514,19 @@ def allega_pdf(cartella_rel: str, pdf_sorgente: Path, file_hash: str | None = No
         meta["file_hash"] = file_hash
     scrivi_meta(cartella, meta)
     registra(cartella, meta)
+    dopo_pdf(cartella)
     return cartella
+
+
+def dopo_pdf(cartella: Path) -> None:
+    """Un articolo ha appena ricevuto il suo PDF: una copia va anche nella cartella ARTICOLI di iCloud.
+    Non deve mai far fallire il download o l'importazione."""
+    try:
+        import articoli
+        articoli.pubblica(cartella)
+    except Exception:
+        import logging
+        logging.getLogger("articoli").exception("Copia in ARTICOLI non riuscita per %s", cartella)
 
 
 # --------------------------------------------------------------------------- #
