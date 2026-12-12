@@ -130,14 +130,18 @@ class Ponte:
         s = schermi[i] if i < len(schermi) else None
         kw = {"screen": s, "width": int(s.width), "height": int(s.height)} if s else {}
         _finestra = webview.create_window(TITOLO, url, background_color="#f6f5f2", text_select=False,
-                                          fullscreen=True, js_api=Ponte("ipad", self.base_url), **kw)
+                                          frameless=True, easy_drag=False, js_api=Ponte("ipad", self.base_url), **kw)
         _finestra.events.closed += lambda: registra("chiuso")
         registra("apri", url=url, schermo=nomi[i], schermi=nomi)
         return {"ok": True, "messaggio": "Aperto sull'iPad"}
 
     def chiudi_ipad(self) -> dict:
-        if _finestra_aperta():
-            _finestra.destroy()
+        global _finestra
+        f = _finestra
+        if f is not None:
+            _finestra = None
+            registra("chiudi", da=self.ruolo)
+            threading.Thread(target=f.destroy, daemon=True).start()
         return {"ok": True}
 
 
@@ -156,8 +160,14 @@ def _webview_di(vista):
 
 
 def _e_taccuino(w) -> bool:
+    """L'evento è nella finestra del taccuino (o comunque in una finestra sullo schermo dell'iPad)?"""
+    if w is None:
+        return False
     try:
-        return w is not None and _finestra_aperta() and int(w.windowNumber()) == int(_finestra.native.windowNumber())
+        if str(w.title()) == TITOLO:
+            return True
+        sc = w.screen()
+        return sc is not None and e_ipad(str(sc.localizedName()))
     except Exception:   # noqa: BLE001
         return False
 

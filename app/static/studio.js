@@ -139,10 +139,12 @@ const puoScrivere = e => e.pointerType === 'pen' || (e.pointerType === 'mouse' &
 const STILO_TOUCH = typeof Touch !== 'undefined' && 'touchType' in Touch.prototype;
 // Sul Mac (anche con l'iPad come schermo, Sidecar) la Pencil arriva come un mouse senza pressione:
 // la finestra dell'app la legge dagli eventi del Mac e la consegna qui con window.__penna().
-// Con Sidecar i valori sono bassi (circa 0,04-0,2): la curva li porta su tutta la scala.
-let pennaMac = null;
+// Con Sidecar i valori sono bassi e stretti (circa 0,04-0,1): li riporto su tutta la scala rispetto
+// alla pressione più forte vista finora, così premere piano e premere forte si vedono davvero.
+let pennaMac = null, pennaMax = 0.09;
 window.__penna = (p, tx, ty, tipo) => {
-  pennaMac = { p: Math.max(0.12, Math.min(1, Math.sqrt(p / 0.4))), t: performance.now() };
+  if (p > pennaMax) pennaMax = Math.min(1, p);
+  pennaMac = { p: Math.max(0.12, Math.min(1, Math.pow(p / pennaMax, 1.4))), t: performance.now(), grezza: p };
   if (tipo === 2 && vivo && vivo.tipo === 'mouse') termina(vivo.id);   // la penna si è alzata: chiudo il tratto
 };
 const pennaMacOra = () => pennaMac && performance.now() - pennaMac.t < 250;
@@ -188,7 +190,7 @@ function termina(id) {
     const { sf, s } = vivo, key = sf.chiave(); vivo = null;
     if (s.p.length) { imposta(key, tratti(key).concat([s])); azione({ key, add: [s], via: [] }); }
     disegnaBase(sf); segni();
-    if (nTratti++ < 3) diag('tratto', { via: id.slice(0, 2), punti: s.p.length, dove: key });
+    if (nTratti++ < 6) { const pr = s.p.map(q => q[2]); diag('tratto', { via: id.slice(0, 2), punti: s.p.length, dove: key, pmin: Math.min(...pr), pmax: Math.max(...pr), mac: pennaMac ? pennaMac.grezza : null, macmax: pennaMax }); }
   } else if (gomma && gomma.id === id) {
     if (gomma.via.length) azione({ key: gomma.key, add: [], via: gomma.via });
     gomma = null;
