@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, vuoto %}
+{% block titolo %}Studio · ABA Libreria{% endblock %}
+{% macro copertina(x) -%}
+<div class="st-copertina"><div class="cv" aria-hidden="true"><i class="t1"></i><i class="t2"></i><i class="t3"></i><i class="a"></i><i class="c"></i></div>
+  <img src="/studio/miniatura/{{ x.uid }}.png" alt="" loading="lazy" onerror="this.remove()"></div>
+{%- endmacro %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/studio.css?v=1">
+<div class="pagina">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">Studio</div>
+      <h1>Studia i tuoi PDF</h1>
+      <div class="sottotitolo">Scrivi con la Apple Pencil sul PDF, originale o in italiano, e prendi appunti sul foglio accanto a ogni pagina.</div>
+    </div>
+    <span class="st-stato" id="st-stato" role="status"><i></i><span id="st-stato-t">Collegato al Mac</span></span>
+  </div>
+
+  <div class="avviso nascosto" id="st-installa" style="margin-bottom:22px">{{ icon('ipad') }}<div><b>Mettila sulla schermata Home dell'iPad.</b>
+    In Safari tocca il pulsante Condividi e poi «Aggiungi alla schermata Home». Si apre a tutto schermo come un'app e tiene i PDF che apri, così li studi anche quando il Mac non è raggiungibile.</div></div>
+
+  {% if continua %}
+  <section class="st-continua" aria-label="Continua da dove eri">
+    <a href="/studio/{{ continua.uid }}" tabindex="-1" aria-hidden="true">{{ copertina(continua) }}</a>
+    <div>
+      <div class="sopratitolo">Continua da dove eri</div>
+      <h2>{{ continua.titolo }}</h2>
+      <p class="autori">{{ autori_breve(continua.autori) }}{% if continua.anno %} · {{ continua.anno }}{% endif %}{% if continua.rivista %} · {{ continua.rivista }}{% endif %}</p>
+      <div class="st-azioni">
+        <a class="btn primario" href="/studio/{{ continua.uid }}">{{ icon('studio') }}{% if continua.pagina is not none %}Riprendi da pagina {{ continua.pagina + 1 }}{% else %}Riprendi{% endif %}</a>
+        {% if continua.ha_it %}<a class="btn" href="/studio/{{ continua.uid }}#it">Apri in italiano</a>{% endif %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if articoli %}
+  <div class="st-filtri">
+    <div class="st-seg" role="group" aria-label="Mostra">
+      <button type="button" data-f="tutti" aria-pressed="true">Tutti<span class="n">{{ articoli|length }}</span></button>
+      <button type="button" data-f="appunti" aria-pressed="false">Con appunti<span class="n">{{ articoli|selectattr('ha_appunti')|list|length }}</span></button>
+      <button type="button" data-f="it" aria-pressed="false">In italiano<span class="n">{{ articoli|selectattr('ha_it')|list|length }}</span></button>
+      <button type="button" data-f="qui" aria-pressed="false" hidden>Senza rete<span class="n" id="n-qui">0</span></button>
+    </div>
+    <div class="cerca">{{ icon('cerca') }}<input type="search" id="st-cerca" placeholder="Cerca per titolo, autore, rivista…" aria-label="Cerca tra i PDF"></div>
+    <select aria-label="Raccolta" onchange="location.href='/studio' + (this.value ? '?raccolta=' + encodeURIComponent(this.value) : '')">
+      <option value="">Tutte le raccolte</option>
+      {% for t in topics %}<option {{ 'selected' if t == raccolta }}>{{ t }}</option>{% endfor %}
+    </select>
+  </div>
+
+  <div class="st-griglia" id="st-griglia">
+    {% for x in articoli %}
+    <a class="st-card" href="/studio/{{ x.uid }}" data-uid="{{ x.uid }}" data-appunti="{{ 1 if x.ha_appunti else 0 }}" data-it="{{ 1 if x.ha_it else 0 }}"
+       data-testo="{{ (x.titolo ~ ' ' ~ (x.autori|join(' ')) ~ ' ' ~ x.rivista ~ ' ' ~ (x.anno or ''))|lower }}">
+      <div class="top">{{ copertina(x) }}</div>
+      <div class="bd">
+        <h3>{{ x.titolo }}</h3>
+        <div class="m">{{ autori_breve(x.autori) }}{% if x.anno %} · {{ x.anno }}{% endif %}</div>
+        <div class="badges">
+          {% if x.ha_appunti %}<span class="badge b-oa">{{ icon('matita') }}Appunti</span>{% endif %}
+          {% if x.ha_it %}<span class="badge b-neutro">Italiano</span>{% endif %}
+          <span class="badge b-pdf st-qui" hidden>{{ icon('ipad') }}Anche senza rete</span>
+        </div>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  <p class="st-nota" id="st-nessuno" hidden>Nessun PDF con questi filtri.</p>
+  <p class="st-nota">Qui ci sono solo gli articoli che hanno il PDF. Quelli ancora da procurare li trovi nella libreria.</p>
+  {% else %}
+  {% call vuoto('studio', 'Ancora nessun PDF da studiare', 'Importa i PDF che hai già o cerca nuovi articoli: appena un articolo ha il suo PDF, lo trovi qui.') %}
+  <div style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn primario" href="/importa">{{ icon('carica') }}Importa PDF</a><a class="btn" href="/cerca">{{ icon('cerca') }}Cerca articoli</a></div>
+  {% endcall %}
+  {% endif %}
+</div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  let filtro = 'tutti', qui = new Set();
+  function filtra() {
+    const q = ($('#st-cerca') || {}).value ? $('#st-cerca').value.trim().toLowerCase() : '';
+    let visibili = 0;
+    $$('.st-card').forEach(c => {
+      const ok = (filtro === 'tutti' || (filtro === 'appunti' && c.dataset.appunti === '1') || (filtro === 'it' && c.dataset.it === '1') || (filtro === 'qui' && qui.has(c.dataset.uid)))
+        && (!q || q.split(/\s+/).every(p => c.dataset.testo.includes(p)));
+      c.hidden = !ok; if (ok) visibili++;
+    });
+    if ($('#st-nessuno')) $('#st-nessuno').hidden = visibili > 0 || !$$('.st-card').length;
+  }
+  $$('[data-f]').forEach(b => b.onclick = () => { filtro = b.dataset.f; $$('[data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); filtra(); });
+  if ($('#st-cerca')) $('#st-cerca').addEventListener('input', filtra);
+
+  // Mac raggiungibile? (questa pagina può arrivare dalla copia sull'iPad)
+  async function controllaMac() {
+    let ok = false;
+    try { const r = await fetch('/manifest.webmanifest', { cache: 'no-store' }); ok = r.ok; } catch (e) { ok = false; }
+    $('#st-stato').classList.toggle('spento', !ok);
+    $('#st-stato-t').textContent = ok ? 'Collegato al Mac' : 'Mac non raggiungibile: studi i PDF salvati qui';
+    $$('.st-card').forEach(c => c.classList.toggle('fuori-rete', !ok && !qui.has(c.dataset.uid)));
+  }
+  // PDF già su questo dispositivo (li tiene l'operaio dello Studio)
+  async function segnaQui() {
+    if (!('caches' in window)) return;
+    try {
+      const c = await caches.open('aba-pdf-1');
+      for (const k of await c.keys()) { const m = new URL(k.url).pathname.match(/^\/file\/([^/]+)\.pdf$/); if (m) qui.add(decodeURIComponent(m[1])); }
+    } catch (e) { return; }
+    $$('.st-card').forEach(c => { const b = c.querySelector('.st-qui'); if (b) b.hidden = !qui.has(c.dataset.uid); });
+    const bq = $('[data-f="qui"]'); if (bq && qui.size) { bq.hidden = false; $('#n-qui').textContent = qui.size; }
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  // Sull'iPad, in Safari e non ancora sulla schermata Home: spiega come aggiungerla
+  const iPad = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (iPad && navigator.standalone === false) $('#st-installa').classList.remove('nascosto');
+  segnaQui().then(controllaMac);
+  window.addEventListener('online', controllaMac); window.addEventListener('offline', controllaMac);
+})();
+</script>
+{% endblock %}

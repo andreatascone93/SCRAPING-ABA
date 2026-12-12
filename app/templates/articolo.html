@@ -19,6 +19,7 @@
         {% if ha_pdf %}
         <button class="btn primario solo-mac" onclick="apri('anteprima')">{{ icon('occhio') }}Apri in Anteprima</button>
         <a class="btn primario solo-fuori" href="/file/{{ a.uid }}.pdf" target="_blank" rel="noopener">{{ icon('occhio') }}Apri il PDF</a>
+        <a class="btn" href="/studio/{{ a.uid }}">{{ icon('studio') }}Studia</a>
         {% endif %}
         <button class="btn solo-mac" onclick="apri('finder')">{{ icon('cartella') }}Mostra nel Finder</button>
         {% if a.doi %}<a class="btn" href="https://doi.org/{{ a.doi }}" target="_blank" rel="noopener">{{ icon('esterno') }}Pagina dell'editore</a>{% endif %}
