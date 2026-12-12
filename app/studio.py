@@ -27,6 +27,7 @@ per ogni superficie vince la versione più recente.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -39,9 +40,11 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 import libreria as lib
+import motori
 
 QUI = Path(__file__).resolve().parent
 CARTELLA = "Studio"
@@ -57,7 +60,8 @@ RE_COLORE = re.compile(r"^#[0-9a-fA-F]{6}$")
 RE_PAGINA = re.compile(r"^\d{1,4}$")
 
 _scrittura = threading.Lock()
-_quicklook = threading.Semaphore(2)   # lo scaffale chiede tante miniature insieme: due Quick Look alla volta bastano
+_semafori: dict = {}
+SF_DATALESS = 0x40000000              # macOS: file di iCloud Drive non ancora scaricato su questo Mac
 
 
 # --------------------------------------------------------------------------- #
@@ -252,30 +256,82 @@ def segna_recente(uid: str, ultima: dict | None = None) -> None:
 # Miniature della prima pagina (Quick Look del Mac; altrove si mostra una copertina disegnata)
 # --------------------------------------------------------------------------- #
 
-def miniatura(a: dict) -> Path | None:
+def non_scaricato(f: Path) -> bool:
+    """Vero per un file di iCloud Drive che sul Mac c'è solo come segnaposto: leggerlo vorrebbe dire scaricarlo."""
+    try:
+        return bool(getattr(f.stat(), "st_flags", 0) & SF_DATALESS)
+    except OSError:
+        return False
+
+
+def _quicklook() -> asyncio.Semaphore:
+    """Due Quick Look alla volta. Asincrono apposta: chi aspetta la sua miniatura non occupa i fili del server,
+    che servono ai PDF e agli appunti (prima, 60 miniature in coda bloccavano tutto il resto)."""
+    return _semafori.setdefault(id(asyncio.get_running_loop()), asyncio.Semaphore(2))
+
+
+async def miniatura(a: dict) -> Path | None:
     pdf = lib.trova_pdf(cartella_articolo(a))
     if not pdf:
         return None
     dest = cartella_miniature() / f"{a['uid']}.png"
-    try:
-        if dest.exists() and dest.stat().st_mtime >= pdf.stat().st_mtime:
-            return dest
-    except OSError:
-        pass
-    ql = shutil.which("qlmanage")
-    if not ql:
-        return None
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with _quicklook, tempfile.TemporaryDirectory() as tmp:
+
+    def pronta() -> bool:
         try:
-            subprocess.run([ql, "-t", "-s", "420", "-o", tmp, str(pdf)], capture_output=True, timeout=20, check=False)
-        except (OSError, subprocess.SubprocessError):
-            return None
-        fatti = list(Path(tmp).glob("*.png"))
-        if not fatti:
-            return None
-        shutil.move(str(fatti[0]), dest)
+            return dest.exists() and dest.stat().st_mtime >= pdf.stat().st_mtime
+        except OSError:
+            return False
+
+    if pronta():
+        return dest
+    ql = shutil.which("qlmanage")
+    if not ql or non_scaricato(pdf):
+        return None
+    async with _quicklook():
+        if pronta():
+            return dest
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                proc = await asyncio.create_subprocess_exec(ql, "-t", "-s", "420", "-o", tmp, str(pdf),
+                                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                return None
+            try:
+                await asyncio.wait_for(proc.wait(), 20)
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+                return None
+            fatti = list(Path(tmp).glob("*.png"))
+            if not fatti:
+                return None
+            shutil.move(str(fatti[0]), dest)
     return dest
+
+
+# --------------------------------------------------------------------------- #
+# Registro del lettore: quello che succede sull'iPad, per capire i problemi da qui
+# --------------------------------------------------------------------------- #
+
+MAX_REGISTRO = 2 * 1024 * 1024
+
+
+def registra(voce: dict, da_fuori: bool, ua: str) -> None:
+    riga = {"ora": datetime.now().isoformat(timespec="seconds"), "da": "fuori" if da_fuori else "mac", "ua": ua[:160]}
+    for k, v in list(voce.items())[:24]:
+        if isinstance(k, str) and isinstance(v, (str, int, float, bool)) or v is None:
+            riga[str(k)[:40]] = v[:600] if isinstance(v, str) else v
+    f = motori.LOG / "studio.log"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    with _scrittura:
+        try:
+            if f.stat().st_size > MAX_REGISTRO:
+                f.replace(f.with_suffix(".log.1"))
+        except OSError:
+            pass
+        with f.open("a", encoding="utf-8") as h:
+            h.write(json.dumps(riga, ensure_ascii=False) + "\n")
 
 
 # --------------------------------------------------------------------------- #
@@ -333,8 +389,8 @@ def crea_router(pagina, templates) -> APIRouter:
         return templates.TemplateResponse(request, "studio_lettore.html", {"a": _info(a)})
 
     @r.get("/studio/miniatura/{uid}.png")
-    def miniatura_png(uid: str):
-        f = miniatura(articolo_o_404(uid))
+    async def miniatura_png(uid: str):
+        f = await miniatura(articolo_o_404(uid))
         if not f:
             raise HTTPException(404)
         return FileResponse(f, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
@@ -349,6 +405,17 @@ def crea_router(pagina, templates) -> APIRouter:
     @r.get("/api/studio/{uid}")
     def appunti(uid: str):
         return JSONResponse(leggi(articolo_o_404(uid)), headers={"Cache-Control": "no-store"})
+
+    @r.post("/api/studio/registro")
+    async def registro(request: Request):
+        try:
+            voce = json.loads((await request.body())[:16000])
+        except ValueError:
+            raise HTTPException(400, "Registro non leggibile")
+        if not isinstance(voce, dict):
+            raise HTTPException(400, "Registro non valido")
+        await run_in_threadpool(registra, voce, getattr(request.state, "da_fuori", False), request.headers.get("user-agent", ""))
+        return {"ok": True}
 
     @r.put("/api/studio/{uid}")
     async def salva_appunti(uid: str, request: Request):
