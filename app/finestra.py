@@ -15,6 +15,7 @@ import webview
 QUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI))
 import server  # noqa: E402
+import sidecar  # noqa: E402
 
 URL = f"http://127.0.0.1:{server.PORTA}/"
 
@@ -24,6 +25,15 @@ def gia_attivo() -> bool:
         return requests.get(URL + "api/stato", timeout=1).json().get("app") == "ABA Libreria"
     except Exception:
         return False
+
+
+def all_avvio() -> None:
+    icona_dock()
+    try:   # la pressione della Pencil quando l'iPad fa da schermo del Mac (Sidecar)
+        from PyObjCTools import AppHelper
+        AppHelper.callAfter(sidecar.installa_penna)
+    except Exception as x:
+        sidecar.registra("errore", dove="avvio", errore=str(x))
 
 
 def icona_dock() -> None:
@@ -77,9 +87,11 @@ def main() -> None:
                 break
             time.sleep(0.1)
     finestra = webview.create_window("ABA Libreria", URL, width=1380, height=900, min_size=(960, 640),
-                                     background_color="#f6f5f2", text_select=True, localization=ITALIANO)
+                                     background_color="#f6f5f2", text_select=True, localization=ITALIANO,
+                                     js_api=sidecar.Ponte("mac", URL))
+    finestra.events.closed += lambda: sidecar.Ponte("mac", URL).chiudi_ipad()   # si chiude anche il taccuino
     threading.Thread(target=chiedi_prima_di_chiudere, args=(finestra,), daemon=True).start()
-    webview.start(icona_dock, private_mode=False, localization=ITALIANO)
+    webview.start(all_avvio, private_mode=False, localization=ITALIANO)
 
 
 if __name__ == "__main__":
