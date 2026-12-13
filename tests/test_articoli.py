@@ -249,6 +249,23 @@ class Cartella(unittest.TestCase):
         self.conferma(cb, "Tact training")
         self.assertEqual(self.nomi(), ["Mand Training.pdf", "a.pdf"])
 
+    def test_verificati_prima_della_rinomina_sistemati_all_avvio(self):
+        vecchio(self.pdf("SCONOSCIUTO", nome="michael2011.pdf", dove=self.A))
+        vecchio(self.pdf("SCONOSCIUTO", nome="Executive functions in autism.pdf", dove=self.A))
+        articoli.controlla()
+        cm, cv = sorted((m.parent for m in lib.LIBRERIA.rglob("metadati.json")),
+                        key=lambda c: lib.leggi_meta(c)["articoli_file"], reverse=True)
+        with mock.patch.object(articoli, "rinomina_dopo_verifica", lambda c: None):   # come con la versione vecchia
+            cm = self.conferma(cm, "The multiple control of verbal behavior")
+            cv = self.conferma(cv, "Executive functions in children with autism")
+        # uno dei suoi vecchi file, importato prima dei nomi col titolo: resta com'è
+        meta = lib.leggi_meta(cv)
+        meta["imported_at"] = "2026-11-19T00:53:07"
+        lib.scrivi_meta(cv, meta)
+        self.assertEqual(articoli.rinomina_verificati(), 1)
+        self.assertEqual(self.nomi(), ["Executive functions in autism.pdf", "The Multiple Control Of Verbal Behavior.pdf"])
+        self.assertEqual(articoli.rinomina_verificati(), 0)                     # al riavvio dopo, niente
+
     def test_modificare_il_titolo_di_un_articolo_gia_confermato_non_rinomina(self):
         c = lib.aggiungi_articolo(self.pdf("x"), {"title": "Tact training", "year": 2020})
         lib.aggiorna_articolo(str(c.relative_to(lib.LIBRERIA)), {"title": "Tact training revisited"})
