@@ -111,7 +111,8 @@ class Divulgazione(unittest.TestCase):
         self.assertEqual(len(s["post"]), 3)
         p = s["post"][0]
         self.assertEqual(p["stato"], "bozza")
-        self.assertTrue(p["gancio"] and len(p["slide"]) == 4 and p["didascalia"])
+        self.assertTrue(p["gancio"] and len(p["slide"]) == 5 and p["didascalia"])
+        self.assertEqual([x.get("visivo") for x in p["slide"]], [None, None, "calo", None, None])  # quelli sconosciuti no
         self.assertEqual(p["hashtag"], ["ABA", "autismo", "behavioranalysis"])     # senza # e senza doppioni
         self.assertEqual(len({x["colore"] for x in s["post"]}), 3)
         self.assertIn("letto", [x["articolo"]["fonte"] for x in s["post"]])
@@ -136,12 +137,13 @@ class Divulgazione(unittest.TestCase):
         pid = s["post"][0]["id"]
         r = self.c.post(f"/api/divulgazione/{s['id']}/{pid}", json={
             "gancio": "  Nuovo   titolo ", "hashtag": "#uno, due #tre", "colore": "rosa",
-            "slide": [{"titolo": "A", "testo": "B"}, {"titolo": "", "testo": ""}]})
+            "slide": [{"titolo": "A", "testo": "B", "visivo": "vero"}, {"titolo": "", "testo": ""}], "layout": "scheda"})
         self.assertEqual(r.status_code, 200)
         self.assertIn("#uno #due #tre", r.json()["da_copiare"])
         self.assertIn("Fonte:", r.json()["da_copiare"])
         p = dv.leggi(s["id"])["post"][0]
         self.assertEqual((p["gancio"], p["colore"], len(p["slide"])), ("Nuovo titolo", "rosa", 1))
+        self.assertEqual((p["slide"][0]["visivo"], p["layout"]), ("vero", "postit"))   # «scheda» è diventata «postit»
         r = self.c.post(f"/api/divulgazione/{s['id']}/{pid}", json={"stato": "approvato"})
         self.assertEqual(r.json()["stato"], "approvato")
         self.assertEqual(self.c.post(f"/api/divulgazione/{s['id']}/{pid}", json={"stato": "boh"}).status_code, 400)
@@ -322,7 +324,7 @@ class Divulgazione(unittest.TestCase):
         r = self.c.post("/api/divulgazione/rubrica", json={"rubrica": "procedura", "argomento": "stereotypy"})
         self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
         q = dv.leggi(sid)["post"][-1]
-        self.assertEqual((q["rubrica"], q["articolo"]["uid"], q["layout"]), ("procedura", self.uid, "scheda"))
+        self.assertEqual((q["rubrica"], q["articolo"]["uid"], q["layout"]), ("procedura", self.uid, "postit"))
         # riscrivere tiene numero e impaginazione; il layout si cambia
         self.c.post(f"/api/divulgazione/{sid}/{p['id']}", json={"layout": "poster"})
         r = self.c.post(f"/api/divulgazione/{sid}/{p['id']}/rifai", json={})

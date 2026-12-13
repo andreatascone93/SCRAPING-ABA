@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=4">
+<link rel="stylesheet" href="/static/divulgazione.css?v=5">
 <div class="pagina divulga">
   <div class="intestazione">
     <div class="titoli">
@@ -120,7 +120,7 @@
           {% for c in colori %}<button type="button" class="d-colore {{ 'acceso' if c == p.colore }}" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
         </div>
         <div class="d-layout" role="radiogroup" aria-label="Impaginazione">
-          {% for l in layout %}<button type="button" class="d-lay {{ 'acceso' if l == p.layout }}" data-layout="{{ l }}">{{ {'riquadro': 'Riquadro', 'quaderno': 'Quaderno', 'poster': 'Poster', 'scheda': 'Scheda'}[l] }}</button>{% endfor %}
+          {% for l in layout %}<button type="button" class="d-lay {{ 'acceso' if l == p.layout }}" data-layout="{{ l }}">{{ {'riquadro': 'Riquadro', 'quaderno': 'Quaderno', 'poster': 'Poster', 'postit': 'Post-it'}[l] }}</button>{% endfor %}
         </div>
         <label class="d-campo">Copertina<input type="text" data-campo="gancio" value="{{ p.gancio }}"></label>
         <label class="d-campo">Sottotitolo<input type="text" data-campo="sottotitolo" value="{{ p.sottotitolo }}"></label>
@@ -180,5 +180,5 @@ window.DIVULGA = {{ {"sid": sid, "post": post, "profilo": pref.profilo, "lavoro"
                      "gruppi": gruppi, "giorni": giorni, "tipi": tipi,
                      "fonti": fonti_rubriche}|tojson }};
 </script>
-<script src="/static/divulgazione.js?v=4"></script>
+<script src="/static/divulgazione.js?v=5"></script>
 {% endblock %}

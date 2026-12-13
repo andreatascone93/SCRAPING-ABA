@@ -117,7 +117,7 @@ RUBRICHE = {
     "scelti": {"nome": "Dalla letteratura", "fonte": "scelti", "layout": "riquadro", "esempio": True,
                "descrizione": "Uno solo diventa un post sull'articolo, più di uno una sintesi.",
                "compito": ""},
-    "procedura": {"nome": "Procedura in pillole", "fonte": "procedura", "layout": "scheda", "esempio": True,
+    "procedura": {"nome": "Procedura in pillole", "fonte": "procedura", "layout": "postit", "esempio": True,
                   "descrizione": "Una procedura spiegata passo per passo, da un articolo della tua libreria.",
                   "compito": "trasforma la procedura descritta in una guida pratica: a cosa serve, cosa serve prima "
                              "(valutazione, prerequisiti), i passi in ordine (titoli delle slide numerati: «Passo 1…»), "
@@ -140,7 +140,7 @@ RUBRICHE = {
                "descrizione": "3-5 errori frequenti su un tema, ognuno con la versione corretta.",
                "compito": "elenca 3-5 errori frequenti su «{tema}»: una slide per errore, con il titolo che nomina "
                           "l'errore e il testo che spiega perché è un errore e come si fa correttamente."},
-    "genitori": {"nome": "Per genitori e scuola", "fonte": "tema", "layout": "scheda", "esempio": True,
+    "genitori": {"nome": "Per genitori e scuola", "fonte": "tema", "layout": "postit", "esempio": True,
                  "descrizione": "Una scheda pratica da salvare: cosa fare, cosa evitare, quando chiedere aiuto.",
                  "compito": "scrivi una scheda pratica su «{tema}» per genitori e insegnanti, con un linguaggio "
                             "semplicissimo e senza gergo: cosa fare, cosa evitare, quando chiedere aiuto a un professionista."},
@@ -156,7 +156,7 @@ RUBRICHE = {
               "descrizione": "Consenso, dignità, pratica basata sull'assenso: le questioni etiche del lavoro quotidiano.",
               "compito": "affronta «{tema}»: perché è una questione etica, cosa dicono gli studi forniti, come si traduce "
                          "nel lavoro quotidiano, le domande che un professionista dovrebbe farsi."},
-    "lettura": {"nome": "Come si legge uno studio", "fonte": "tema", "layout": "scheda", "esempio": False,
+    "lettura": {"nome": "Come si legge uno studio", "fonte": "tema", "layout": "postit", "esempio": False,
                 "descrizione": "Un aspetto del metodo di ricerca spiegato a chi non fa ricerca (baseline, disegni, grafici).",
                 "compito": "spiega «{tema}», un aspetto del metodo di ricerca in analisi del comportamento, a chi non fa "
                            "ricerca, usando come esempio uno degli studi forniti."},
@@ -164,7 +164,16 @@ RUBRICHE = {
 TIPI_SLOT = {k: v["nome"] if k not in ("singolo", "scelti") else
              ("Un articolo singolo" if k == "singolo" else "Articoli che scegli tu") for k, v in RUBRICHE.items()}
 TIPI_SLOT["argomento"] = "Cosa dice la ricerca (argomento)"
-LAYOUT = ["riquadro", "quaderno", "poster", "scheda"]
+LAYOUT = ["riquadro", "quaderno", "poster", "postit"]
+# Disegni stilizzati che Claude può mettere su una slide: grafici a fasi (illustrativi) e simboli
+VISIVI = ["calo", "aumento", "alternanza", "vero", "falso", "domanda", "attenzione", "idea"]
+
+
+def _slide_pulita(x: dict) -> dict:
+    out = {"titolo": _pulisci(x.get("titolo"), 80), "testo": _pulisci(x.get("testo"), 420)}
+    if x.get("visivo") in VISIVI:
+        out["visivo"] = x["visivo"]
+    return out
 
 
 def rubrica_di(p: dict) -> str:
@@ -416,7 +425,12 @@ def _pulisci(x, massimo: int) -> str:
 FORMATO_USCITA = (
     "\"gancio\": titolo della copertina, una domanda o affermazione che incuriosisce, al massimo 9 parole; "
     "\"sottotitolo\": al massimo 16 parole, cosa si impara; "
-    "\"slide\": da 4 a 6 oggetti {\"titolo\": al massimo 6 parole, \"testo\": al massimo 45 parole}; "
+    "\"slide\": da 4 a 6 oggetti {\"titolo\": al massimo 6 parole, \"testo\": al massimo 40 parole, \"visivo\": "
+    "facoltativo, un disegno stilizzato accanto al testo, in 2 o 3 slide al massimo: \"calo\" (grafico a fasi, "
+    "baseline e intervento, con un comportamento che diminuisce), \"aumento\" (un'abilità che aumenta con "
+    "l'intervento), \"alternanza\" (disegno ABAB: il comportamento cambia quando si introduce e si toglie "
+    "l'intervento), \"vero\", \"falso\", \"domanda\", \"attenzione\", \"idea\". Usa un grafico solo se "
+    "l'andamento è proprio quello descritto dalle fonti: è un disegno illustrativo, non i dati dello studio}; "
     "\"in_pratica\": il messaggio da portarsi a casa, al massimo 30 parole; "
     "\"didascalia\": la didascalia del post, 80-150 parole, che riassume e invita a salvare o commentare, senza "
     "hashtag e con al massimo 2 emoji; "
@@ -450,8 +464,7 @@ def scrivi(c: dict, motore=None, rubrica: str = "singolo") -> dict:
 
 
 def _testo_post(dati: dict, motore) -> dict:
-    slide = [{"titolo": _pulisci(s.get("titolo"), 80), "testo": _pulisci(s.get("testo"), 420)}
-             for s in dati.get("slide") or [] if isinstance(s, dict) and (s.get("titolo") or s.get("testo"))][:6]
+    slide = [_slide_pulita(s) for s in dati.get("slide") or [] if isinstance(s, dict) and (s.get("titolo") or s.get("testo"))][:6]
     if not dati.get("gancio") or not slide:
         raise ErroreMotore("altro", "Claude non ha scritto il carosello nel formato atteso: riprova.",
                            (str(dati) or "risposta vuota")[:500])
@@ -1066,8 +1079,7 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
             voci = d["hashtag"] if isinstance(d["hashtag"], list) else re.split(r"[\s,]+", str(d["hashtag"] or ""))
             p["hashtag"] = [h for h in (re.sub(r"[^\w]", "", str(x).lstrip("#")) for x in voci) if h][:30]
         if "slide" in d and isinstance(d["slide"], list):
-            slide = [{"titolo": _pulisci(x.get("titolo"), 80), "testo": _pulisci(x.get("testo"), 420)}
-                     for x in d["slide"] if isinstance(x, dict) and (x.get("titolo") or x.get("testo"))][:8]
+            slide = [_slide_pulita(x) for x in d["slide"] if isinstance(x, dict) and (x.get("titolo") or x.get("testo"))][:8]
             if not slide:
                 raise NonSiPuo("Serve almeno una slide con del testo.")
             p["slide"] = slide
@@ -1075,6 +1087,8 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
             p["colore"] = d["colore"]
         if d.get("layout") in LAYOUT:
             p["layout"] = d["layout"]
+        elif d.get("layout") == "scheda":
+            p["layout"] = "postit"
         if "stato" in d:
             if d["stato"] not in STATI:
                 raise NonSiPuo("Stato non valido")
@@ -1208,6 +1222,8 @@ def crea_router(pagina, lavoro, solo_mac):
             p["rubrica"] = rubrica_di(p)
             p["rubrica_nome"] = RUBRICHE[p["rubrica"]]["nome"]
             p.setdefault("layout", RUBRICHE[p["rubrica"]]["layout"])
+            if p["layout"] not in LAYOUT:
+                p["layout"] = "postit" if p["layout"] == "scheda" else "riquadro"
             for a in p.get("articoli") or []:
                 a["breve"] = citazione_breve(a)
             p["da_copiare"] = testo_da_copiare(p)

@@ -521,7 +521,8 @@ class Simulato:
                 "gancio": "Funziona davvero interrompere la stereotipia?", "sottotitolo": f"Cosa dice lo studio: {titolo}",
                 "slide": [{"titolo": "Il problema", "testo": "Testo di prova sul problema."},
                           {"titolo": "Cosa hanno fatto", "testo": "Testo di prova sul metodo."},
-                          {"titolo": "Cosa hanno trovato", "testo": "Testo di prova sui risultati."},
+                          {"titolo": "Cosa hanno trovato", "testo": "Testo di prova sui risultati.", "visivo": "calo"},
+                          {"titolo": "Un dubbio", "testo": "Testo di prova.", "visivo": "inventato"},
                           {"titolo": "I limiti", "testo": "Pochi partecipanti."}],
                 "in_pratica": "Messaggio di prova da portarsi a casa.",
                 "didascalia": "Didascalia di prova.", "hashtag": ["ABA", "#autismo", "behavioranalysis", "ABA"]})
