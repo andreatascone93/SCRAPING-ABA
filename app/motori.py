@@ -477,6 +477,25 @@ class Simulato:
                          if "token" in blocco.lower() else None)
                 out[uid] = {"tag": scegli(blocco), "nuovo_argomento": nuovo}
             return json.dumps({"articoli": out})
+        if "FORMATO_JSON_ANALISI" in prompt:
+            return json.dumps({"tema": "Stereotipia vocale", "comprensione": "Cerchi come si tratta la stereotipia vocale.",
+                               "aspetti": ["Rinforzo automatico", "RIRD"],
+                               "ricerche": [{"q": "vocal stereotypy", "scopo": "generale"},
+                                            {"q": "\"response interruption\" AND redirection", "scopo": "clinica"},
+                                            {"q": "vocal stereotypy review", "scopo": "review"}],
+                               "parole": ["vocal stereotypy", "response interruption"]})
+        if "FORMATO_JSON_CLASSIFICA" in prompt:
+            import re
+            out = {}
+            for blocco in prompt.split("<documento>")[-1].split("</documento>")[0].strip().split("\n\nN: "):
+                n = blocco.replace("N: ", "", 1).split("\n", 1)[0].strip()
+                b = blocco.lower()
+                liste = [x for x, parola in (("review", "review"), ("clinica", "treatment"), ("confronti", "compar"))
+                         if parola in b]
+                out[n] = {"p": 0 if "cooking" in b else 2, "liste": liste, "nota": "Nota di prova."}
+            return json.dumps({"articoli": out})
+        if "FORMATO_PANORAMICA" in prompt:
+            return "## Fondamenti teorici\nTesto di prova [1].\n\n## Implementazioni cliniche\nAltro testo [2, 3]."
         if "FORMATO_JSON_SCHEDA" in prompt:
             import re
             corpo = prompt.split("<documento>")[-1].split("</documento>")[0]
