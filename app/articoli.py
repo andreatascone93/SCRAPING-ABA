@@ -4,6 +4,7 @@ Andrea tiene i suoi PDF in una cartella di iCloud, uno per articolo, chiamati so
 ("Assessing And Treating Vocal Stereotypy In Children With Autism.pdf"). L'app:
 - mette lì una copia di ogni PDF che trova o che riceve, chiamata allo stesso modo (`pubblica`);
 - importa i PDF che lui trascina nella cartella e li rinomina allo stesso modo (`controlla`);
+- rinomina allo stesso modo quelli "da verificare" quando lui li conferma a mano (`rinomina_dopo_verifica`);
 - salva lì le traduzioni con l'impaginato originale come "ITA_<stesso nome>.pdf" (`pubblica_traduzione`).
 
 La copia di lavoro dell'app (con scheda, appunti, riassunti) resta nella libreria dell'app. Ogni articolo va in
@@ -227,6 +228,36 @@ def pubblica_traduzione(cartella_art: Path, pdf_it: Path) -> str | None:
     _copia(pdf_it, a_dir / nome)
     log.info("ARTICOLI: traduzione %s", nome)
     return nome
+
+
+def rinomina_dopo_verifica(cartella_art: Path) -> str | None:
+    """Andrea ha appena confermato a mano un articolo "da verificare": il suo file in ARTICOLI prende il nome col
+    titolo, come quelli riconosciuti da soli (e la traduzione ITA_ lo segue). Se in ARTICOLI non c'era ancora, ce lo
+    mette. Non tocca un file che lui ha cancellato e non sovrascrive mai un altro file. Ritorna il nome in ARTICOLI."""
+    a_dir = cartella()
+    if a_dir is None:
+        return None
+    meta = lib.leggi_meta(cartella_art)
+    vecchio = meta.get("articoli_file")
+    if not vecchio:
+        return pubblica(cartella_art)
+    nuovo = nome_file(meta.get("title") or Path(vecchio).stem)
+    if nuovo == vecchio:
+        return vecchio
+    src, dest = a_dir / vecchio, a_dir / nuovo
+    if not src.exists():                               # cancellato o spostato da Andrea: non lo rimetto
+        log.info("ARTICOLI: %s non c'è più, non rinomino", vecchio)
+        return vecchio
+    if dest.exists():                                  # c'è già un file con quel nome: non lo tocco
+        log.info("ARTICOLI: non rinomino %s, %s esiste già", vecchio, nuovo)
+        return vecchio
+    src.rename(dest)
+    ita_v, ita_n = a_dir / nome_traduzione(vecchio), a_dir / nome_traduzione(nuovo)
+    if ita_v.exists() and not ita_n.exists():
+        ita_v.rename(ita_n)
+    _segna(cartella_art, meta, nuovo)
+    log.info("ARTICOLI: verificato a mano, %s -> %s", vecchio, nuovo)
+    return nuovo
 
 
 def allinea(avanzamento=None) -> dict:

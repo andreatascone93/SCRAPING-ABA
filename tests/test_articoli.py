@@ -207,6 +207,53 @@ class Cartella(unittest.TestCase):
         self.assertEqual(len(list(lib.LIBRERIA.rglob("metadati.json"))), 1)
         self.assertIn("copia mia.pdf", self.nomi())                              # i suoi file non li cancello
 
+    # ---- articoli "da verificare" confermati a mano -----------------------------------------------------------
+
+    def conferma(self, c, titolo):
+        rel = str(c.relative_to(lib.LIBRERIA))
+        return lib.aggiorna_articolo(rel, {"title": titolo, "year": 2019, "authors": ["Bianchi"], "doi": "10.9/x",
+                                           "da_verificare": False, "match": "Confermato manualmente"})
+
+    def test_trascinato_da_verificare_rinominato_quando_lo_confermo(self):
+        vecchio(self.pdf("SCONOSCIUTO", nome="scansione 12.pdf", dove=self.A))
+        self.assertEqual([f["stato"] for f in articoli.controlla()], ["da verificare"])
+        self.assertEqual(self.nomi(), ["scansione 12.pdf"])                     # finché non è confermato, resta così
+        c = next(m.parent for m in lib.LIBRERIA.rglob("metadati.json"))
+        (self.A / "ITA_scansione 12.pdf").write_bytes(b"%PDF-1.4 tradotto")
+        nuova = self.conferma(c, "Teaching tacts: a parent-mediated review")
+        self.assertEqual(self.nomi(), ["ITA_Teaching Tacts A Parent Mediated Review.pdf",
+                                       "Teaching Tacts A Parent Mediated Review.pdf"])
+        meta = lib.leggi_meta(nuova)
+        self.assertEqual(meta["articoli_file"], "Teaching Tacts A Parent Mediated Review.pdf")
+        self.assertFalse(meta["da_verificare"])
+        self.assertEqual(articoli.controlla(), [])                              # non lo reimporta col nome nuovo
+        self.assertEqual(len(list(lib.LIBRERIA.rglob("metadati.json"))), 1)
+
+    def test_caricato_nell_app_da_verificare_rinominato_quando_lo_confermo(self):
+        p = self.pdf("SCONOSCIUTO", nome="download (7).pdf")
+        e = importa.importa_pdf(p)
+        self.assertEqual(e.stato, "da verificare")
+        self.assertEqual(len(self.nomi()), 1)
+        self.conferma(lib.LIBRERIA / e.cartella, "Echoic training")
+        self.assertEqual(self.nomi(), ["Echoic Training.pdf"])
+
+    def test_conferma_non_sovrascrive_e_non_rimette(self):
+        vecchio(self.pdf("SCONOSCIUTO", nome="a.pdf", dove=self.A))
+        vecchio(self.pdf("SCONOSCIUTO", nome="b.pdf", dove=self.A))
+        articoli.controlla()
+        ca, cb = sorted((m.parent for m in lib.LIBRERIA.rglob("metadati.json")),
+                        key=lambda c: lib.leggi_meta(c)["articoli_file"])
+        self.pdf("altro", nome="Mand Training.pdf", dove=self.A)                # un suo file con lo stesso nome
+        self.conferma(ca, "Mand training")
+        (self.A / "b.pdf").unlink()                                             # cancellato da Andrea
+        self.conferma(cb, "Tact training")
+        self.assertEqual(self.nomi(), ["Mand Training.pdf", "a.pdf"])
+
+    def test_modificare_il_titolo_di_un_articolo_gia_confermato_non_rinomina(self):
+        c = lib.aggiungi_articolo(self.pdf("x"), {"title": "Tact training", "year": 2020})
+        lib.aggiorna_articolo(str(c.relative_to(lib.LIBRERIA)), {"title": "Tact training revisited"})
+        self.assertEqual(self.nomi(), ["Tact Training.pdf"])
+
     def test_traduzione_accanto_con_ita(self):
         c = lib.aggiungi_articolo(self.pdf("x"), {"title": "Vocal stereotypy", "year": 2020})
         it = self.pdf("tradotto")
