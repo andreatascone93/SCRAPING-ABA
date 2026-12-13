@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ a.titolo }} · Studio</title>
 <link rel="stylesheet" href="/static/style.css?v=11">
-<link rel="stylesheet" href="/static/studio.css?v=10">
+<link rel="stylesheet" href="/static/studio.css?v=11">
 <link rel="stylesheet" href="/static/tema.css?v=5">
 <style>@media (max-width: 1100px) { #bibliografia span { display: none; } }</style>
 <script>
@@ -126,7 +126,7 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
 try { fetch('/api/studio/registro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', keepalive: true,
   body: JSON.stringify({ evento: 'pagina', uid: document.getElementById('studio').dataset.uid, operaio: !!(navigator.serviceWorker && navigator.serviceWorker.controller), mac: !!window.__sulMac }) }).catch(() => {}); } catch (e) { /* */ }
 </script>
-<script type="module" src="/static/studio.js?v=12"></script>
+<script type="module" src="/static/studio.js?v=13"></script>
 <script src="/static/sidecar.js?v=3"></script>
 </body>
 </html>

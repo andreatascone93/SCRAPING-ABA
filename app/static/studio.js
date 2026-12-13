@@ -334,10 +334,11 @@ function nuovoAsterisco(q) {
   D.postit[id] = { pagina, x: q[0], y: q[1], c: scelte[Math.floor(Math.random() * scelte.length)], w: PW0, h: PH0, t: Date.now() };
   cambiato('n|' + id);
   P.tool = toolPrima; disegnaColori(); salvaPref();
-  apriPostit(id, true);
+  aperto = null; impagina();                            // nasce chiuso, sotto il PDF...
+  requestAnimationFrame(() => requestAnimationFrame(() => apriPostit(id)));   // ...e poi scivola fuori
   segni();
 }
-function apriPostit(id, nuovo) {
+function apriPostit(id) {
   aperto = id;
   const v = D.postit[id];
   if (inVerticale() && v) {                               // porto l'asterisco sopra il pannello
@@ -345,7 +346,6 @@ function apriPostit(id, nuovo) {
     vista.y = libero * 0.38 - v.y * s;
   }
   impagina();
-  if (nuovo && nodi.get(id)) nodi.get(id).el.classList.add('nuovo');
 }
 function chiudiPostit() { if (!aperto) return; aperto = null; impagina(); }
 function tocca(el, fn) {                                 // un tocco con dito, mouse o Pencil (la Pencil arriva come touch)
@@ -392,8 +392,9 @@ function creaNodo(id) {
     return { w: r.width, h: r.height, left: r.left - st.left, top: r.top - st.top, basso: el.classList.contains('basso'), H: st.height, W: st.width };
   }, (g, dx, dy) => {
     if (g.basso) { P.pb = Math.max(0.2, Math.min(0.7, (g.h - dy) / g.H)); impagina(); return; }
-    g.nw = Math.max(170, Math.min(g.W - g.left - 6, g.w + dx)); g.nh = Math.max(150, Math.min(g.H - g.top - 6, g.h + dy));
-    el.style.left = g.left + 'px'; el.style.width = g.nw + 'px'; el.style.height = g.nh + 'px';
+    const sx = el.classList.contains('sx');            // a sinistra l'angolo è in basso a sinistra: cresce verso l'esterno
+    g.nw = Math.max(170, Math.min(sx ? g.left + g.w - 6 : g.W - g.left - 6, g.w + (sx ? -dx : dx))); g.nh = Math.max(150, Math.min(g.H - g.top - 6, g.h + dy));
+    el.style.left = (sx ? g.left + g.w - g.nw : g.left) + 'px'; el.style.width = g.nw + 'px'; el.style.height = g.nh + 'px';
     dimensionaNota(id, g.nw, g.nh);
   }, g => {
     if (g.basso) { salvaPref(); return; }
@@ -451,7 +452,15 @@ function posizionaPostit(m = misure()) {
     dimensionaNota(id, w, h);
   }
   // quelli più in basso sopra quelli più in alto; l'aperto sopra a tutti
-  lista.forEach(([id], i) => { const n = nodi.get(id); n.el.style.zIndex = id === aperto ? 8 : (n.el.classList.contains('sopra') ? 4 : 1); n.el.style.setProperty('--ordine', i); });
+  // L'aperto esce da sotto il PDF: resta sotto mentre scivola fuori e sale sopra a tutti solo alla fine.
+  // Chiudendolo torna subito sotto, così rientra sotto il PDF.
+  lista.forEach(([id], i) => {
+    const n = nodi.get(id), ap = id === aperto, z = n.el.classList.contains('sopra') ? 4 : 1;
+    if (ap && !n.su) {
+      clearTimeout(n.suT); n.el.style.zIndex = n.el.classList.contains('basso') ? 8 : 1;
+      n.suT = setTimeout(() => { if (aperto === id) { n.el.style.zIndex = 8; n.su = true; } }, R.classList.contains('trascina') ? 0 : 360);
+    } else if (!ap) { clearTimeout(n.suT); n.su = false; n.el.style.zIndex = z; }
+  });
 }
 /* ---------- impaginazione: pagina, ingrandimento, foglio ---------- */
 let animT = 0;
