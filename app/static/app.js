@@ -135,7 +135,7 @@ function avviso(v) {
   n.innerHTML = `<div class="icona-n"><svg class="ico" viewBox="0 0 24 24">${ok ? '<path d="m5 12.5 4.5 4.5L19 7.5"/>' : '<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17.5v.01"/>'}</svg></div>
     <div class="corpo"><b>${esc(titolo)}</b>${v.titolo ? `<div class="sotto">${esc(v.titolo)}</div>` : ""}
     ${!ok && v.messaggio ? `<div class="errore-n">${esc(v.messaggio)}</div>` : ""}
-    <div class="azioni-n">${link}<a class="btn piccolo leggero" href="/elaborazioni#registro">Registro</a></div></div>
+    <div class="azioni-n">${link}<a class="btn piccolo leggero" href="/agente#registro">Registro</a></div></div>
     <button type="button" class="chiudi" aria-label="Chiudi">×</button>`;
   n.querySelector(".chiudi").onclick = () => n.remove();
   box.appendChild(n);
@@ -454,7 +454,7 @@ document.addEventListener("click", async e => {
 }, true);
 
 // Raccolte nella barra a sinistra: ricordo quali famiglie hai chiuso
-document.querySelectorAll(".nav-raccolte details[data-famiglia]").forEach(d => {
+document.querySelectorAll(".laterale details[data-famiglia]").forEach(d => {
   const k = "famiglia-" + d.dataset.famiglia, v = localStorage.getItem(k);
   if (v !== null) d.open = v === "1";
   if (d.querySelector("a.attivo")) d.open = true;

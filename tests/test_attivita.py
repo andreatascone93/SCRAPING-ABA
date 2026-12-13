@@ -279,8 +279,81 @@ class Pagine(_ConCartella):
         self.assertIn("Articolo senza PDF", no)
         self.assertIn('<span class="n">3</span>', no)       # i conteggi restano quelli di tutta la vista
         self.assertIn("Azzera", no)
-        self.assertNotIn('class="segmenti"', self.c.get("/libreria?stato=procurare").text)
+        # «Da procurare» e «Da verificare» sono voci della stessa fila (i vecchi indirizzi ci portano lì)
+        proc = self.c.get("/libreria?stato=procurare").text
+        self.assertIn('value="no" checked', proc)
+        self.assertEqual(proc.count('class="scheda-box"'), 1)
+        self.assertIn("Cerco di nuovo i PDF gratuiti?", proc)
+        self.assertNotIn('value="verificare"', h)                # nessuno da verificare: la voce non c'è
+        lib.aggiorna_articolo(lib.articolo(self.uid)["cartella"], {"da_verificare": True})
+        ver = self.c.get("/libreria?stato=verificare").text
+        self.assertIn('value="verificare" checked', ver)
+        self.assertEqual(ver.count('class="scheda-box"'), 1)
         self.assertEqual(self.c.get("/libreria?pdf=boh").text.count('class="scheda-box"'), 3)
+
+    def test_filtri_agente(self):
+        """Riassunto, PDF in italiano e procedura: un segno sulla scheda e un filtro in Libreria."""
+        a = lib.articolo(self.uid)
+        cartella = lib.LIBRERIA / a["cartella"]
+        (cartella / "riassunto.md").write_text("# Riassunto", encoding="utf-8")
+        (cartella / "scheda-procedura.md").write_text("# Scheda", encoding="utf-8")
+        (cartella / "traduzione.md").write_text("vecchia traduzione in testo", encoding="utf-8")
+        meta = lib.leggi_meta(cartella)
+        meta["traduzione"] = {"creato": "2026-12-01T10:00:00"}
+        lib.scrivi_meta(cartella, meta)
+        lib.registra(cartella, meta)
+        a = lib.articolo(self.uid)
+        self.assertEqual((a["ha_riassunto"], a["ha_traduzione"], a["ha_scheda"]), (1, 0, 1))   # la vecchia traduzione non conta
+        (cartella / "Studio").mkdir()
+        (cartella / "Studio" / "italiano.pdf").write_bytes(fai_pdf(["Pagina in italiano"]))
+        meta["traduzione_pdf"] = {"creato": "2026-12-02T10:00:00"}
+        lib.scrivi_meta(cartella, meta)
+        lib.registra(cartella, meta)
+        self.assertEqual(lib.articolo(self.uid)["ha_traduzione"], 1)
+        h = self.c.get("/libreria").text
+        self.assertEqual(h.count('class="segno s-riassunto"'), 1)
+        self.assertEqual(h.count('class="segno s-italiano"'), 1)
+        self.assertEqual(h.count('class="segno s-procedura"'), 1)
+        for filtro in ("riassunto", "traduzione", "procedura"):
+            r = self.c.get(f"/libreria?agente={filtro}").text
+            self.assertEqual(r.count('class="scheda-box"'), 1, filtro)
+            self.assertIn(f'value="{filtro}" checked', r)
+        self.assertEqual(self.c.get("/libreria?agente=riassunto&pdf=no").text.count('class="scheda-box"'), 0)
+        # la vecchia traduzione in testo non si apre più: si torna all'articolo
+        r = self.c.get(f"/lettura/{self.uid}/traduzione", follow_redirects=False)
+        self.assertEqual(r.headers["location"], f"/articolo/{self.uid}")
+        self.assertEqual(self.c.post(f"/api/ia/{self.uid}/traduzione", json={}).status_code, 404)
+        art = self.c.get(f"/articolo/{self.uid}").text
+        self.assertNotIn("Solo abstract", art)
+        self.assertIn("PDF in italiano", art)
+
+    def test_catalogo_vecchio_si_ricostruisce(self):
+        with lib.connetti() as con:
+            con.execute("UPDATE info SET valore = '1' WHERE chiave = 'versione'")
+        self.assertFalse(lib.catalogo_allineato())
+        lib.allinea_catalogo()
+        self.assertTrue(lib.catalogo_allineato())
+        self.assertEqual(len(lib.cerca_articoli()), 3)
+
+    def test_menu_e_dashboard(self):
+        d = self.c.get("/")
+        self.assertEqual(d.status_code, 200, d.text)
+        h = d.text
+        self.assertIn('class="tasto-casa attivo"', h)
+        self.assertNotIn('class="ricerca-grande"', h)            # una Dashboard vera: niente barra di ricerca
+        for voce in ("Sto studiando", "La tua lettura", "Novità dalle riviste", "Pannello utilizzo agente"):
+            self.assertIn(voce, h)
+        nav = h[h.index('<aside class="laterale">'):h.index("</aside>")]
+        ordine = [nav.index(x) for x in ('href="/libreria"', 'class="voce-raccolte"', 'href="/studio"', 'href="/report"',
+                                         'href="/cerca"', 'href="/agente"', 'href="/impostazioni"')]
+        self.assertEqual(ordine, sorted(ordine))
+        for vecchia in ("Riassunti e traduzioni", "Importa PDF", "Da sistemare", "Cerca nuovi articoli", "Tutta la libreria"):
+            self.assertNotIn(vecchia, nav)
+        self.assertEqual(self.c.get("/elaborazioni", follow_redirects=False).headers["location"], "/libreria?agente=riassunto")
+        ag = self.c.get("/agente").text
+        self.assertIn("Il tuo piano Claude", ag)
+        self.assertIn("Riassumi tutta una raccolta", ag)
+        self.assertIn("Importa PDF", self.c.get("/libreria").text)
 
     def test_riassunto_lascia_traccia(self):
         jid = self.c.post(f"/api/ia/{self.uid}/riassunto", json={"lunghezza": "breve"}).json()["lavoro"]
@@ -293,9 +366,10 @@ class Pagine(_ConCartella):
         art = self.c.get(f"/articolo/{self.uid}").text
         self.assertIn("Ultime richieste per questo articolo", art)
         self.assertIn("Estrai la procedura", art)
-        el = self.c.get("/elaborazioni").text
+        el = self.c.get("/agente").text
         self.assertIn("Registro dell'agente", el)
         self.assertIn("Primo articolo con PDF", el)
+        self.assertIn("Primo articolo con PDF", self.c.get("/libreria?agente=riassunto").text)
 
     def test_errore_visibile(self):
         with mock.patch.dict(os.environ, {"ABA_SIMULATO_ERRORE": "non_collegato"}):

@@ -321,7 +321,7 @@ class Pagine(unittest.TestCase):
 
     def test_saluto_col_nome(self):
         impostazioni.salva({"nome": "Giulia"})
-        self.assertIn("Giulia</div>", self.c.get("/").text)
+        self.assertIn("Giulia</h1>", self.c.get("/").text)
 
     def test_copia_di_sviluppo_in_impostazioni(self):
         h = self.c.get("/impostazioni").text

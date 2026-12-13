@@ -57,10 +57,17 @@
 {% endif %}
 {%- endmacro %}
 
+{# Cosa ha già fatto Claude su questo articolo: riassunto, PDF in italiano (stesso impaginato), scheda procedura #}
+{% macro segni_agente(a) -%}
+{% if a.ha_riassunto %}<span class="segno s-riassunto" title="C'è il riassunto">{{ icon('scintilla') }}Riassunto</span>{% endif %}
+  {% if a.ha_traduzione %}<span class="segno s-italiano" title="C'è il PDF tradotto in italiano">{{ icon('traduci') }}In italiano</span>{% endif %}
+  {% if a.ha_scheda %}<span class="segno s-procedura" title="C'è la scheda procedura">{{ icon('documento') }}Procedura</span>{% endif %}
+{%- endmacro %}
+
 {% macro scheda(a, mostra_raccolta=True) -%}
 <div class="scheda-box">{{ tasto_studiare(a, classe='sulla-scheda') }}
 <a class="scheda {{ 'ha-tasto' if not a.da_procurare }}" href="/articolo/{{ a.uid }}">
-  <div class="riga-badge">{{ badge_stato(a) }}
+  <div class="riga-badge">{{ badge_stato(a) }}{{ segni_agente(a) }}
     {% if mostra_raccolta and a.topic and a.topic != 'Da classificare' %}<span class="chip raccolta" style="--h:{{ tinta(a.topic) }}">{{ a.topic }}</span>{% endif %}
   </div>
   <h3>{{ a.title or 'Senza titolo' }}</h3>
@@ -73,21 +80,6 @@
   {% endif %}
   {% if a.tags %}<div class="piede-scheda">{% for t in (a.tags|ordina_tag)[:6] %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}</span>{% endfor %}{% if a.tags|length > 6 %}<span class="muto piccolo">+{{ a.tags|length - 6 }}</span>{% endif %}</div>{% endif %}
 </a></div>
-{%- endmacro %}
-
-{% macro scheda_elaborata(a) -%}
-<div class="scheda">
-  <div class="riga-badge">
-    {% if a.ha_riassunto %}<a class="badge b-oa" href="/lettura/{{ a.uid }}/riassunto">{{ icon('scintilla') }}Riassunto</a>{% endif %}
-    {% if a.ha_traduzione %}<a class="badge b-procurare" href="/lettura/{{ a.uid }}/traduzione">{{ icon('traduci') }}Traduzione</a>{% endif %}
-    <span class="chip raccolta" style="--h:{{ tinta(a.topic) }}">{{ a.topic }}</span>
-  </div>
-  <h3><a href="/lettura/{{ a.uid }}/{{ 'riassunto' if a.ha_riassunto else 'traduzione' }}">{{ a.title }}</a></h3>
-  <div class="autori">{{ autori_breve(a.authors) }}</div>
-  <div class="fonte">{% if a.year %}<span>{{ a.year }}</span> · {% endif %}<span class="rivista">{{ a.journal }}</span></div>
-  <div class="piede-scheda"><span class="muto piccolo">Aggiornato il {{ (a.elaborato_il or '')[8:10] }}/{{ (a.elaborato_il or '')[5:7] }}</span>
-    <a class="btn piccolo leggero" style="margin-left:auto" href="/articolo/{{ a.uid }}">Scheda articolo</a></div>
-</div>
 {%- endmacro %}
 
 {% macro vuoto(icona, titolo, testo) -%}
