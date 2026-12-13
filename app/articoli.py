@@ -260,6 +260,29 @@ def rinomina_dopo_verifica(cartella_art: Path) -> str | None:
     return nuovo
 
 
+# Da quando l'app dà ai file di ARTICOLI il nome col titolo (PR 9): i file importati prima restano come sono.
+NOMI_COL_TITOLO_DAL = "2026-12-12T18:00:00"
+
+
+def rinomina_verificati() -> int:
+    """Una volta all'avvio: gli articoli "da verificare" confermati a mano prima che la rinomina ci fosse (o mentre
+    l'app era ferma) e il cui file in ARTICOLI ha ancora il nome con cui era arrivato prendono il nome col titolo.
+    Solo quelli importati da quando i nomi col titolo esistono: i nomi scelti da Andrea prima restano."""
+    if cartella() is None or not lib.disponibile():
+        return 0
+    n = 0
+    for m in sorted(lib.LIBRERIA.rglob(lib.META_FILE)):
+        try:
+            meta = lib.leggi_meta(m.parent)
+            if (meta.get("match") == "Confermato manualmente" and not meta.get("da_verificare")
+                    and meta.get("articoli_file") and meta.get("articoli_file") == meta.get("original_filename")
+                    and str(meta.get("imported_at") or "") >= NOMI_COL_TITOLO_DAL):
+                n += rinomina_dopo_verifica(m.parent) != meta["articoli_file"]
+        except Exception:
+            log.exception("ARTICOLI: non riesco a rinominare %s", m.parent)
+    return n
+
+
 def allinea(avanzamento=None) -> dict:
     """Mette in ARTICOLI tutti gli articoli della libreria che hanno il PDF e non ci sono mai stati."""
     if cartella() is None or not lib.disponibile():
@@ -379,6 +402,11 @@ def sorveglia(ogni: float = 120.0, primo: float = 20.0) -> threading.Thread:
                     log.info("ARTICOLI: copiati %d articoli che mancavano", r["copiati"])
         except Exception:
             log.exception("ARTICOLI: allineamento non riuscito")
+        try:
+            if cartella() is not None and (n := rinomina_verificati()):
+                log.info("ARTICOLI: rinominati %d articoli verificati a mano", n)
+        except Exception:
+            log.exception("ARTICOLI: rinomina dei verificati non riuscita")
         while True:
             try:
                 controlla()
