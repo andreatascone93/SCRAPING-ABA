@@ -198,6 +198,17 @@ class Lettura(unittest.TestCase):
                                                      dict(lettura.tutte()[f"l-{ms(d2)}-p2"], finito=False)])["completo"])
         self.assertEqual(self.c.get("/api/lettura/copertura/sconosciuto").status_code, 404)
 
+    def test_letto_tutto_fino_alla_bibliografia(self):
+        import liste
+        d = datetime(2026, 12, 10, 9)
+        # letto fino a pagina 11 di 13, senza segno «finito»: incompleto finché non si sa dov'è la bibliografia
+        s = self.sessione(d, finito=False, pagina_max=10, npag=13, sid=f"l-{ms(d)}-b1")
+        self.c.put("/api/lettura", json=s)
+        self.assertFalse(liste.letti()[0]["finito"])
+        self.c.put("/api/lettura", json=dict(s, ultima_utile=10, t=s["t"] + 1))
+        self.assertTrue(liste.letti()[0]["finito"])
+        self.assertIn("Letto tutto", self.c.get("/studio?f=letti").text)
+
     def test_pagine(self):
         r = self.c.get("/studio/dati")
         self.assertEqual(r.status_code, 200)

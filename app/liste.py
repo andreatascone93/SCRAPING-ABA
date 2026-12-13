@@ -77,15 +77,24 @@ def letti() -> list[dict]:
         x["npag"] = max(x["npag"], s.get("npag") or 0)
         if m["ppm"]:
             x["ppm"].append(m["ppm"])
+    sessioni = [s for s in lettura.tutte().values() if s.get("stato") == "finita"]
     out = []
     for x in per_uid.values():
+        # letto tutto anche se le pagine lette in più volte (o fino alla bibliografia) coprono l'articolo
+        cop = lettura.copertura(x["uid"], sessioni)
+        x["finito"] = x["finito"] or cop["completo"]
+        if not x["finito"] and cop.get("ultima") is not None:
+            x["fino_a"] = len([p for p in cop["lette"] if p <= cop["ultima"]]) / (cop["ultima"] + 1)
         a = lib.articolo(x["uid"])
         if not a:                     # articolo tolto dalla libreria
             continue
         x["ppm"] = round(sum(x["ppm"]) / len(x["ppm"])) if x["ppm"] else None
         x["versioni"] = sorted(x["versioni"])
         x["quando"] = datetime.fromtimestamp(x["ultima"] / 1000)
-        x["fino_a"] = 1.0 if x["finito"] else (min(1.0, (x["pagina_max"] + 1) / x["npag"]) if x["npag"] else None)
+        if x["finito"]:
+            x["fino_a"] = 1.0
+        elif "fino_a" not in x:
+            x["fino_a"] = min(1.0, (x["pagina_max"] + 1) / x["npag"]) if x["npag"] else None
         out.append({**a, **x})
     out.sort(key=lambda x: -x["ultima"])
     return out
