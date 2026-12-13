@@ -89,7 +89,7 @@ def main() -> None:
     finestra = webview.create_window("Postilla", URL, width=1380, height=900, min_size=(960, 640),
                                      background_color="#f6f5f2", text_select=True, localization=ITALIANO,
                                      js_api=sidecar.Ponte("mac", URL))
-    finestra.events.closed += lambda: sidecar.Ponte("mac", URL).chiudi_ipad()   # si chiude anche il taccuino
+    finestra.events.closed += lambda: (sidecar.Ponte("mac", URL).chiudi_ipad(), None)[1]   # si chiude anche il taccuino (None: pywebview vuole un valore «hashable»)
     threading.Thread(target=chiedi_prima_di_chiudere, args=(finestra,), daemon=True).start()
     webview.start(all_avvio, private_mode=False, localization=ITALIANO)
 

@@ -9,6 +9,7 @@
   <key>CFBundleShortVersionString</key><string>2.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>ABA Libreria</string>
+  <key>LSHasLocalizedDisplayName</key><true/>
   <key>CFBundleIconFile</key><string>icona</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
