@@ -17,8 +17,12 @@ let sganciato = false;
 if (SOLO) R.classList.add('solo-foglio');
 const VERSIONI = { or: R.dataset.vOr || '', it: R.dataset.vIt || '' };
 const FW = 600, FSEG = 780;             // foglio: larghezza logica e altezza di un "pezzo" (Allunga ne aggiunge uno)
-const PEN = ['#1d1d1f', '#1f4fbf', '#c62828', '#1b7a4a'], HL = ['#ffd60a', '#7ee081', '#ff8fb1', '#7cc8ff'];
-const NOMI_PEN = ['nero', 'blu', 'rosso', 'verde'], NOMI_HL = ['giallo', 'verde', 'rosa', 'azzurro'];
+const PEN = ['#1d1d1f', '#1f4fbf', '#c62828', '#1b7a4a'];
+// evidenziatore: i pastelli del tema (limone, menta, rosa, cielo), stesi "a moltiplica" così il testo resta nero
+const HL = ['#ffe57f', '#a6e8c8', '#ffb3c8', '#a9d4ff'], HL_PASTELLI = new Set(HL);
+const NOMI_PEN = ['nero', 'blu', 'rosso', 'verde'], NOMI_HL = ['giallo', 'menta', 'rosa', 'azzurro'];
+// post-it: un pastello a caso tra quelli del tema
+const COLORI_POSTIT = ['#ffe57f', '#a6e8c8', '#ffc9a6', '#ffb3c8', '#cdbcff', '#a9d4ff'];
 const PSZ = [1.1, 1.9, 3.2], HSZ = [9, 13, 18];
 const ZMAX = 3, MAX_LUNGHEZZA = 8;
 const MAX_AREA = 8e6;                   // pixel per tela: oltre, Safari sull'iPad può smettere di disegnare
@@ -34,10 +38,11 @@ const salvaPref = () => {
   try { localStorage.setItem(PREF, JSON.stringify(P)); } catch (e) { /* niente spazio: pazienza */ }
 };
 if (SOLO) Object.assign(P, { foglio: true, affianca: false });
+if (P.tool === 'ast') P.tool = 'pen';             // l'asterisco vale per un tocco solo
 
 /* ---------- stato ---------- */
-let D = { superfici: {}, fogli: {}, ultima: null };   // gli appunti di questo articolo
-let sporchi = new Set();                              // cosa non è ancora arrivato al Mac: 's|chiave', 'f|pagina', 'u'
+let D = { superfici: {}, fogli: {}, ultima: null, postit: {} };   // gli appunti di questo articolo
+let sporchi = new Set();                              // cosa non è ancora arrivato al Mac: 's|chiave', 'f|pagina', 'n|postit', 'u'
 let pagina = 0, ver = 'or', npag = 0, dim = { w: 612, h: 792 };
 const docs = { or: null, it: null };
 const vista = { z: 1, x: 0, y: 0, w: 0, h: 0 };
@@ -107,7 +112,7 @@ function tratto(ctx, s, extra) {
   const p = extra && extra.length ? s.p.concat(extra) : s.p;
   if (!p.length) return;
   if (s.t === 'hl') {
-    ctx.strokeStyle = rgba(s.c, 0.42); ctx.lineWidth = s.w; ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = HL_PASTELLI.has(s.c) ? rgba(s.c, 0.92) : rgba(s.c, 0.42); ctx.lineWidth = s.w; ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]);
     if (p.length === 1) ctx.lineTo(p[0][0] + 0.5, p[0][1]);
     for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0], p[i][1]);
@@ -145,7 +150,7 @@ function mostra(sf) {
 const pianifica = sf => { if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; mostra(sf); }); };
 // Sul Mac il trackpad e il mouse sfogliano e spostano la pagina; scrive la Pencil (anche via Sidecar),
 // oppure anche il mouse se è attivo «scrive anche il dito».
-const puoScrivere = e => e.pointerType === 'pen' || (e.pointerType === 'mouse' && e.button === 0 && (pennaMacOra() || P.dito))
+const puoScrivere = e => e.pointerType === 'pen' || (P.tool === 'ast' && e.pointerType === 'mouse' && e.button === 0) || (e.pointerType === 'mouse' && e.button === 0 && (pennaMacOra() || P.dito))
   || (e.pointerType === 'touch' && P.dito && tocchi.size <= 1);
 // Sull'iPad la Pencil arriva in modo affidabile dagli eventi "touch" (touchType 'stylus', con la forza):
 // gli eventi "pointer" della Pencil a volte si perdono (per esempio con Scribble attivo) e il tratto resta a metà.
@@ -185,7 +190,8 @@ function interrompiTratto() { if (vivo) { const sf = vivo.sf; vivo = null; mostr
 // Le tre fasi di un tratto, uguali per Pencil (pointer o touch), mouse e dito. `id` distingue i contatti.
 function inizia(sf, id, tipo, x, y, pr) {
   if (vivo || gomma) termina(vivo ? vivo.id : gomma.id);        // un tratto rimasto aperto (fine persa): lo chiudo
-  chiudiPop();
+  chiudiPop(); chiudiTavolozza();
+  if (P.tool === 'ast') { if (sf === sPag) nuovoAsterisco(coord(sf, x, y, pr)); return; }
   if (P.tool === 'er') { gomma = { sf, id, key: sf.chiave(), via: [] }; cancellaA(sf, coord(sf, x, y, pr)); return; }
   const hl = P.tool === 'hl';
   vivo = { sf, id, tipo, prev: null, s: { t: hl ? 'hl' : 'pen', c: hl ? HL[P.col.hl] : PEN[P.col.pen], w: hl ? HSZ[P.size.hl] : PSZ[P.size.pen], p: [coord(sf, x, y, pr)] } };
@@ -263,7 +269,8 @@ function applica(a, inverti) {
   const togli = inverti ? a.add : a.via, metti = inverti ? a.via : a.add;
   imposta(a.key, tratti(a.key).filter(s => !togli.includes(s)).concat(metti));
   const [tipo, v, n] = a.key.split(':');
-  if (tipo === 'p' && (v !== ver || +n !== pagina)) { if (v !== ver) versione(v, +n); else vaiA(+n); }
+  if (tipo === 'n') { const q = D.postit[v]; if (q && !q.via && q.pagina !== pagina) vaiA(q.pagina); else ridisegnaNote(v); }
+  else if (tipo === 'p' && (v !== ver || +n !== pagina)) { if (v !== ver) versione(v, +n); else vaiA(+n); }
   else if (tipo === 's' && +v !== pagina) vaiA(+v);
   else { disegnaBase(sPag); disegnaBase(sFog); }
   segni();
@@ -273,17 +280,178 @@ function ripeti() { const a = redo.pop(); if (a) { applica(a, false); undo.push(
 $('#annulla').onclick = annulla;
 $('#ripeti').onclick = ripeti;
 
-/* ---------- strumenti ---------- */
+/* ---------- strumenti: un tasto unico (la tavolozza si apre al tocco e si richiude dopo la scelta) ---------- */
+const ICO_TOOL = { pen: '[data-tool=pen] svg', hl: '[data-tool=hl] svg', er: '[data-tool=er] svg' };
+let toolPrima = 'pen';                                   // lo strumento a cui si torna dopo aver messo un asterisco
 function disegnaColori() {
   const hl = P.tool === 'hl', lista = hl ? HL : PEN, nomi = hl ? NOMI_HL : NOMI_PEN, att = P.col[hl ? 'hl' : 'pen'];
-  $('#colori').innerHTML = lista.map((c, i) => `<button type="button" class="tb sw" data-col="${i}" aria-label="Colore ${nomi[i]}" aria-pressed="${i === att}" style="--c:${c}"${P.tool === 'er' ? ' disabled' : ''}><i></i></button>`).join('');
-  $$('[data-sz]').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.sz === P.size[hl ? 'hl' : 'pen'])); b.disabled = P.tool === 'er'; });
+  const spento = P.tool === 'er' || P.tool === 'ast';
+  $('#colori').innerHTML = lista.map((c, i) => `<button type="button" class="tb sw" data-col="${i}" aria-label="Colore ${nomi[i]}" aria-pressed="${i === att}" style="--c:${c}"${spento ? ' disabled' : ''}><i></i></button>`).join('');
+  $$('[data-sz]').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.sz === P.size[hl ? 'hl' : 'pen'])); b.disabled = spento; });
   $$('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === P.tool)));
+  // il tasto unico mostra lo strumento e il colore in uso
+  const t = P.tool === 'ast' ? toolPrima : P.tool, ico = $('#pop-tavolozza ' + ICO_TOOL[t]);
+  $('#t-ico').innerHTML = ico ? ico.outerHTML : '';
+  const col = t === 'er' ? 'transparent' : t === 'hl' ? HL[P.col.hl] : PEN[P.col.pen];
+  $('#t-col').style.background = col; $('#t-col').hidden = t === 'er';
+  $('#tavolozza').classList.toggle('in-uso', P.tool !== 'ast');
 }
-$$('[data-tool]').forEach(b => b.onclick = () => { P.tool = b.dataset.tool; disegnaColori(); salvaPref(); });
-$('#colori').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (!b) return; P.col[P.tool === 'hl' ? 'hl' : 'pen'] = +b.dataset.col; disegnaColori(); salvaPref(); });
-$$('[data-sz]').forEach(b => b.onclick = () => { P.size[P.tool === 'hl' ? 'hl' : 'pen'] = +b.dataset.sz; disegnaColori(); salvaPref(); });
+function scegliTool(t) {
+  if (t === 'ast') { if (P.tool === 'ast') { P.tool = toolPrima; } else { toolPrima = P.tool; P.tool = 'ast'; avviso('Tocca il testo con la penna dove vuoi l\'asterisco', 2500); } }
+  else P.tool = t;
+  disegnaColori(); salvaPref();
+}
+$$('[data-tool]').forEach(b => b.onclick = () => { scegliTool(b.dataset.tool); if (b.dataset.tool === 'er') chiudiTavolozza(); });
+$('#colori').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (!b) return; P.col[P.tool === 'hl' ? 'hl' : 'pen'] = +b.dataset.col; disegnaColori(); salvaPref(); chiudiTavolozza(); });
+$$('[data-sz]').forEach(b => b.onclick = () => { P.size[P.tool === 'hl' ? 'hl' : 'pen'] = +b.dataset.sz; disegnaColori(); salvaPref(); chiudiTavolozza(); });
+function chiudiTavolozza() { const p = $('#pop-tavolozza'); if (p && !p.hidden) { p.hidden = true; $('#tavolozza').setAttribute('aria-expanded', 'false'); } }
+$('#tavolozza').onclick = () => {
+  if (!$('#pop-tavolozza').hidden) { chiudiTavolozza(); return; }
+  if (P.tool === 'ast') { P.tool = toolPrima; disegnaColori(); }
+  apriPop('#pop-tavolozza', $('#tavolozza'));
+  const p = $('#pop-tavolozza'), r = $('#tavolozza').getBoundingClientRect();
+  p.style.left = Math.max(12, Math.min(innerWidth - p.offsetWidth - 12, r.left - 8)) + 'px';
+  $('#tavolozza').setAttribute('aria-expanded', 'true');
+};
 
+/* ---------- asterischi e post-it ---------- */
+// Un asterisco messo con la penna sulla pagina apre un post-it accanto al PDF, alla sua altezza:
+// a sinistra se l'asterisco è nella metà sinistra, a destra altrimenti. Uno solo aperto per volta;
+// gli altri restano infilati sotto il PDF, con un pezzetto in vista. Con l'iPad in verticale il post-it
+// aperto occupa l'ultimo terzo dello schermo e il PDF si può far scorrere sopra.
+const PEEK = 20, PW0 = 270, PH0 = 240, TESTA = 34;
+let aperto = null;
+const nodi = new Map();                                  // id -> { ast, el, cv, sf }
+const SVG_AST = () => $('.tb.ast svg').outerHTML;
+const postitDi = n => Object.entries(D.postit || {}).filter(([, v]) => !v.via && v.pagina === n).sort((a, b) => a[1].y - b[1].y);
+const quantiPostit = () => Object.values(D.postit || {}).filter(v => !v.via).length;
+const inVerticale = () => !SOLO && stage.clientWidth < stage.clientHeight;
+const altezzaBasso = H => Math.round(Math.max(180, Math.min(H * 0.7, (P.pb || 1 / 3) * H)));
+const pannelloBasso = () => !!aperto && inVerticale();
+function nuovoAsterisco(q) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const gia = postitDi(pagina).map(([, v]) => v.c), scelte = COLORI_POSTIT.filter(c => c !== gia[gia.length - 1]);
+  D.postit[id] = { pagina, x: q[0], y: q[1], c: scelte[Math.floor(Math.random() * scelte.length)], w: PW0, h: PH0, t: Date.now() };
+  cambiato('n|' + id);
+  P.tool = toolPrima; disegnaColori(); salvaPref();
+  apriPostit(id, true);
+  segni();
+}
+function apriPostit(id, nuovo) {
+  aperto = id;
+  const v = D.postit[id];
+  if (inVerticale() && v) {                               // porto l'asterisco sopra il pannello
+    const m = misure(), s = vista.w / dim.w, libero = m.H - altezzaBasso(m.H);
+    vista.y = libero * 0.38 - v.y * s;
+  }
+  impagina();
+  if (nuovo && nodi.get(id)) nodi.get(id).el.classList.add('nuovo');
+}
+function chiudiPostit() { if (!aperto) return; aperto = null; impagina(); }
+function tocca(el, fn) {                                 // un tocco con dito, mouse o Pencil (la Pencil arriva come touch)
+  let g = null, ultimo = 0;
+  const fai = e => { const t = performance.now(); if (t - ultimo < 350) return; ultimo = t; fn(e); };
+  el.addEventListener('pointerdown', e => { if (e.pointerType === 'pen' && STILO_TOUCH) return; e.stopPropagation(); g = { x: e.clientX, y: e.clientY }; });
+  el.addEventListener('pointerup', e => { if (!g) return; const ok = Math.hypot(e.clientX - g.x, e.clientY - g.y) < 12; g = null; if (ok) fai(e); });
+  el.addEventListener('touchstart', e => { const t = [...e.changedTouches].find(t => t.touchType === 'stylus'); if (!t) return; e.preventDefault(); e.stopPropagation(); g = { x: t.clientX, y: t.clientY }; ultimaPenna = performance.now(); }, { passive: false });
+  el.addEventListener('touchend', e => { const t = [...e.changedTouches].find(t => t.touchType === 'stylus'); if (!t || !g) return; const ok = Math.hypot(t.clientX - g.x, t.clientY - g.y) < 12; g = null; if (ok) fai(e); });
+  el.addEventListener('click', e => { if (e.detail === 0) fai(e); });   // tastiera
+}
+function trascinaDa(el, inizio, muovi, fine) {           // trascinamento con dito, mouse o Pencil
+  let g = null;
+  const su = (x, y) => { g = { x, y, dati: inizio() }; R.classList.add('trascina'); };
+  const va = (x, y) => { if (g) muovi(g.dati, x - g.x, y - g.y); };
+  const giu = () => { if (g) { R.classList.remove('trascina'); fine(g.dati); g = null; } };
+  el.addEventListener('pointerdown', e => { if (e.pointerType === 'pen' && STILO_TOUCH) return; e.preventDefault(); e.stopPropagation(); try { el.setPointerCapture(e.pointerId); } catch (x) { /* */ } su(e.clientX, e.clientY); });
+  el.addEventListener('pointermove', e => { if (!(e.pointerType === 'pen' && STILO_TOUCH)) va(e.clientX, e.clientY); });
+  el.addEventListener('pointerup', giu); el.addEventListener('pointercancel', giu);
+  el.addEventListener('touchstart', e => { const t = [...e.changedTouches].find(t => t.touchType === 'stylus'); if (!t) return; e.preventDefault(); e.stopPropagation(); su(t.clientX, t.clientY); }, { passive: false });
+  el.addEventListener('touchmove', e => { const t = [...e.changedTouches].find(t => t.touchType === 'stylus'); if (t) { e.preventDefault(); va(t.clientX, t.clientY); } }, { passive: false });
+  el.addEventListener('touchend', e => { if ([...e.changedTouches].some(t => t.touchType === 'stylus')) giu(); });
+}
+function creaNodo(id) {
+  const ast = document.createElement('button');
+  ast.type = 'button'; ast.className = 'asterisco'; ast.innerHTML = SVG_AST();
+  ast.setAttribute('aria-label', 'Asterisco: apri o nascondi il suo post-it');
+  tocca(ast, () => { if (aperto === id) chiudiPostit(); else apriPostit(id); });
+  const el = document.createElement('div');
+  el.className = 'postit';
+  el.innerHTML = `<div class="pi-testa"><span class="pi-ast">${SVG_AST()}</span><span class="pi-tit">Post-it</span>
+    <button type="button" class="pi-via" aria-label="Elimina il post-it e il suo asterisco"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button>
+    <button type="button" class="pi-chiudi" aria-label="Nascondi il post-it sotto il PDF"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="pi-carta"><canvas aria-label="Scrivi sul post-it"></canvas></div>
+    <button type="button" class="pi-angolo" aria-label="Trascina per ingrandire o rimpicciolire il post-it"><i></i></button>
+    <button type="button" class="pi-velo" aria-label="Apri il post-it"></button>`;
+  const cv = el.querySelector('canvas'), sf = superficie(cv, () => 'n:' + id, PW0);
+  collegaInchiostro(sf, cv);
+  tocca(el.querySelector('.pi-velo'), () => apriPostit(id));
+  tocca(el.querySelector('.pi-chiudi'), () => chiudiPostit());
+  tocca(el.querySelector('.pi-via'), () => eliminaPostit(id));
+  trascinaDa(el.querySelector('.pi-angolo'), () => {
+    const v = D.postit[id], r = el.getBoundingClientRect(), st = stage.getBoundingClientRect();
+    return { w: r.width, h: r.height, left: r.left - st.left, top: r.top - st.top, basso: el.classList.contains('basso'), H: st.height, W: st.width };
+  }, (g, dx, dy) => {
+    if (g.basso) { P.pb = Math.max(0.2, Math.min(0.7, (g.h - dy) / g.H)); impagina(); return; }
+    g.nw = Math.max(170, Math.min(g.W - g.left - 6, g.w + dx)); g.nh = Math.max(150, Math.min(g.H - g.top - 6, g.h + dy));
+    el.style.left = g.left + 'px'; el.style.width = g.nw + 'px'; el.style.height = g.nh + 'px';
+    dimensionaNota(id, g.nw, g.nh);
+  }, g => {
+    if (g.basso) { salvaPref(); return; }
+    if (g.nw) { Object.assign(D.postit[id], { w: Math.round(g.nw), h: Math.round(g.nh), t: Date.now() }); cambiato('n|' + id); }
+    posizionaPostit();
+  });
+  $('#asterischi').appendChild(ast); $('#postit-strato').appendChild(el);
+  const n = { ast, el, cv, sf, w: 0, h: 0 };
+  nodi.set(id, n);
+  return n;
+}
+function dimensionaNota(id, w, h) {
+  const n = nodi.get(id); if (!n) return;
+  const cw = Math.max(10, Math.round(w - 5)), ch = Math.max(10, Math.round(h - TESTA - 5));
+  if (n.w === cw && n.h === ch) return;
+  n.w = cw; n.h = ch; n.sf.LW = cw;                        // 1 unità = 1 pixel del post-it: ingrandire dà più spazio, non scrittura più grande
+  dimensiona(n.sf, cw, ch);
+}
+function ridisegnaNote(id) { const n = nodi.get(id); if (n) disegnaBase(n.sf); }
+function eliminaPostit(id) {
+  const prima = D.postit[id]; if (!prima) return;
+  D.postit[id] = { via: true, t: Date.now() }; cambiato('n|' + id);
+  if (aperto === id) aperto = null;
+  impagina(); segni();
+  avviso('Post-it eliminato', 6000, ['Annulla', () => { D.postit[id] = Object.assign({}, prima, { t: Date.now() }); cambiato('n|' + id); apriPostit(id); segni(); }]);
+}
+function posizionaPostit(m = misure()) {
+  if (SOLO || pagina < 0) return;
+  const lista = postitDi(pagina), qui = new Set(lista.map(([id]) => id));
+  for (const [id, n] of nodi) if (!qui.has(id)) { n.ast.remove(); n.el.remove(); nodi.delete(id); }
+  if (aperto && !qui.has(aperto)) aperto = null;
+  const s = vista.w / dim.w, destra = m.aperto ? m.W - m.fw : m.W;
+  for (const [id, v] of lista) {
+    const n = nodi.get(id) || creaNodo(id), sx = v.x < dim.w / 2, ap = id === aperto, el = n.el;
+    n.ast.style.left = (v.x / dim.w * 100) + '%'; n.ast.style.top = (v.y / dim.h * 100) + '%';
+    n.ast.classList.toggle('attivo', ap);
+    el.style.setProperty('--c', v.c);
+    el.classList.toggle('aperto', ap); el.classList.toggle('sx', sx); el.classList.toggle('dx', !sx);
+    el.classList.toggle('basso', ap && m.basso > 0);
+    el.querySelector('.pi-tit').textContent = `Post-it · pagina ${v.pagina + 1}`;
+    let left, top, w, h, sopra = ap;
+    if (ap && m.basso) { w = m.W - 16; h = m.basso - 8; left = 8; top = m.H - m.basso; }
+    else {
+      w = Math.min(v.w, destra - 12); h = Math.min(v.h, m.H - 16);
+      top = Math.max(8, Math.min(m.H - h - 8, vista.y + v.y * s - 26));
+      if (ap) left = sx ? Math.max(6, vista.x - w - 14) : Math.min(destra - w - 6, vista.x + vista.w + 14);
+      // chiuso: infilato sotto il PDF, sporge solo un pezzetto verso l'esterno.
+      // Se il PDF arriva al bordo dello schermo resta una linguetta sul bordo, sopra il PDF.
+      else if (sx) { left = vista.x - PEEK; if (left < 0) { left = 0; w = PEEK + 4; sopra = true; } }
+      else { left = vista.x + vista.w + PEEK - w; if (vista.x + vista.w + PEEK > destra) { left = destra - PEEK - 4; w = PEEK + 4; sopra = true; } }
+    }
+    el.classList.toggle('sopra', sopra && !ap);
+    el.style.left = left + 'px'; el.style.top = top + 'px'; el.style.width = w + 'px'; el.style.height = h + 'px';
+    dimensionaNota(id, w, h);
+  }
+  // quelli più in basso sopra quelli più in alto; l'aperto sopra a tutti
+  lista.forEach(([id], i) => { const n = nodi.get(id); n.el.style.zIndex = id === aperto ? 8 : (n.el.classList.contains('sopra') ? 4 : 1); n.el.style.setProperty('--ordine', i); });
+}
 /* ---------- impaginazione: pagina, ingrandimento, foglio ---------- */
 let animT = 0;
 function senzaAnimazione() { R.classList.add('trascina'); clearTimeout(animT); animT = setTimeout(() => R.classList.remove('trascina'), 140); }
@@ -292,7 +460,8 @@ function misure() {
   const W = stage.clientWidth, H = stage.clientHeight, pad = W < 700 ? 10 : 22, fw = larghezzaFoglio(W), aperto = SOLO || (!!P.foglio && !sganciato);
   const spazio = aperto && P.affianca ? W - fw : W;
   const s0 = Math.max(0.05, Math.min((spazio - pad * 2) / dim.w, (H - pad * 2) / dim.h));
-  return { W, H, pad, fw, aperto, s0 };
+  const basso = pannelloBasso() ? altezzaBasso(H) : 0;   // iPad in verticale: il post-it aperto copre l'ultimo terzo
+  return { W, H, pad, fw, aperto, s0, basso };
 }
 function posizioneBase(m) {
   let x = (m.W - vista.w) / 2;
@@ -300,14 +469,20 @@ function posizioneBase(m) {
   return { x, y: Math.max(m.pad, (m.H - vista.h) / 2) };
 }
 function limita(m = misure()) {
-  if (vista.z <= 1.001) { Object.assign(vista, posizioneBase(m)); return; }
+  const H = m.H - m.basso;                              // con il post-it in basso, la pagina scorre nello spazio sopra
+  if (vista.z <= 1.001 && !m.basso) { Object.assign(vista, posizioneBase(m)); return; }
+  if (vista.z <= 1.001) {
+    vista.x = posizioneBase(m).x;
+    vista.y = vista.h + m.pad * 2 <= H ? (H - vista.h) / 2 : Math.min(m.pad, Math.max(H - vista.h - m.pad, vista.y));
+    return;
+  }
   const destra = m.aperto ? m.W - m.fw : m.W;          // ingrandito: si può portare ogni parte della pagina accanto al foglio
   if (vista.w + m.pad * 2 <= destra) vista.x = (destra - vista.w) / 2;
   else vista.x = Math.min(m.pad, Math.max(destra - vista.w - m.pad, vista.x));
-  if (vista.h + m.pad * 2 <= m.H) vista.y = (m.H - vista.h) / 2;
-  else vista.y = Math.min(m.pad, Math.max(m.H - vista.h - m.pad, vista.y));
+  if (vista.h + m.pad * 2 <= H) vista.y = (H - vista.h) / 2;
+  else vista.y = Math.min(m.pad, Math.max(H - vista.h - m.pad, vista.y));
 }
-const posiziona = () => { pw.style.transform = `translate(${vista.x}px,${vista.y}px)`; };
+const posiziona = () => { pw.style.transform = `translate(${vista.x}px,${vista.y}px)`; posizionaPostit(); };
 function impagina(cima) {
   const m = misure(); if (!m.W || !m.H || pagina < 0) return;
   vista.w = dim.w * m.s0 * vista.z; vista.h = dim.h * m.s0 * vista.z;
@@ -323,6 +498,7 @@ function impagina(cima) {
   paper.style.height = alto + 'px';
   dimensiona(sFog, larga, alto);
   carta();
+  posizionaPostit(m);
   $('#zoom').textContent = Math.round(vista.z * 100) + '%';
   rendiPresto();
 }
@@ -448,7 +624,7 @@ async function vaiA(n, forza) {
   const cambia = n !== pagina;
   pagina = n; dim = { w: vp.width, h: vp.height }; sPag.LW = vp.width;
   if (cambia) {
-    shb.scrollTop = 0;
+    shb.scrollTop = 0; aperto = null;
     pw.classList.add('cambia'); setTimeout(() => pw.classList.remove('cambia'), 160);
     const vecchia = boxPdf.firstChild; boxPdf.replaceChildren(); butta(vecchia);
   }
@@ -512,12 +688,13 @@ function testi() {
 }
 function pagineConSegni() {
   const s = new Set();
-  for (const [k, v] of Object.entries(D.superfici)) if (v && v.tratti && v.tratti.length) s.add(+k.split(':').pop());
+  for (const [k, v] of Object.entries(D.superfici)) if (v && v.tratti && v.tratti.length && !k.startsWith('n:')) s.add(+k.split(':').pop());
+  for (const v of Object.values(D.postit || {})) if (!v.via) s.add(v.pagina);
   return s;
 }
 function segni() {
-  const tot = pagineConSegni().size;
-  $('#conta').textContent = tot ? `Appunti su ${tot} ${tot === 1 ? 'pagina' : 'pagine'}` : 'Ancora nessun appunto';
+  const tot = pagineConSegni().size, np = quantiPostit();
+  $('#conta').textContent = (tot ? `Appunti su ${tot} ${tot === 1 ? 'pagina' : 'pagine'}` : np ? '' : 'Ancora nessun appunto') + (np ? `${tot ? ' · ' : ''}${np} post-it` : '');
   $('#ling-d').hidden = !tratti('s:' + pagina).length;
 }
 function ricordaUltima() {
@@ -605,7 +782,7 @@ const comeDito = e => e.pointerType === 'touch' || (e.pointerType === 'mouse' &&
 stage.addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen') { ultimaPenna = performance.now(); return; }
   if (!comeDito(e) || pennaVicina()) return;                        // mentre scrivi, il palmo non fa niente
-  if (e.target.closest('button, a, .mini-mazzo, .sh-head, .sh-foot')) return;
+  if (e.target.closest('button, a, .mini-mazzo, .sh-head, .sh-foot, .postit')) return;
   tocchi.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const nelFoglio = !!e.target.closest('#sheet');
   if (tocchi.size === 2 && !nelFoglio) { avviaPizzico(); return; }
@@ -619,9 +796,10 @@ window.addEventListener('pointermove', e => {
   const t = tocchi.get(e.pointerId); if (!t) return;
   t.x = e.clientX; t.y = e.clientY;
   if (pizzico) { muoviPizzico(); return; }
-  if (gesto && gesto.id === e.pointerId && gesto.dove === 'pagina' && vista.z > 1.001) {
+  const scorre = gesto && gesto.dove === 'pagina' && vista.z <= 1.001 && pannelloBasso();   // in verticale col post-it: su e giù
+  if (gesto && gesto.id === e.pointerId && gesto.dove === 'pagina' && (vista.z > 1.001 || scorre)) {
     const dx = e.clientX - gesto.x, dy = e.clientY - gesto.y;
-    if (!gesto.mosso && Math.hypot(dx, dy) > 6) { gesto.mosso = true; R.classList.add('trascina'); }
+    if (!gesto.mosso && (scorre ? Math.abs(dy) > 6 && Math.abs(dy) > Math.abs(dx) : Math.hypot(dx, dy) > 6)) { gesto.mosso = true; R.classList.add('trascina'); }
     if (gesto.mosso) { vista.x = gesto.vx + dx; vista.y = gesto.vy + dy; limita(); posiziona(); }
   }
 }, { passive: true });
@@ -704,7 +882,7 @@ function apriPop(id, ancora, sopra) {
   p.style.top = (sopra ? Math.max(12, r.top - h - 8) : r.bottom + 8) + 'px';
 }
 function chiudiPop() { let c = false; $$('.pop').forEach(p => { if (!p.hidden) { p.hidden = true; c = true; } }); return c; }
-document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop, #altro, #vai')) chiudiPop(); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop, #altro, #vai, #tavolozza')) { chiudiPop(); $('#tavolozza').setAttribute('aria-expanded', 'false'); } });
 $('#altro').onclick = () => { if ($('#pop-menu').hidden) apriPop('#pop-menu', $('#altro')); else chiudiPop(); };
 function tocco() { $('#c-fog').style.touchAction = P.dito ? 'none' : ''; shb.style.touchAction = P.dito ? 'none' : ''; }
 $('#dito').onchange = e => {
@@ -726,7 +904,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' || e.key === 'PageDown') vaiA(pagina + 1);
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp') vaiA(pagina - 1);
   else if ((e.key === 't' || e.key === 'T') && HA_IT) scambia();
-  else if (e.key === 'Escape') { if (!chiudiPop()) { if (R.classList.contains('immersivo')) R.classList.remove('immersivo'); else if (P.foglio) foglio(false); } }
+  else if (e.key === 'Escape') { if (!chiudiPop()) { if (aperto) chiudiPostit(); else if (R.classList.contains('immersivo')) R.classList.remove('immersivo'); else if (P.foglio) foglio(false); } }
 });
 
 /* ---------- salvataggio: subito su questo dispositivo, poi sul Mac ---------- */
@@ -767,13 +945,14 @@ function stato(tipo, extra) {
   el.textContent = T[tipo] || '';
   el.className = 'st-salvato' + (tipo === 'locale' || tipo === 'scaduto' ? ' attenzione' : tipo === 'errore' ? ' errore' : '');
 }
-const tempoDi = k => { const [g, id] = k.split('|'); return g === 's' ? D.superfici[id] && D.superfici[id].t : g === 'f' ? D.fogli[id] && D.fogli[id].t : D.ultima && D.ultima.t; };
+const tempoDi = k => { const [g, id] = k.split('|'); return g === 's' ? D.superfici[id] && D.superfici[id].t : g === 'f' ? D.fogli[id] && D.fogli[id].t : g === 'n' ? D.postit[id] && D.postit[id].t : D.ultima && D.ultima.t; };
 function pacchetto(chiavi) {
-  const corpo = { superfici: {}, fogli: {} };
+  const corpo = { superfici: {}, fogli: {}, postit: {} };
   for (const k of chiavi) {
     const [g, id] = k.split('|');
     if (g === 's' && D.superfici[id]) corpo.superfici[id] = D.superfici[id];
     else if (g === 'f' && D.fogli[id]) corpo.fogli[id] = D.fogli[id];
+    else if (g === 'n' && D.postit[id]) corpo.postit[id] = D.postit[id];
     else if (k === 'u' && D.ultima) corpo.ultima = D.ultima;
   }
   return corpo;
@@ -815,7 +994,8 @@ async function prendi() {
 // Prende dal Mac quello che è cambiato altrove; quello scritto qui e non ancora salvato resta.
 function unisciDalMac(s) {
   let cambiati = false;
-  for (const [g, pre] of [['superfici', 's|'], ['fogli', 'f|']]) {
+  D.postit = D.postit || {};
+  for (const [g, pre] of [['superfici', 's|'], ['fogli', 'f|'], ['postit', 'n|']]) {
     for (const [k, v] of Object.entries(s[g] || {})) {
       if (sporchi.has(pre + k)) { const l = D[g][k]; if (l && v.t > l.t) { D[g][k] = v; sporchi.delete(pre + k); cambiati = true; } continue; }
       const l = D[g][k]; if (!l || v.t > (l.t || 0)) { D[g][k] = v; cambiati = true; }
@@ -827,14 +1007,14 @@ function unisciDalMac(s) {
 async function caricaAppunti() {
   let locale = null;
   try { locale = await idb(); } catch (e) { /* niente archivio locale (navigazione privata?) */ }
-  if (locale && locale.dati) { D = Object.assign({ superfici: {}, fogli: {}, ultima: null }, locale.dati); sporchi = new Set(locale.sporchi || []); }
+  if (locale && locale.dati) { D = Object.assign({ superfici: {}, fogli: {}, ultima: null, postit: {} }, locale.dati); sporchi = new Set(locale.sporchi || []); }
   try {
     const s = await prendi();
-    if (!locale) D = { superfici: s.superfici || {}, fogli: s.fogli || {}, ultima: s.ultima || null };
+    if (!locale) D = { superfici: s.superfici || {}, fogli: s.fogli || {}, ultima: s.ultima || null, postit: s.postit || {} };
     else {
       // quello che il Mac conosce già vale come salvato; il resto locale aspetta di essere inviato
       const daInviare = new Set(sporchi);
-      for (const g of ['superfici', 'fogli']) for (const k of Object.keys(D[g])) if (!(s[g] || {})[k] && !daInviare.has((g === 'superfici' ? 's|' : 'f|') + k)) delete D[g][k];
+      for (const g of ['superfici', 'fogli', 'postit']) for (const k of Object.keys(D[g])) if (!(s[g] || {})[k] && !daInviare.has({ superfici: 's|', fogli: 'f|', postit: 'n|' }[g] + k)) delete D[g][k];
       unisciDalMac(s);
     }
     stato(sporchi.size ? 'salvo' : 'salvato');
@@ -847,7 +1027,7 @@ async function caricaAppunti() {
 async function aggiornaDalMac() {
   if (!pronto) return;
   let s; try { s = await prendi(); } catch (e) { return; }
-  if (unisciDalMac(s)) { undo = []; redo = []; disegnaBase(sPag); impagina(); segni(); salvaLocale(); }
+  if (unisciDalMac(s)) { undo = []; redo = []; disegnaBase(sPag); impagina(); for (const id of nodi.keys()) ridisegnaNote(id); segni(); salvaLocale(); }
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { salvaLocale(); invia(); }

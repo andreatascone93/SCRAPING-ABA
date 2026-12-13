@@ -17,7 +17,13 @@ Formato di appunti.json:
                    "p:it:0": {...},                                   # ... della versione italiana
                    "s:0":    {...}},                                  # foglio degli appunti della pagina 1
      "fogli":     {"0": {"carta": "righe", "lunghezza": 2, "t": ...}},
-     "ultima":    {"pagina": 3, "versione": "or", "t": ...}}
+     "ultima":    {"pagina": 3, "versione": "or", "t": ...},
+     "postit":    {"k3x9q2": {"pagina": 0, "x": 120.5, "y": 300, "c": "#ffe57f", "w": 260, "h": 220, "t": ...}}}
+
+Un post-it nasce da un asterisco messo sulla pagina (x e y in punti PDF, uguali per originale e italiano);
+quello che ci si scrive sopra è la superficie "n:<id>" (coordinate in pixel del post-it, partendo dall'angolo
+in alto a sinistra). Un post-it eliminato resta come {"via": true, "t": ...}, così l'eliminazione vince anche
+su un dispositivo che lo aveva ancora.
 
 Un tratto è {"t": "pen"|"hl", "c": "#rrggbb", "w": spessore, "p": [[x, y, pressione], ...]}: sulle pagine
 x e y sono in punti PDF, sul foglio in unità di una pagina larga 600. Ogni superficie porta l'ora
@@ -60,7 +66,9 @@ MAX_CORPO = 30 * 1024 * 1024          # un salvataggio non supera i 30 MB
 MAX_TRATTI = 20000                    # per superficie
 MAX_PUNTI = 20000                     # per tratto
 CARTE = {"bianco", "righe", "quad", "punti"}
-RE_SUPERFICIE = re.compile(r"^(p:(or|it):\d{1,4}|s:\d{1,4})$")
+RE_SUPERFICIE = re.compile(r"^(p:(or|it):\d{1,4}|s:\d{1,4}|n:[a-z0-9]{4,20})$")
+RE_POSTIT = re.compile(r"^[a-z0-9]{4,20}$")
+MAX_POSTIT = 2000
 RE_COLORE = re.compile(r"^#[0-9a-fA-F]{6}$")
 RE_PAGINA = re.compile(r"^\d{1,4}$")
 
@@ -98,7 +106,7 @@ def cartella_miniature() -> Path:
 # --------------------------------------------------------------------------- #
 
 def vuoto() -> dict:
-    return {"v": 1, "aggiornato": None, "superfici": {}, "fogli": {}, "ultima": None}
+    return {"v": 1, "aggiornato": None, "superfici": {}, "fogli": {}, "ultima": None, "postit": {}}
 
 
 def leggi(a: dict) -> dict:
@@ -155,10 +163,11 @@ def controlla(corpo) -> dict:
     """Controlla un salvataggio arrivato dal lettore. Tiene solo le chiavi conosciute."""
     if not isinstance(corpo, dict):
         raise AppuntiNonValidi("formato non valido")
-    out: dict = {"superfici": {}, "fogli": {}, "ultima": None}
+    out: dict = {"superfici": {}, "fogli": {}, "ultima": None, "postit": {}}
     sup = corpo.get("superfici") or {}
     fog = corpo.get("fogli") or {}
-    if not isinstance(sup, dict) or not isinstance(fog, dict):
+    pit = corpo.get("postit") or {}
+    if not isinstance(sup, dict) or not isinstance(fog, dict) or not isinstance(pit, dict) or len(pit) > MAX_POSTIT:
         raise AppuntiNonValidi("formato non valido")
     for chiave, s in sup.items():
         if not isinstance(chiave, str) or not RE_SUPERFICIE.match(chiave) or not isinstance(s, dict):
@@ -175,6 +184,19 @@ def controlla(corpo) -> dict:
             raise AppuntiNonValidi("carta sconosciuta")
         out["fogli"][chiave] = {"carta": carta, "lunghezza": int(_numero(f.get("lunghezza", 1), 1, 8)),
                                 "t": _ora(f.get("t"))}
+    for chiave, n in pit.items():
+        if not isinstance(chiave, str) or not RE_POSTIT.match(chiave) or not isinstance(n, dict):
+            raise AppuntiNonValidi("post-it non valido")
+        if n.get("via"):
+            out["postit"][chiave] = {"via": True, "t": _ora(n.get("t"))}
+            continue
+        colore = n.get("c")
+        if not isinstance(colore, str) or not RE_COLORE.match(colore):
+            raise AppuntiNonValidi("colore del post-it non valido")
+        out["postit"][chiave] = {"pagina": int(_numero(n.get("pagina"), 0, 9999)),
+                                 "x": _numero(n.get("x"), -1000, 100000), "y": _numero(n.get("y"), -1000, 100000),
+                                 "c": colore.lower(), "w": _numero(n.get("w"), 80, 3000), "h": _numero(n.get("h"), 80, 3000),
+                                 "t": _ora(n.get("t"))}
     u = corpo.get("ultima")
     if u is not None:
         if not isinstance(u, dict) or u.get("versione") not in ("or", "it"):
@@ -186,8 +208,9 @@ def controlla(corpo) -> dict:
 
 def unisci(salvati: dict, arrivati: dict) -> dict:
     """Per ogni superficie, foglio e 'ultima pagina' vince la versione con l'ora più recente."""
-    out = {**salvati, "superfici": dict(salvati.get("superfici") or {}), "fogli": dict(salvati.get("fogli") or {})}
-    for gruppo in ("superfici", "fogli"):
+    out = {**salvati, "superfici": dict(salvati.get("superfici") or {}), "fogli": dict(salvati.get("fogli") or {}),
+           "postit": dict(salvati.get("postit") or {})}
+    for gruppo in ("superfici", "fogli", "postit"):
         for k, v in arrivati[gruppo].items():
             vecchio = out[gruppo].get(k)
             if not vecchio or v["t"] >= vecchio.get("t", 0):
@@ -223,11 +246,21 @@ def salva(a: dict, corpo) -> dict:
 
 
 def ha_appunti(a: dict) -> bool:
-    """Vero se l'articolo ha almeno un segno (sul PDF o su un foglio)."""
-    f = file_appunti(a)
-    if not f.exists():
-        return False
-    return any(s.get("tratti") for s in (leggi(a).get("superfici") or {}).values())
+    """Vero se l'articolo ha almeno un segno (sul PDF o su un foglio) o un post-it."""
+    return _riassunto_appunti(a)[0]
+
+
+def conta_postit(dati: dict) -> int:
+    return sum(1 for n in (dati.get("postit") or {}).values() if not n.get("via"))
+
+
+def _riassunto_appunti(a: dict) -> tuple[bool, int]:
+    """(ha appunti, quanti post-it) leggendo appunti.json una volta sola."""
+    if not file_appunti(a).exists():
+        return False, 0
+    dati = leggi(a)
+    n = conta_postit(dati)
+    return n > 0 or any(s.get("tratti") for s in (dati.get("superfici") or {}).values()), n
 
 
 # --------------------------------------------------------------------------- #
@@ -455,9 +488,10 @@ def _versione(f: Path | None) -> str:
 def _info(a: dict) -> dict:
     """Quello che serve allo scaffale e al lettore, senza leggere i PDF."""
     it = file_italiano(a)
+    ha, n_postit = _riassunto_appunti(a)
     return {"uid": a["uid"], "titolo": a.get("title") or "Senza titolo", "anno": a.get("year"),
             "rivista": a.get("journal") or "", "raccolta": a.get("topic") or "", "autori": a.get("authors") or [],
-            "ha_it": it.exists(), "ha_appunti": ha_appunti(a),
+            "ha_it": it.exists(), "ha_appunti": ha, "n_postit": n_postit,
             "v_or": _versione(lib.trova_pdf(cartella_articolo(a))), "v_it": _versione(it)}
 
 
