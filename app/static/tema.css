@@ -190,6 +190,11 @@ a.chip:hover { box-shadow: var(--ombra-piccola); transform: translate(-1px, -1px
 .st-seg { background: #fff; border: var(--spesso) solid var(--inchiostro); border-radius: 13px; box-shadow: var(--ombra-piccola); gap: 4px; }
 .st-seg button { color: var(--inchiostro); font-weight: 600; border: var(--sottile) solid transparent; }
 .st-seg button:hover { background: var(--lilla-tenue); }
+.dl-lingue .st-seg a { color: var(--inchiostro); font-weight: 600; border: var(--sottile) solid transparent; }
+.dl-lingue .st-seg a:hover { background: var(--lilla-tenue); }
+.dl-lingue .st-seg a.on { background: var(--limone); border-color: var(--inchiostro); font-weight: 800; box-shadow: none; }
+.dl-lingua { border: var(--sottile) solid var(--inchiostro); border-top: 6px solid var(--lg-en); background: #fff; box-shadow: var(--ombra-piccola); }
+.dl-lingua.it { border-top-color: var(--lg-it); }
 .st-seg button[aria-pressed=true] { background: var(--limone); border-color: var(--inchiostro); font-weight: 800; box-shadow: none; }
 .st-seg button.st-int { background: var(--pesca); border-color: var(--inchiostro); color: var(--inchiostro); font-weight: 700; }
 .st-seg .n { color: var(--inchiostro); opacity: .65; font-weight: 700; }

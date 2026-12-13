@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ a.titolo }} · Studio</title>
 <link rel="stylesheet" href="/static/style.css?v=11">
-<link rel="stylesheet" href="/static/studio.css?v=6">
-<link rel="stylesheet" href="/static/tema.css?v=4">
+<link rel="stylesheet" href="/static/studio.css?v=7">
+<link rel="stylesheet" href="/static/tema.css?v=5">
 <script>
 /* Sul Mac (finestra dell'app, 127.0.0.1) niente service worker: serve solo all'iPad per studiare senza rete.
    Nella finestra del Mac si inceppava e lasciava il lettore fermo su «Apro il PDF…»: qui lo tolgo, con le sue copie. */
@@ -118,7 +118,7 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
 try { fetch('/api/studio/registro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', keepalive: true,
   body: JSON.stringify({ evento: 'pagina', uid: document.getElementById('studio').dataset.uid, operaio: !!(navigator.serviceWorker && navigator.serviceWorker.controller), mac: !!window.__sulMac }) }).catch(() => {}); } catch (e) { /* */ }
 </script>
-<script type="module" src="/static/studio.js?v=8"></script>
+<script type="module" src="/static/studio.js?v=9"></script>
 <script src="/static/sidecar.js?v=3"></script>
 </body>
 </html>

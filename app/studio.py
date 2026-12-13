@@ -401,8 +401,8 @@ def crea_router(pagina, templates) -> APIRouter:
 
     # Modalità Focus: i dati di lettura (prima di /studio/{uid}, che altrimenti la prenderebbe per un articolo)
     @r.get("/studio/dati", response_class=HTMLResponse)
-    def dati_lettura(request: Request):
-        return pagina(request, "studio_dati.html", attivo="studio", r=lettura.riepilogo())
+    def dati_lettura(request: Request, lingua: str = ""):
+        return pagina(request, "studio_dati.html", attivo="studio", r=lettura.riepilogo(lingua=lingua or None))
 
     # «Da studiare» e «Letti» sono filtri dello scaffale (indirizzi della versione precedente)
     @r.get("/studio/da-studiare")
