@@ -28,6 +28,7 @@ from importa import normalizza
 
 MAX_ARTICOLI = 400          # per tema: oltre, tolgo i più vecchi
 N_PER_RICERCA = 20
+MAX_RICERCHE = 4            # per tema, ogni sera
 _lock = threading.RLock()
 
 
@@ -174,20 +175,46 @@ def _aggiungi(t: dict, voci: list[dict]) -> int:
     return len(nuove)
 
 
+def _pertinenti(t: dict, voci: list[dict]) -> list[dict]:
+    """Una parola chiave da sola non basta (es. «vocal stereotypy» compare anche in articoli sui tic):
+    Claude legge titolo e abstract dei candidati mai visti e tiene quelli davvero sul tema."""
+    visti = set(t.get("visti") or [])
+    nuove = [v for v in voci if _chiave(v) not in visti]
+    if not nuove:
+        return []
+    import agente
+    return agente.filtra_pertinenti(t["nome"], t.get("descrizione") or "", nuove)
+
+
+def _scarta(tid: str, voci: list[dict], tenute: list[dict]) -> None:
+    """I candidati scartati restano tra i «visti»: non li faccio rileggere a Claude ogni sera."""
+    tenuti = {_chiave(v) for v in tenute}
+    with _lock:
+        d = _leggi()
+        t = next((x for x in d["temi"] if x["id"] == tid), None)
+        if t:
+            t["visti"] = sorted(set(t.get("visti") or []) | {_chiave(v) for v in voci if _chiave(v) not in tenuti})
+            _scrivi(d)
+
+
 def dal_report(articoli: list[dict], quando: str | None = None) -> dict[str, int]:
     """Gli articoli del report delle riviste seguite che parlano di ciascun tema. Ritorna tema → nuovi."""
     quando = quando or _ora()
     esito = {}
-    with _lock:
-        d = _leggi()
-        for t in d["temi"]:
-            voci = []
-            for a in articoli:
-                p = corrisponde(f"{a.get('title', '')} {a.get('abstract', '')}", t["parole"])
-                if p:
-                    voci.append(_voce(a, "riviste", quando, p))
-            esito[t["id"]] = _aggiungi(t, voci)
-        _scrivi(d)
+    for t in _leggi()["temi"]:
+        voci = []
+        for a in articoli:
+            p = corrisponde(f"{a.get('title', '')} {a.get('abstract', '')}", t["parole"])
+            if p:
+                voci.append(_voce(a, "riviste", quando, p))
+        tenute = _pertinenti(t, voci)
+        _scarta(t["id"], voci, tenute)
+        with _lock:
+            d = _leggi()
+            tt = next((x for x in d["temi"] if x["id"] == t["id"]), None)
+            if tt:
+                esito[t["id"]] = _aggiungi(tt, tenute)
+                _scrivi(d)
     return esito
 
 
@@ -199,11 +226,12 @@ def cerca_letteratura(tid: str, primo_giro: bool = False, avanzamento=None) -> i
     anno = date.today().year
     quando = _ora()
     trovati: dict[str, dict] = {}
-    for i, q in enumerate(t["ricerche"]):
+    ricerche = t["ricerche"][:MAX_RICERCHE]
+    for i, q in enumerate(ricerche):
         if avanzamento:
-            avanzamento(i / max(len(t["ricerche"]), 1), f"Cerco «{q}»…")
+            avanzamento(0.6 * i / max(len(ricerche), 1), f"Cerco «{q}»…")
         try:
-            risultati, _ = ricerca.cerca(q, (anno - 1, anno), N_PER_RICERCA, ricerca.FONTI)
+            risultati, _ = ricerca.cerca(q, (anno - 1, anno), N_PER_RICERCA, ricerca.FONTI, copie_pmc=False)
         except Exception:
             continue
         for r in risultati:
@@ -215,6 +243,11 @@ def cerca_letteratura(tid: str, primo_giro: bool = False, avanzamento=None) -> i
                                corrisponde(testo, t["parole"]) or [q])
     # i più recenti per primi
     voci = sorted(trovati.values(), key=lambda v: -(v.get("year") or 0))
+    if avanzamento:
+        avanzamento(0.65, f"Claude controlla quali dei {len(voci)} articoli trovati sono davvero sul tema…")
+    tenute = _pertinenti(t, voci)
+    _scarta(tid, voci, tenute)
+    voci = tenute
     with _lock:
         d = _leggi()
         tt = next((x for x in d["temi"] if x["id"] == tid), None)

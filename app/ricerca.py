@@ -340,7 +340,8 @@ def _unisci(a: Risultato, b: Risultato) -> Risultato:
 
 
 def cerca(q: str, anni: tuple[int, int], n: int, fonti: list[str], solo_aba: bool = False,
-          avanzamento=None, filtro_pertinenza: bool = True) -> tuple[list[Risultato], dict[str, str]]:
+          avanzamento=None, filtro_pertinenza: bool = True,
+          copie_pmc: bool = True) -> tuple[list[Risultato], dict[str, str]]:
     """Interroga le fonti scelte. Ritorna (risultati unificati, errori per fonte)."""
     tutti: list[Risultato] = []
     errori: dict[str, str] = {}
@@ -379,9 +380,10 @@ def cerca(q: str, anni: tuple[int, int], n: int, fonti: list[str], solo_aba: boo
         unici = [r for r in unici if pertinente(r, q)]
     if n_prima - len(unici):
         errori["_filtrati"] = str(n_prima - len(unici))
-    if avanzamento:
-        avanzamento(1.0, "Cerco copie gratuite su PubMed Central…")
-    arricchisci_europepmc(unici)
+    if copie_pmc:   # chi fa più ricerche di fila lo fa una volta sola alla fine (agente.py, temi.py)
+        if avanzamento:
+            avanzamento(1.0, "Cerco copie gratuite su PubMed Central…")
+        arricchisci_europepmc(unici)
     for r in unici:
         if r.title.isupper():
             r.title = r.title.capitalize()

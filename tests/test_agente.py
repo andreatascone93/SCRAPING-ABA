@@ -39,7 +39,7 @@ except ImportError:  # pragma: no cover
 ANNO = date.today().year
 
 
-def finti(q, anni, n, fonti, solo_aba=False, avanzamento=None, filtro_pertinenza=True):
+def finti(q, anni, n, fonti, solo_aba=False, avanzamento=None, filtro_pertinenza=True, copie_pmc=True):
     base = {
         "vocal stereotypy": [
             ricerca.Risultato(title="Vocal stereotypy treatment with RIRD", year=2012, doi="10.1/a",
@@ -79,6 +79,7 @@ class Agente(unittest.TestCase):
             mock.patch.object(tg, "ETICHETTATORE", tg.Etichettatore()),
             mock.patch.object(ricerca, "cerca", finti),
             mock.patch.object(ricerca, "citazioni_per_doi", lambda dois: {"10.1/r": 40}),
+            mock.patch.object(ricerca, "arricchisci_europepmc", lambda ris: None),
         ]
         for p in self.patch:
             p.start()
@@ -149,7 +150,9 @@ class Agente(unittest.TestCase):
         risposta = self.c.post("/api/temi", json={"nome": "Stereotipia vocale", "parole": ["vocal stereotypy"],
                                                   "ricerche": ["vocal stereotypy"]}).json()
         tid = risposta["tema"]["id"]
-        self.assertEqual(self.aspetta(risposta["lavoro"]), 3)   # primo giro: le uscite recenti
+        self.assertEqual(self.aspetta(risposta["lavoro"]), 2)   # primo giro: le uscite recenti, senza il fuori tema
+        self.assertNotIn("Cooking with children", [a["title"] for a in temi.leggi(tid)["articoli"]])
+        self.assertIn("10.1/z", temi.leggi(tid)["visti"])        # scartato una volta, non lo rileggo
         self.assertEqual(temi.elenco()[0]["nuovi"], 0)           # quelle del primo giro non sono «nuove»
         self.assertEqual(self.c.post("/api/temi", json={"nome": "stereotipia vocale", "parole": ["x"]}).status_code, 400)
         # il report della sera: un articolo delle riviste seguite che parla del tema, uno no
@@ -186,7 +189,7 @@ class Agente(unittest.TestCase):
                 mock.patch.object(report, "riprova_pdf_mancanti", lambda: []):
             esito = report.esegui(notifiche=False)
         self.assertEqual(esito["nuovi"], 0)
-        self.assertEqual(len(temi.leggi(temi.elenco()[0]["id"])["articoli"]), 3)
+        self.assertEqual(len(temi.leggi(temi.elenco()[0]["id"])["articoli"]), 2)
 
 
 if __name__ == "__main__":

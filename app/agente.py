@@ -142,7 +142,7 @@ def cerca_tutto(ricerche: list[dict], anni: tuple[int, int], n: int, fonti: list
         def av(f, m, base=base, passo=passo, q=r["q"]):
             avanza(base + passo * f, f"Ricerca {i + 1} di {len(ricerche)} · “{q}” · {m}")
         try:
-            risultati, err = ricerca.cerca(r["q"], anni, n, fonti, solo_aba, avanzamento=av)
+            risultati, err = ricerca.cerca(r["q"], anni, n, fonti, solo_aba, avanzamento=av, copie_pmc=False)
         except Exception as e:  # una ricerca che fallisce non blocca le altre
             errori[r["q"]] = f"{type(e).__name__}: {e}"[:300]
             continue
@@ -164,6 +164,11 @@ def cerca_tutto(ricerche: list[dict], anni: tuple[int, int], n: int, fonti: list
             if r["q"] not in trovato_da[chiave]:
                 trovato_da[chiave].append(r["q"])
     unici = list({id(v): v for v in per_chiave.values()}.values())
+    avanza(0.56, "Cerco copie gratuite su PubMed Central…")
+    try:
+        ricerca.arricchisci_europepmc(unici)
+    except Exception as e:
+        errori["PubMed Central"] = f"{type(e).__name__}: {e}"[:300]
     avanza(0.58, "Conto le citazioni (OpenAlex)…")
     senza = [x.doi for x in unici if x.doi and x.citazioni is None]
     if senza:
@@ -204,6 +209,34 @@ def _classifica_gruppo(motore, analisi: dict, gruppo: list[tuple[int, ricerca.Ri
     )
     risposta = motore.chiedi(prompt, timeout=300, etichetta=f"classifica {len(gruppo)} risultati")
     return _json(risposta).get("articoli") or {}
+
+
+def filtra_pertinenti(tema: str, descrizione: str, articoli: list[dict], minimo: int = 2) -> list[dict]:
+    """Per i temi monitorati: tiene solo gli articoli che Claude giudica davvero sul tema.
+    Senza Claude collegato (o se la risposta non arriva) li tiene tutti."""
+    m = motori.qualcuno_collegato()
+    if not m or not articoli:
+        return articoli
+    ris = [ricerca.Risultato(title=a.get("title") or "", abstract=a.get("abstract") or "", year=a.get("year"),
+                             journal=a.get("journal") or "") for a in articoli]
+    analisi = {"tema": tema, "comprensione": descrizione}
+    tenuti = []
+    for i in range(0, len(ris), GRUPPO):
+        gruppo = list(enumerate(ris))[i:i + GRUPPO]
+        try:
+            risposta = _classifica_gruppo(m, analisi, gruppo)
+        except motori.ErroreMotore:
+            tenuti += articoli[i:i + GRUPPO]
+            continue
+        for n, _ in gruppo:
+            v = risposta.get(str(n)) or {}
+            try:
+                p = int(v.get("p", minimo))
+            except (TypeError, ValueError):
+                p = minimo
+            if p >= minimo:
+                tenuti.append({**articoli[n], "sintesi_it": articoli[n].get("sintesi_it") or str(v.get("nota") or "")[:240]})
+    return tenuti
 
 
 def classifica(analisi: dict, risultati: list[ricerca.Risultato], avanzamento=None) -> dict[int, dict]:
