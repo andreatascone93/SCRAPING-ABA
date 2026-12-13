@@ -14,7 +14,7 @@ async function api(url, dati, metodo = "POST") {
   else if (dati !== undefined) { opz.body = JSON.stringify(dati); opz.headers["Content-Type"] = "application/json"; }
   let r;
   try { r = await fetch(url, opz); }
-  catch (e) { throw new Error("Non riesco a parlare con ABA Libreria: forse l'app si è chiusa. Riaprila e riprova."); }
+  catch (e) { throw new Error("Non riesco a parlare con Postilla: forse l'app si è chiusa. Riaprila e riprova."); }
   let corpo = null;
   try { corpo = await r.json(); } catch (e) { /* risposta vuota */ }
   if (!r.ok) {

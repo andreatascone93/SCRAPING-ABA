@@ -291,7 +291,7 @@ def esegui(notifiche: bool = True) -> dict:
                  if nuovi else "Nessun articolo nuovo oggi")
         if n_pdf := len(report["pdf_trovati"]):
             testo += f" · {n_pdf} PDF trovati per articoli da procurare"
-        notifica("ABA Libreria – Report del giorno", testo)
+        notifica("Postilla – Report del giorno", testo)
     log.info("Report scritto in %s (%d nuovi, %d errori)", percorso, len(nuovi), len(errori))
     return {"percorso": str(percorso), "nuovi": len(nuovi), "errori": errori, "riviste": len(elenco)}
 

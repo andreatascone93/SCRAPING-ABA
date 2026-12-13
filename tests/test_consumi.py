@@ -324,7 +324,7 @@ class Pagine(_ConConsumi):
     def test_barra_in_ogni_pagina(self):
         for indirizzo in ("/", "/libreria", "/cerca", "/elaborazioni", "/impostazioni"):
             h = self.c.get(indirizzo).text
-            self.assertTrue('<footer class="consumi" id="consumi"' in h and "avviaConsumi({" in h, indirizzo)
+            self.assertTrue('<section class="consumi" id="consumi"' in h and "avviaConsumi({" in h, indirizzo)
         self.assertTrue('id="consumi_auto" checked' in self.c.get("/impostazioni").text, "interruttore acceso in Impostazioni")
 
     def test_lettura_dalla_barra(self):

@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% from "_macro.html" import icon, vuoto %}
-{% block titolo %}Studio · ABA Libreria{% endblock %}
+{% block titolo %}Studio · Postilla{% endblock %}
 {% macro copertina(x) -%}
 <div class="st-copertina"><div class="cv" aria-hidden="true"><i class="t1"></i><i class="t2"></i><i class="t3"></i><i class="a"></i><i class="c"></i></div>
   <img src="/studio/miniatura/{{ x.uid }}.png" alt="" loading="lazy" onerror="this.remove()"></div>
 {%- endmacro %}
 {% block contenuto %}
 <link rel="stylesheet" href="/static/studio.css?v=6">
-<link rel="stylesheet" href="/static/tema.css?v=2">
+<link rel="stylesheet" href="/static/tema.css?v=4">
 <div class="pagina">
   <div class="intestazione">
     <div class="titoli">

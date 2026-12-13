@@ -3,10 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block titolo %}ABA Libreria{% endblock %}</title>
+<title>{% block titolo %}Postilla{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css?v=11">
 <link rel="stylesheet" href="/static/fuori.css?v=3">
-<link rel="stylesheet" href="/static/tema.css?v=2">
+<link rel="stylesheet" href="/static/tema.css?v=4">
+<script>try { if (localStorage.getItem("menuChiuso") === "1") document.documentElement.classList.add("menu-chiuso"); } catch (e) {}
+function menuLaterale() {
+  if (matchMedia("(max-width: 860px)").matches) { document.body.classList.toggle("menu-aperto"); return; }
+  const chiuso = document.documentElement.classList.toggle("menu-chiuso");
+  try { localStorage.setItem("menuChiuso", chiuso ? "1" : "0"); } catch (e) {}
+}</script>
 <link rel="icon" href="/static/icona.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icona_1024.png">
@@ -15,11 +21,11 @@
 <div class="app">
   <header class="barra-mobile">
     <button type="button" onclick="document.body.classList.toggle('menu-aperto')" aria-label="Apri il menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu</button>
-    <b>ABA Libreria</b>
+    <b>Postilla</b>
   </header>
   <div class="velo-menu" onclick="document.body.classList.remove('menu-aperto')"></div>
   <aside class="laterale">
-    <div class="marchio"><div class="logo"><img src="/static/loghi/D.svg" alt=""></div><b>ABA Libreria</b></div>
+    <div class="marchio"><button type="button" class="tasto-menu chiudi-menu" onclick="menuLaterale()" aria-label="Chiudi il menu" title="Chiudi il menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="logo"><img src="/static/logo.svg" alt=""></div><b>Postilla</b></div>
     <a id="ia-indicatore" class="ia-indicatore {{ 'nascosto' if not ia_in_corso }}" href="/elaborazioni#registro">
       <span class="rotella"></span><span class="testo"><b>Claude sta lavorando</b></span></a>
     <nav class="nav">
@@ -78,12 +84,24 @@
       {% if aggiornamento.disponibile %}<a href="/impostazioni#aggiornamenti" class="nav-avviso">{{ icon('aggiorna') }}Nuova versione disponibile</a>{% endif %}
       <a href="/impostazioni" class="{{ 'attivo' if attivo == 'impostazioni' }}">{{ icon('ingranaggio') }}Impostazioni</a>
     </nav>
+    {# Consumi del piano Claude: nel menu laterale, sotto Impostazioni (li disegna app.js, vedi consumi.py) #}
+    <section class="consumi" id="consumi" aria-label="Consumi del piano Claude">
+      <button type="button" class="consumi-titolo" id="consumi-apri" aria-expanded="false" aria-controls="consumi-dettagli"
+              title="Apri i dettagli sui consumi del piano">{{ icon('scintilla') }}<span>Piano Claude</span></button>
+      <div class="consumi-misure" id="consumi-misure" role="group" aria-label="Quanto hai usato del piano"></div>
+      <div class="consumi-coda">
+        <span class="consumi-eta" id="consumi-eta"></span>
+        <button type="button" class="consumi-aggiorna" id="consumi-aggiorna" title="Aggiorna adesso"
+                aria-label="Aggiorna adesso i consumi del piano">{{ icon('aggiorna') }}</button>
+      </div>
+    </section>
     {% if da_fuori %}
     <div class="utente-fuori">Stai usando la libreria del tuo Mac da fuori casa<b>{{ utente }}</b>
       {% if modo_fuori == 'cloudflare' %}<a href="/cdn-cgi/access/logout">Esci</a>{% endif %}</div>
     {% endif %}
   </aside>
 
+  <button type="button" class="tasto-menu apri-menu" onclick="menuLaterale()" aria-label="Apri il menu" title="Apri il menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <main class="contenuto" id="contenuto">
     {% if libreria_assente %}
     <div class="pagina" style="padding-bottom:0"><div class="avviso rosso" style="margin:0">{{ icon('attenzione') }}<div><b>Non trovo la cartella della libreria</b> ({{ libreria_assente }}).
@@ -93,17 +111,6 @@
   </main>
   {# Spazio riservato al futuro pannello di chat/sintesi (passo 4) #}
 
-  {# Consumi del piano Claude: sempre visibili in basso (li disegna app.js, vedi consumi.py) #}
-  <footer class="consumi" id="consumi" aria-label="Consumi del piano Claude">
-    <button type="button" class="consumi-titolo" id="consumi-apri" aria-expanded="false" aria-controls="consumi-dettagli"
-            title="Apri i dettagli sui consumi del piano">{{ icon('scintilla') }}<span>Piano Claude</span></button>
-    <div class="consumi-misure" id="consumi-misure" role="group" aria-label="Quanto hai usato del piano"></div>
-    <div class="consumi-coda">
-      <span class="consumi-eta" id="consumi-eta"></span>
-      <button type="button" class="consumi-aggiorna" id="consumi-aggiorna" title="Aggiorna adesso"
-              aria-label="Aggiorna adesso i consumi del piano">{{ icon('aggiorna') }}</button>
-    </div>
-  </footer>
 </div>
 <div class="consumi-dettagli nascosto" id="consumi-dettagli" role="dialog" aria-label="Consumi del tuo piano Claude"></div>
 <div id="toast" role="status" aria-live="polite"></div>

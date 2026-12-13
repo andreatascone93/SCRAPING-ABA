@@ -49,12 +49,12 @@ def icona_dock() -> None:
 
 # Testi della finestra in italiano (il resto lo traduce già macOS)
 ITALIANO = {
-    "global.quitConfirmation": "ABA Libreria sta ancora lavorando (per esempio Claude sta scrivendo un riassunto). "
+    "global.quitConfirmation": "Postilla sta ancora lavorando (per esempio Claude sta scrivendo un riassunto). "
                                "Se chiudi adesso, il lavoro in corso si perde. Chiudere comunque?",
     "global.quit": "Chiudi comunque",
     "global.cancel": "Annulla",
     "global.ok": "OK",
-    "cocoa.menu.about": "Informazioni su ABA Libreria",
+    "cocoa.menu.about": "Informazioni su Postilla",
     "cocoa.menu.hide": "Nascondi",
     "cocoa.menu.hideOthers": "Nascondi altre",
     "cocoa.menu.showAll": "Mostra tutte",
@@ -86,7 +86,7 @@ def main() -> None:
             if gia_attivo():
                 break
             time.sleep(0.1)
-    finestra = webview.create_window("ABA Libreria", URL, width=1380, height=900, min_size=(960, 640),
+    finestra = webview.create_window("Postilla", URL, width=1380, height=900, min_size=(960, 640),
                                      background_color="#f6f5f2", text_select=True, localization=ITALIANO,
                                      js_api=sidecar.Ponte("mac", URL))
     finestra.events.closed += lambda: sidecar.Ponte("mac", URL).chiudi_ipad()   # si chiude anche il taccuino
