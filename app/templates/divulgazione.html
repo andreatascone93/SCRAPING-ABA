@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=3">
+<link rel="stylesheet" href="/static/divulgazione.css?v=4">
 <div class="pagina divulga">
   <div class="intestazione">
     <div class="titoli">
@@ -35,11 +35,10 @@
     <div class="etichetta d-piano-titolo">I post di ogni settimana</div>
     <div class="d-piano" id="p-piano"></div>
     <button type="button" class="btn piccolo leggero" id="p-piano-aggiungi">{{ icon('piu') }}Aggiungi un post al piano</button>
-    <div class="d-piano-legenda muto piccolo">
-      <b>Un articolo singolo</b>: Claude lo sceglie tra quelli che hai letto nello Studio e le novità delle riviste.
-      <b>Un argomento</b>: sintesi «cosa dice la ricerca» su una raccolta, un tema che segui o una ricerca con l'agente; se lo lasci a Claude, prende una raccolta dei tuoi interessi che non racconti da un po'.
-      <b>Articoli che scegli tu</b>: il post resta in attesa finché non scegli gli articoli (uno = post sull'articolo, più di uno = sintesi).
-    </div>
+    <details class="d-piano-legenda muto piccolo"><summary>Cosa fa ogni rubrica</summary>
+      <ul>{% for k, r in rubriche.items() %}<li><b>{{ tipi[k] }}</b>: {{ r.descrizione }}</li>{% endfor %}</ul>
+      <p>Per i temi puoi scrivere tu l'argomento (per esempio «estinzione» o «token economy») o lasciarlo vuoto: lo sceglie Claude, senza ripetere quelli già usati. Ogni rubrica ha il suo numero progressivo (N°1, N°2…).</p>
+    </details>
     <label class="spunta d-auto"><input type="checkbox" id="p-auto" {{ 'checked' if pref.auto }}><span>Ogni lunedì sera, col report delle riviste, preparami la settimana</span></label>
     <button class="btn piccolo primario" type="button" id="p-salva">{{ icon('spunta') }}Salva il piano</button>
   </details>
@@ -56,6 +55,14 @@
         <div class="d-gruppo-riga">
           <select class="d-argomento" aria-label="Argomento"></select>
           <button class="btn primario" type="button" id="g-crea">{{ icon('scintilla') }}Scrivi la sintesi</button>
+        </div>
+      </div>
+      <div>
+        <div class="etichetta">Una rubrica</div>
+        <div class="d-gruppo-riga">
+          <select class="d-rubrica-sel" aria-label="Rubrica">{% for k, r in rubriche.items() if r.fonte not in ('articolo', 'scelti', 'gruppo') %}<option value="{{ k }}" data-tema="{{ 1 if r.fonte in ('tema', 'procedura') else '' }}">{{ r.nome }}</option>{% endfor %}</select>
+          <input type="text" class="d-rubrica-arg" placeholder="Tema (vuoto: lo sceglie Claude)" aria-label="Tema">
+          <button class="btn primario" type="button" id="r-crea">{{ icon('scintilla') }}Scrivi il post</button>
         </div>
       </div>
     </div>
@@ -92,14 +99,15 @@
       <div class="d-titoli">
         <div class="d-etichette">
           {% if p.quando %}<span class="badge b-neutro">{{ p.quando }}</span>{% else %}<span class="badge b-neutro">Fuori piano</span>{% endif %}
-          {% if p.tipo == 'gruppo' %}<span class="badge b-stella">{{ icon('libri') }}Sintesi · {{ p.articoli|length }} studi</span>
+          <span class="badge d-rubrica">{{ p.rubrica_nome }}{% if p.numero %} · N°{{ p.numero }}{% endif %}</span>
+          {% if p.tipo == 'gruppo' %}{% if p.articoli %}<span class="badge b-stella">{{ icon('libri') }}{{ p.articoli|length }} {{ 'studio' if p.articoli|length == 1 else 'studi' }}</span>{% else %}<span class="badge b-neutro" title="Claude non ha trovato articoli della tua libreria su questo tema: controlla bene il testo">Senza fonti dalla libreria</span>{% endif %}
           {% elif p.articolo.fonte == 'letto' %}<span class="badge b-pdf">{{ icon('letto') }}Letto da te</span>
           {% elif p.articolo.fonte == 'scelto' %}<span class="badge b-pdf">{{ icon('libri') }}Scelto da te</span>
           {% else %}<span class="badge b-oa">{{ icon('giornale') }}Novità{% if p.articolo.rivista %} · {{ p.articolo.rivista }}{% endif %}</span>{% endif %}
           <span class="badge d-stato" data-stato="{{ p.stato }}">{{ {'bozza': 'Da rivedere', 'approvato': 'Approvato', 'pubblicato': 'Pubblicato'}[p.stato] }}</span>
           {% if p.basato_su == 'solo abstract' %}<span class="badge b-neutro" title="Claude ha letto solo l'abstract: controlla bene i dettagli">Scritto dall'abstract</span>{% endif %}
         </div>
-        <h2>{% if p.tipo == 'gruppo' %}Cosa dice la ricerca su «{{ p.articolo.titolo }}»{% elif p.articolo.uid %}<a href="/articolo/{{ p.articolo.uid }}">{{ p.articolo.titolo }}</a>{% elif p.articolo.doi %}<a href="https://doi.org/{{ p.articolo.doi }}" target="_blank" rel="noopener">{{ p.articolo.titolo }}</a>{% else %}{{ p.articolo.titolo }}{% endif %}</h2>
+        <h2>{% if p.tipo == 'gruppo' and p.rubrica == 'argomento' %}Cosa dice la ricerca su «{{ p.articolo.titolo }}»{% elif p.tipo == 'gruppo' %}{{ p.articolo.titolo }}{% elif p.articolo.uid %}<a href="/articolo/{{ p.articolo.uid }}">{{ p.articolo.titolo }}</a>{% elif p.articolo.doi %}<a href="https://doi.org/{{ p.articolo.doi }}" target="_blank" rel="noopener">{{ p.articolo.titolo }}</a>{% else %}{{ p.articolo.titolo }}{% endif %}</h2>
         {% if p.perche %}<div class="muto piccolo">Perché questo: {{ p.perche }}</div>{% endif %}
       </div>
     </div>
@@ -110,6 +118,9 @@
       <div class="d-editor">
         <div class="d-colori" role="radiogroup" aria-label="Colore del carosello">
           {% for c in colori %}<button type="button" class="d-colore {{ 'acceso' if c == p.colore }}" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
+        </div>
+        <div class="d-layout" role="radiogroup" aria-label="Impaginazione">
+          {% for l in layout %}<button type="button" class="d-lay {{ 'acceso' if l == p.layout }}" data-layout="{{ l }}">{{ {'riquadro': 'Riquadro', 'quaderno': 'Quaderno', 'poster': 'Poster', 'scheda': 'Scheda'}[l] }}</button>{% endfor %}
         </div>
         <label class="d-campo">Copertina<input type="text" data-campo="gancio" value="{{ p.gancio }}"></label>
         <label class="d-campo">Sottotitolo<input type="text" data-campo="sottotitolo" value="{{ p.sottotitolo }}"></label>
@@ -166,7 +177,8 @@
 {% block script %}
 <script>
 window.DIVULGA = {{ {"sid": sid, "post": post, "profilo": pref.profilo, "lavoro": lavoro_in_corso, "piano": pref.piano,
-                     "gruppi": gruppi, "giorni": giorni, "tipi": tipi}|tojson }};
+                     "gruppi": gruppi, "giorni": giorni, "tipi": tipi,
+                     "fonti": fonti_rubriche}|tojson }};
 </script>
-<script src="/static/divulgazione.js?v=3"></script>
+<script src="/static/divulgazione.js?v=4"></script>
 {% endblock %}

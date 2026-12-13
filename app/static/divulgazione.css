@@ -103,3 +103,17 @@
   .d-piano-vuoto { display: none; }
   .d-nuovo-due { grid-template-columns: 1fr; }
 }
+/* Rubriche e impaginazioni */
+.d-rubrica { background: var(--d-colore); }
+.d-layout { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.d-lay { font: inherit; font-size: 13px; font-weight: 700; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  border: var(--sottile) solid var(--inchiostro); background: #fff; color: var(--inchiostro); }
+.d-lay.acceso { background: var(--inchiostro); color: #fff; }
+.d-piano-riga input[data-k="argomento"] { min-width: 0; }
+.d-nuovo-due { grid-template-columns: 1.3fr 1fr 1fr; }
+.d-rubrica-arg { flex: 1; min-width: 200px; }
+details.d-piano-legenda { margin: 10px 0 4px; }
+details.d-piano-legenda summary { cursor: pointer; font-weight: 700; }
+details.d-piano-legenda ul { margin: 8px 0; padding-left: 18px; }
+details.d-piano-legenda li { margin: 3px 0; }
+@media (max-width: 1100px) { .d-nuovo-due { grid-template-columns: 1fr; } }

@@ -233,7 +233,8 @@ class Divulgazione(unittest.TestCase):
         testo = dv.testo_da_copiare(p)
         self.assertIn("[1] Cognome0 e Autore (2018), JABA doi.org/10.3/r0", testo)
         html = self.c.get("/divulgazione").text
-        self.assertIn("Sintesi · 3 studi", html)
+        self.assertIn("Cosa dice la ricerca · N°1", html)
+        self.assertIn("3 studi</span>", html)
         self.assertIn("Cosa dice la ricerca su «Rinforzo»", html)
         # riscrivere la sintesi tiene il gruppo
         r = self.c.post(f"/api/divulgazione/{dv.settimana_di()}/{p['id']}/rifai", json={})
@@ -294,6 +295,52 @@ class Divulgazione(unittest.TestCase):
         p = dv.leggi(s["id"])["post"][-1]
         self.assertEqual((p["articolo"]["fonte"], p["basato_su"], p.get("slot")), ("scelto", "testo completo", None))
         self.assertEqual(self.c.post("/api/divulgazione/scelti", json={"uids": []}).status_code, 400)
+
+    def test_rubriche_numerate(self):
+        self.raccolta()
+        sid = dv.settimana_di()
+        # glossario: tema proposto da Claude, fonti cercate in libreria con le sue parole chiave
+        r = self.c.post("/api/divulgazione/rubrica", json={"rubrica": "glossario"})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        p = dv.leggi(sid)["post"][-1]
+        self.assertEqual((p["rubrica"], p["numero"], p["layout"]), ("glossario", 1, "quaderno"))
+        self.assertEqual(p["articolo"]["titolo"], "Rinforzo positivo")
+        self.assertTrue(p["articoli"])
+        self.assertTrue(all(a["doi"].startswith("10.3/") for a in p["articoli"]))
+        r = self.c.post("/api/divulgazione/rubrica", json={"rubrica": "glossario", "argomento": "estinzione"})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        p2 = dv.leggi(sid)["post"][-1]
+        self.assertEqual((p2["numero"], p2["articolo"]["titolo"], p2["perche"]), (2, "estinzione", "Tema scelto da te"))
+        # cosa sto studiando: dai Letti; uscite del mese: dal report
+        for rub, attesa in (("studio", "10.1/letto"), ("uscite", "10.2/n2")):
+            r = self.c.post("/api/divulgazione/rubrica", json={"rubrica": rub})
+            self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto", rub)
+            q = dv.leggi(sid)["post"][-1]
+            self.assertEqual((q["rubrica"], q["numero"]), (rub, 1))
+            self.assertIn(attesa, [a["doi"] for a in q["articoli"]])
+        # procedura in pillole: un articolo della libreria col PDF
+        r = self.c.post("/api/divulgazione/rubrica", json={"rubrica": "procedura", "argomento": "stereotypy"})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        q = dv.leggi(sid)["post"][-1]
+        self.assertEqual((q["rubrica"], q["articolo"]["uid"], q["layout"]), ("procedura", self.uid, "scheda"))
+        # riscrivere tiene numero e impaginazione; il layout si cambia
+        self.c.post(f"/api/divulgazione/{sid}/{p['id']}", json={"layout": "poster"})
+        r = self.c.post(f"/api/divulgazione/{sid}/{p['id']}/rifai", json={})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        p = next(x for x in dv.leggi(sid)["post"] if x["id"] == p["id"])
+        self.assertEqual((p["numero"], p["layout"], p["rubrica"]), (1, "poster", "glossario"))
+        html = self.c.get("/divulgazione").text
+        self.assertIn("Glossario ABA · N°2", html)
+        self.assertEqual(self.c.post("/api/divulgazione/rubrica", json={"rubrica": "singolo"}).status_code, 400)
+
+    def test_rubriche_nel_piano(self):
+        self.c.post("/api/divulgazione/preferenze", json={"profilo": "x", "piano": [
+            {"giorno": 0, "tipo": "mito", "argomento": "  il rinforzo è corruzione "}, {"giorno": 3, "tipo": "singolo"}]})
+        self.assertEqual(dv.preferenze()["piano"][0]["argomento"], "il rinforzo è corruzione")
+        s = self.prepara()
+        self.assertEqual([dv.rubrica_di(p) for p in s["post"]], ["mito", "singolo"])
+        self.assertEqual([p["numero"] for p in s["post"]], [1, 1])
+        self.assertEqual((s["post"][0]["articoli"], s["post"][0]["basato_su"]), ([], "senza fonti"))   # niente in libreria
 
     def test_preferenze(self):
         r = self.c.post("/api/divulgazione/preferenze", json={"profilo": "@mio profilo!", "pubblico": "", "auto": True})

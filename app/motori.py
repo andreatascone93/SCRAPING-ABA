@@ -498,9 +498,15 @@ class Simulato:
             import re
             numeri = re.findall(r"^N: (\d+)", prompt, re.MULTILINE)
             return json.dumps({"scelte": [{"n": int(x), "perche": "Utile e chiaro."} for x in numeri[:3]]})
+        if "FORMATO_JSON_DIVULGA_TEMA" in prompt:
+            return json.dumps({"tema": "Rinforzo positivo", "parole": ["reinforcement", "rinforzo"]})
         if "FORMATO_JSON_DIVULGA_GRUPPO" in prompt:
             import re
             numeri = [int(x) for x in re.findall(r"^N: (\d+)", prompt, re.MULTILINE)]
+            if not numeri:
+                return json.dumps({"usati": [], "tema": "Tema di prova", "gancio": "Un mito da sfatare?",
+                                   "sottotitolo": "Prova.", "slide": [{"titolo": "Il mito", "testo": "Senza fonti."}],
+                                   "in_pratica": "Prova.", "didascalia": "Prova.", "hashtag": ["ABA"]})
             return json.dumps({
                 "usati": numeri[1:3][::-1] or numeri[:1],
                 "tema": "Tema di prova", "gancio": "Cosa dice la ricerca su questo tema?", "sottotitolo": "Sintesi di prova.",

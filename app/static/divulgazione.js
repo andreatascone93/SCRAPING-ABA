@@ -39,14 +39,15 @@ function adatta(c, testo, { peso, fam, max, min, larg, alt, interlinea }) {
   for (let px = max; px >= min; px -= 2) {
     font(c, peso, px, fam);
     const r = righe(c, testo, larg);
-    if (r.length * px * interlinea <= alt) return { px, r };
+    if (r.length * px * interlinea <= alt) return { px, r, peso, fam };
   }
   font(c, peso, min, fam);
   const r = righe(c, testo, larg), quante = Math.max(1, Math.floor(alt / (min * interlinea)));
   if (r.length > quante) { r.length = quante; r[quante - 1] = r[quante - 1].replace(/\s*\S*$/, "") + "…"; }
-  return { px: min, r };
+  return { px: min, r, peso, fam };
 }
 function scrivi(c, blocco, x, y, interlinea, colore = INK) {
+  if (blocco.fam) font(c, blocco.peso, blocco.px, blocco.fam);
   c.fillStyle = colore; c.textBaseline = "top";
   blocco.r.forEach((t, i) => c.fillText(t, x, y + i * blocco.px * interlinea));
   return y + blocco.r.length * blocco.px * interlinea;
@@ -61,8 +62,8 @@ function pillola(c, testo, x, y, { fondo = "#fff", colore = INK, px = 30, peso =
   c.fillStyle = colore; c.textBaseline = "middle"; c.fillText(t, x + px * 0.8, y + h / 2 + 1);
   return { w, h };
 }
-function piede(c, p, n, tot, scuro = false) {
-  font(c, 700, 30, F_TIT); c.fillStyle = INK; c.textBaseline = "alphabetic";
+function piede(c, p, n, tot, colore = INK) {
+  font(c, 700, 30, F_TIT); c.fillStyle = colore; c.textBaseline = "alphabetic";
   if (D.profilo) c.fillText("@" + D.profilo, 80, H - 70);
   const t = `${n} / ${tot}`; c.fillText(t, W - 80 - c.measureText(t).width, H - 70);
 }
@@ -71,58 +72,183 @@ function testa(c, p) {
   font(c, 700, 30, F_TIT); c.fillStyle = INK; c.textBaseline = "alphabetic";
   const t = "@" + D.profilo; c.fillText(t, W - 80 - c.measureText(t).width, 112);
 }
+// La rubrica con il suo numero: «GLOSSARIO ABA · N°3»
+function rubrica(p) {
+  return ((p.rubrica_nome || "Dalla letteratura") + (p.numero ? ` · N°${p.numero}` : "")).toUpperCase();
+}
+function layout(p) { return ["riquadro", "quaderno", "poster", "scheda"].includes(p.layout) ? p.layout : "riquadro"; }
 
-function copertina(c, p, col, tot) {
-  c.fillStyle = col[0]; c.fillRect(0, 0, W, H);
-  pillola(c, p.tipo === "gruppo" ? "COSA DICE LA RICERCA" : p.articolo.fonte === "letto" ? "HO LETTO PER TE" : "NUOVO STUDIO", 80, 70, { px: 28 });
-  testa(c, p);
-  const g = adatta(c, p.gancio, { peso: 800, fam: F_TIT, max: 118, min: 66, larg: W - 160, alt: 600, interlinea: 1.06 });
-  let y = 250;
-  // evidenziatore sotto l'ultima riga del titolo (la «postilla»)
-  font(c, 800, g.px, F_TIT);
-  const ultima = g.r[g.r.length - 1] || "", yu = y + (g.r.length - 1) * g.px * 1.06;
-  c.fillStyle = p.colore === "limone" ? "#fff" : COLORI.limone[0];
-  tracciato(c, 66, yu + g.px * .42, c.measureText(ultima).width + 30, g.px * .62, 10); c.fill();
-  y = scrivi(c, g, 80, y, 1.06);
-  if (p.sottotitolo) {
-    font(c, 600, 40, F_TXT);
-    const s = adatta(c, p.sottotitolo, { peso: 600, fam: F_TXT, max: 42, min: 32, larg: W - 160 - 80, alt: 220, interlinea: 1.32 });
-    const h = s.r.length * s.px * 1.32 + 72;
-    const ys = Math.min(y + 56, H - 260 - h);
-    scatola(c, 80, ys, W - 160, h, { r: 32 });
-    scrivi(c, s, 120, ys + 36, 1.32);
+// Sfondo della pagina secondo l'impaginazione
+function sfondo(c, p, col, copertina = false, { passo = 64, inizio = 230 } = {}) {
+  const l = layout(p);
+  if (l === "quaderno") {
+    c.fillStyle = "#fffdf6"; c.fillRect(0, 0, W, H);
+    c.fillStyle = col[0]; c.fillRect(0, 0, 36, H);
+    c.lineWidth = 3; c.strokeStyle = col[0];
+    let y0 = inizio; while (y0 - passo > 150) y0 -= passo;
+    for (let y = y0; y < H - 110; y += passo) { c.beginPath(); c.moveTo(36, y); c.lineTo(W, y); c.stroke(); }
+    c.lineWidth = 4; c.strokeStyle = INK; c.beginPath(); c.moveTo(36, 0); c.lineTo(36, H); c.stroke();
+  } else if (l === "poster") {
+    c.fillStyle = copertina ? col[0] : col[1]; c.fillRect(0, 0, W, H);
+    if (copertina) { c.fillStyle = INK; c.fillRect(0, H - 24, W, 24); }
+  } else if (l === "scheda") {
+    c.fillStyle = "#fff"; c.fillRect(0, 0, W, H);
+    c.fillStyle = col[0];
+    for (let y = 40; y < H; y += 48) for (let x = 40; x < W; x += 48) { c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); }
+  } else {
+    c.fillStyle = copertina ? col[0] : col[1]; c.fillRect(0, 0, W, H);
   }
-  const fonte = p.tipo === "gruppo" ? [`${(p.articoli || []).length} studi a confronto`, p.articolo.anno].filter(Boolean).join(" · ")
-    : [p.articolo.rivista, p.articolo.anno].filter(Boolean).join(" · ");
-  if (fonte) pillola(c, fonte, 80, H - 150, { px: 26, peso: 600, fam: F_TXT, maxLarg: 640 });
-  pillola(c, "Scorri  →", W - 80, H - 150, { px: 28, fondo: INK, colore: "#fff", destra: true });
+}
+// Evidenziatore sotto ogni riga (o solo sotto l'ultima)
+function evidenzia(c, blocco, x, y, interlinea, colore, tutte) {
+  font(c, 800, blocco.px, F_TIT); c.fillStyle = colore;
+  blocco.r.forEach((t, i) => {
+    if (!tutte && i < blocco.r.length - 1) return;
+    tracciato(c, x - 14, y + i * blocco.px * interlinea + blocco.px * .42, c.measureText(t).width + 30, blocco.px * .62, 10); c.fill();
+  });
 }
 
-function contenuto(c, p, col, s, k, n, tot) {
-  c.fillStyle = col[1]; c.fillRect(0, 0, W, H);
-  // numero della slide
-  scatola(c, 80, 64, 76, 76, { fondo: col[0], r: 38, ombra: 6, bordo: 5 });
-  font(c, 800, 38, F_TIT); c.fillStyle = INK; c.textBaseline = "middle"; c.textAlign = "center";
-  c.fillText(String(k), 118, 104); c.textAlign = "left";
+function copertina(c, p, col, tot) {
+  const l = layout(p);
+  sfondo(c, p, col, true);
+  const evid = p.colore === "limone" ? COLORI.rosa[0] : COLORI.limone[0];
+  const fonte = p.tipo === "gruppo" ? [(p.articoli || []).length ? `${p.articoli.length} studi` : "", p.articolo.anno].filter(Boolean).join(" · ")
+    : [p.articolo.rivista, p.articolo.anno].filter(Boolean).join(" · ");
+  const basso = () => {
+    if (fonte) pillola(c, fonte, 80, H - 150, { px: 26, peso: 600, fam: F_TXT, maxLarg: 640 });
+    pillola(c, "Scorri  →", W - 80, H - 150, { px: 28, fondo: INK, colore: "#fff", destra: true });
+  };
+
+  if (l === "poster") {
+    pillola(c, rubrica(p), 80, 70, { px: 28, fondo: INK, colore: "#fff" });
+    testa(c, p);
+    const s = p.sottotitolo ? adatta(c, p.sottotitolo, { peso: 600, fam: F_TXT, max: 40, min: 30, larg: W - 160, alt: 200, interlinea: 1.3 }) : null;
+    const hs = s ? s.r.length * s.px * 1.3 + 60 : 0;
+    const g = adatta(c, p.gancio, { peso: 800, fam: F_TIT, max: 150, min: 76, larg: W - 160, alt: 760 - hs, interlinea: 1.0 });
+    const hg = g.r.length * g.px;
+    let y = H - 210 - hs - hg;
+    y = scrivi(c, g, 80, y, 1.0);
+    c.fillStyle = INK; c.fillRect(80, y + 18, 200, 14);
+    if (s) scrivi(c, s, 80, y + 60, 1.3);
+    basso();
+    return;
+  }
+  if (l === "scheda") {
+    const x = 80, y = 90, w = W - 160, h = D.profilo ? H - 340 : H - 300;
+    scatola(c, x, y, w, h, { r: 40, ombra: 18 });
+    c.save(); tracciato(c, x, y, w, h, 40); c.clip();
+    c.fillStyle = col[0]; c.fillRect(x, y, w, 130); c.restore();
+    c.lineWidth = 6; c.strokeStyle = INK; c.beginPath(); c.moveTo(x, y + 130); c.lineTo(x + w, y + 130); c.stroke();
+    tracciato(c, x, y, w, h, 40); c.stroke();
+    font(c, 800, 34, F_TIT); c.fillStyle = INK; c.textBaseline = "middle"; c.fillText(rubrica(p), x + 60, y + 67);
+    const largRub = c.measureText(rubrica(p)).width;
+    if (D.profilo) {
+      font(c, 700, 28, F_TIT); const t = "@" + D.profilo, lt = c.measureText(t).width;
+      if (largRub + lt + 170 < w) c.fillText(t, x + w - 60 - lt, y + 67);
+      else { font(c, 700, 30, F_TIT); c.textBaseline = "alphabetic"; c.fillText(t, x + 4, y + h + 64); }
+    }
+    const g = adatta(c, p.gancio, { peso: 800, fam: F_TIT, max: 96, min: 60, larg: w - 120, alt: 520, interlinea: 1.06 });
+    let yy = scrivi(c, g, x + 60, y + 200, 1.06);
+    if (p.sottotitolo) {
+      c.fillStyle = col[0]; c.fillRect(x + 60, yy + 40, 120, 12);
+      const s = adatta(c, p.sottotitolo, { peso: 500, fam: F_TXT, max: 40, min: 30, larg: w - 120, alt: y + h - yy - 140, interlinea: 1.34 });
+      scrivi(c, s, x + 60, yy + 86, 1.34, "#2b2833");
+    }
+    basso();
+    return;
+  }
+  // riquadro e quaderno
+  pillola(c, rubrica(p), l === "quaderno" ? 100 : 80, 70, { px: 28, fondo: l === "quaderno" ? col[0] : "#fff" });
   testa(c, p);
-  const x = 80, y = 190, w = W - 160, h = 1010, pad = 70;
-  scatola(c, x, y, w, h, { r: 40, ombra: 16 });
-  const t = adatta(c, s.titolo || "", { peso: 800, fam: F_TIT, max: 76, min: 50, larg: w - 2 * pad, alt: 260, interlinea: 1.08 });
-  let yy = scrivi(c, t, x + pad, y + pad, 1.08);
-  c.fillStyle = col[0]; tracciato(c, x + pad, yy + 26, 150, 16, 8); c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke();
-  yy += 86;
-  // numero grande in trasparenza, in basso a destra nel riquadro
-  font(c, 800, 300, F_TIT); c.fillStyle = col[0]; c.textBaseline = "alphabetic"; c.globalAlpha = .55;
-  const num = String(k).padStart(2, "0"); c.fillText(num, x + w - pad + 20 - c.measureText(num).width, y + h - 34); c.globalAlpha = 1;
-  const b = adatta(c, s.testo || "", { peso: 500, fam: F_TXT, max: 58, min: 34, larg: w - 2 * pad, alt: y + h - 250 - yy, interlinea: 1.4 });
-  scrivi(c, b, x + pad, yy, 1.4, "#2b2833");
+  const x0 = l === "quaderno" ? 100 : 80;
+  const g = adatta(c, p.gancio, { peso: 800, fam: F_TIT, max: 118, min: 66, larg: W - x0 - 80, alt: 600, interlinea: 1.06 });
+  let y = 250;
+  evidenzia(c, g, x0, y, 1.06, evid, l === "quaderno");
+  y = scrivi(c, g, x0, y, 1.06);
+  if (p.sottotitolo) {
+    if (l === "quaderno") {
+      const s = adatta(c, p.sottotitolo, { peso: 500, fam: F_TXT, max: 44, min: 32, larg: W - x0 - 80, alt: 260, interlinea: 1.36 });
+      scrivi(c, s, x0, Math.min(y + 60, H - 240 - s.r.length * s.px * 1.36), 1.36, "#2b2833");
+    } else {
+      const s = adatta(c, p.sottotitolo, { peso: 600, fam: F_TXT, max: 42, min: 32, larg: W - 160 - 80, alt: 220, interlinea: 1.32 });
+      const h = s.r.length * s.px * 1.32 + 72;
+      const ys = Math.min(y + 56, H - 260 - h);
+      scatola(c, 80, ys, W - 160, h, { r: 32 });
+      scrivi(c, s, 120, ys + 36, 1.32);
+    }
+  }
+  basso();
+}
+
+// Etichetta della rubrica in alto: l'unico numero di pagina è quello in basso a destra
+function etichettaAlto(c, p, col) {
+  const l = layout(p);
+  if (l === "poster") pillola(c, rubrica(p), 80, 64, { px: 26, fondo: INK, colore: "#fff" });
+  else pillola(c, rubrica(p), l === "quaderno" ? 100 : 80, 64, { px: 26, fondo: l === "riquadro" ? "#fff" : col[0] });
+}
+
+function contenuto(c, p, col, s, n, tot) {
+  const l = layout(p);
+  if (l === "quaderno") {
+    // il testo poggia sulle righe del quaderno
+    const x = 100, w = W - 180;
+    const t = adatta(c, s.titolo || "", { peso: 800, fam: F_TIT, max: 80, min: 52, larg: w, alt: 300, interlinea: 1.1 });
+    const yy = 200 + t.r.length * t.px * 1.1 + 50;
+    const b = adatta(c, s.testo || "", { peso: 500, fam: F_TXT, max: 50, min: 32, larg: w, alt: H - 170 - yy, interlinea: 1.5 });
+    sfondo(c, p, col, false, { passo: b.px * 1.5, inizio: yy + b.px * 1.2 });
+    etichettaAlto(c, p, col);
+    evidenzia(c, t, x, 200, 1.1, col[0], true);
+    scrivi(c, t, x, 200, 1.1);
+    scrivi(c, b, x, yy, 1.5, "#2b2833");
+    return piede(c, p, n, tot);
+  }
+  sfondo(c, p, col);
+  etichettaAlto(c, p, col);
+  if (l === "poster") {
+    const x = 80, w = W - 160;
+    const t = adatta(c, s.titolo || "", { peso: 800, fam: F_TIT, max: 104, min: 60, larg: w, alt: 440, interlinea: 1.02 });
+    let yy = scrivi(c, t, x, 190, 1.02);
+    c.fillStyle = col[0]; scatola(c, x, yy + 34, 220, 22, { fondo: col[0], r: 11, ombra: 0, bordo: 4 });
+    yy += 110;
+    const b = adatta(c, s.testo || "", { peso: 600, fam: F_TXT, max: 56, min: 34, larg: w, alt: H - 170 - yy, interlinea: 1.36 });
+    scrivi(c, b, x, yy, 1.36);
+  } else if (l === "scheda") {
+    const x = 80, y = 170, w = W - 160, h = H - 170 - 150, pad = 64;
+    const t = adatta(c, s.titolo || "", { peso: 800, fam: F_TIT, max: 70, min: 46, larg: w - 2 * pad, alt: 240, interlinea: 1.08 });
+    const hb = t.r.length * t.px * 1.08 + 2 * pad - 10;
+    scatola(c, x, y, w, h, { r: 40, ombra: 16 });
+    c.save(); tracciato(c, x, y, w, h, 40); c.clip(); c.fillStyle = col[0]; c.fillRect(x, y, w, hb); c.restore();
+    c.lineWidth = 6; c.strokeStyle = INK; c.beginPath(); c.moveTo(x, y + hb); c.lineTo(x + w, y + hb); c.stroke();
+    tracciato(c, x, y, w, h, 40); c.stroke();
+    scrivi(c, t, x + pad, y + pad - 4, 1.08);
+    const yy = y + hb + 56;
+    const b = adatta(c, s.testo || "", { peso: 500, fam: F_TXT, max: 54, min: 32, larg: w - 2 * pad, alt: y + h - pad - yy, interlinea: 1.42 });
+    scrivi(c, b, x + pad, yy, 1.42, "#2b2833");
+  } else {
+    const x = 80, y = 170, w = W - 160, h = H - 170 - 150, pad = 70;
+    scatola(c, x, y, w, h, { r: 40, ombra: 16 });
+    const t = adatta(c, s.titolo || "", { peso: 800, fam: F_TIT, max: 76, min: 50, larg: w - 2 * pad, alt: 260, interlinea: 1.08 });
+    let yy = scrivi(c, t, x + pad, y + pad, 1.08);
+    c.fillStyle = col[0]; tracciato(c, x + pad, yy + 26, 150, 16, 8); c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke();
+    yy += 86;
+    const b = adatta(c, s.testo || "", { peso: 500, fam: F_TXT, max: 58, min: 34, larg: w - 2 * pad, alt: y + h - pad - yy, interlinea: 1.4 });
+    scrivi(c, b, x + pad, yy, 1.4, "#2b2833");
+  }
   piede(c, p, n, tot);
 }
 
 function pratica(c, p, col, n, tot) {
+  const l = layout(p);
+  if (l === "quaderno" || l === "scheda") return contenuto(c, p, col, { titolo: "In pratica", testo: p.in_pratica }, n, tot);
+  if (l === "poster") {
+    c.fillStyle = INK; c.fillRect(0, 0, W, H);
+    pillola(c, "IN PRATICA", 80, 64, { px: 28, fondo: col[0] });
+    const t = adatta(c, p.in_pratica || "", { peso: 800, fam: F_TIT, max: 92, min: 50, larg: W - 160, alt: 900, interlinea: 1.12 });
+    scrivi(c, t, 80, Math.max(200, (H - t.r.length * t.px * 1.12) / 2), 1.12, "#fff");
+    return piede(c, p, n, tot, "#fff");
+  }
   c.fillStyle = col[0]; c.fillRect(0, 0, W, H);
-  testa(c, p);
-  pillola(c, "IN PRATICA", 80, 70, { fondo: INK, colore: "#fff", px: 28 });
+  pillola(c, "IN PRATICA", 80, 64, { fondo: INK, colore: "#fff", px: 28 });
   const x = 80, w = W - 160, pad = 70;
   const t = adatta(c, p.in_pratica || "", { peso: 700, fam: F_TIT, max: 80, min: 46, larg: w - 2 * pad, alt: 820, interlinea: 1.18 });
   const h = t.r.length * t.px * 1.18 + 2 * pad, y = Math.max(200, (H - h) / 2 - 20);
@@ -144,9 +270,9 @@ function breve(a) {
 }
 
 function fonti(c, p, col, n, tot) {
-  c.fillStyle = col[1]; c.fillRect(0, 0, W, H);
-  testa(c, p);
-  pillola(c, "LE FONTI", 80, 70, { px: 28 });
+  sfondo(c, p, col);
+  if (!(p.articoli || []).length) { invito(c, p, col, 300); return piede(c, p, n, tot); }
+  pillola(c, "LE FONTI", 80, 64, { px: 28, fondo: layout(p) === "riquadro" ? "#fff" : col[0] });
   const x = 80, w = W - 160, pad = 56, arts = p.articoli || [];
   const altInvito = D.profilo ? 250 : 170, alt = H - 200 - 150 - altInvito - 60 - 2 * pad;
   // stesso corpo per tutte le voci: il più grande con cui stanno tutte
@@ -182,9 +308,8 @@ function invito(c, p, col, yMin) {
 
 function fonte(c, p, col, n, tot) {
   if (p.tipo === "gruppo") return fonti(c, p, col, n, tot);
-  c.fillStyle = col[1]; c.fillRect(0, 0, W, H);
-  testa(c, p);
-  pillola(c, "LA FONTE", 80, 70, { px: 28 });
+  sfondo(c, p, col);
+  pillola(c, "LA FONTE", 80, 64, { px: 28, fondo: layout(p) === "riquadro" ? "#fff" : col[0] });
   const x = 80, w = W - 160, pad = 64;
   const cit = adatta(c, citazione(p.articolo), { peso: 500, fam: F_TXT, max: 40, min: 28, larg: w - 2 * pad, alt: 420, interlinea: 1.38 });
   const doi = p.articolo.doi ? "doi.org/" + p.articolo.doi : "";
@@ -197,7 +322,7 @@ function fonte(c, p, col, n, tot) {
 }
 
 function elencoSlide(p) {
-  return [{ tipo: "copertina" }, ...p.slide.map((s, i) => ({ tipo: "contenuto", s, k: i + 1 })), { tipo: "pratica" }, { tipo: "fonte" }]
+  return [{ tipo: "copertina" }, ...p.slide.map(s => ({ tipo: "contenuto", s })), { tipo: "pratica" }, { tipo: "fonte" }]
     .filter(x => x.tipo !== "pratica" || p.in_pratica);
 }
 
@@ -207,7 +332,7 @@ function disegna(canvas, p, voce, n, tot, scala) {
   c.setTransform(scala, 0, 0, scala, 0, 0);
   const col = COLORI[p.colore] || COLORI.lilla;
   if (voce.tipo === "copertina") copertina(c, p, col, tot);
-  else if (voce.tipo === "contenuto") contenuto(c, p, col, voce.s, voce.k, n, tot);
+  else if (voce.tipo === "contenuto") contenuto(c, p, col, voce.s, n, tot);
   else if (voce.tipo === "pratica") pratica(c, p, col, n, tot);
   else fonte(c, p, col, n, tot);
 }
@@ -273,12 +398,19 @@ function disegnaPiano() {
       <span class="d-slide-num">${i + 1}</span>
       <select data-k="giorno" aria-label="Giorno">${D.giorni.map((g, k) => `<option value="${k}" ${k === v.giorno ? "selected" : ""}>${g[0].toUpperCase() + g.slice(1)}</option>`).join("")}</select>
       <select data-k="tipo" aria-label="Tipo di post">${Object.entries(D.tipi).map(([k, t]) => `<option value="${k}" ${k === v.tipo ? "selected" : ""}>${t}</option>`).join("")}</select>
-      ${v.tipo === "argomento" ? `<select data-k="argomento" aria-label="Argomento">${opzioniArgomento(v.argomento, true)}</select>` : `<span class="d-piano-vuoto"></span>`}
+      ${D.fonti[v.tipo] === "gruppo" ? `<select data-k="argomento" aria-label="Argomento">${opzioniArgomento(v.argomento, true)}</select>`
+        : ["tema", "procedura"].includes(D.fonti[v.tipo]) ? `<input type="text" data-k="argomento" value="${esc(v.argomento || "")}" placeholder="Tema (vuoto: lo sceglie Claude)" aria-label="Tema">`
+        : `<span class="d-piano-vuoto"></span>`}
       <button type="button" class="d-piano-via" title="Togli dal piano" aria-label="Togli dal piano" ${piano.length < 2 ? "disabled" : ""}>×</button>
     </div>`).join("");
 }
 disegnaPiano();
+boxPiano.addEventListener("input", e => {
+  if (e.target.tagName !== "INPUT") return;
+  piano[+e.target.closest(".d-piano-riga").dataset.i].argomento = e.target.value;
+});
 boxPiano.addEventListener("change", e => {
+  if (e.target.tagName === "INPUT") return;
   const r = e.target.closest(".d-piano-riga"); if (!r) return;
   const v = piano[+r.dataset.i], k = e.target.dataset.k;
   v[k] = k === "giorno" ? +e.target.value : e.target.value;
@@ -314,6 +446,20 @@ btnArg.addEventListener("click", async () => {
   try { const r = await api("/api/divulgazione/gruppo", { settimana: D.sid, tipo, valore: resto.join("|") }); await segui(r.lavoro, document.getElementById("d-av")); }
   catch (err) { toast(err.message, 6000); }
   btnArg.disabled = false;
+});
+
+// ---------------------------------------------------------------- post in più: una rubrica
+const selRub = document.querySelector("#d-nuovo .d-rubrica-sel"), argRub = document.querySelector("#d-nuovo .d-rubrica-arg");
+const btnRub = document.getElementById("r-crea");
+const temaRub = () => { argRub.hidden = !selRub.selectedOptions[0]?.dataset.tema; };
+selRub.addEventListener("change", temaRub); temaRub();
+btnRub.addEventListener("click", async () => {
+  btnRub.disabled = true;
+  try {
+    const r = await api("/api/divulgazione/rubrica", { settimana: D.sid, rubrica: selRub.value, argomento: argRub.hidden ? "" : argRub.value });
+    await segui(r.lavoro, document.getElementById("d-av"));
+  } catch (err) { toast(err.message, 6000); }
+  btnRub.disabled = false;
 });
 
 // ---------------------------------------------------------------- articoli che scegli tu
@@ -390,6 +536,11 @@ function avviaPost(sez, p) {
     p.colore = b.dataset.colore;
     sez.style.setProperty("--d-colore", `var(--${p.colore})`); sez.style.setProperty("--d-tenue", `var(--${p.colore}-tenue)`);
     cambia("colore", p.colore);
+  }));
+
+  sez.querySelectorAll(".d-lay").forEach(b => b.addEventListener("click", () => {
+    sez.querySelectorAll(".d-lay").forEach(x => x.classList.toggle("acceso", x === b));
+    p.layout = b.dataset.layout; cambia("layout", p.layout);
   }));
 
   function elencoSlideEditor() {
