@@ -1043,7 +1043,7 @@ $('#f-velo').addEventListener('pointerdown', e => e.stopPropagation());
 
 /* ---------- avvio ---------- */
 function registraOperaio() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* WebView del Mac: niente copie senza rete */ });
+  if (!window.__sulMac && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* WebView del Mac: niente copie senza rete */ });
 }
 // Il Mac dice al taccuino sull'iPad quale pagina sta leggendo (e viceversa il Mac sa se il foglio è sganciato).
 function segnalaPagina() {
