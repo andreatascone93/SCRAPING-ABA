@@ -101,9 +101,9 @@ principale() {
 
   passo "5/5  Ultimi ritocchi…"
   if [ "$MAC" = 1 ]; then
-    if [ -d "$HOME/Desktop" ] && [ ! -e "$HOME/Desktop/ABA Libreria.app" ]; then
-      ln -s "$DEST/ABA Libreria.app" "$HOME/Desktop/ABA Libreria.app"
-      echo "Ho messo ABA Libreria sulla Scrivania."
+    if [ -d "$HOME/Desktop" ] && [ ! -e "$HOME/Desktop/ABA Libreria.app" ] && [ ! -e "$HOME/Desktop/Postilla.app" ]; then
+      ln -s "$DEST/ABA Libreria.app" "$HOME/Desktop/Postilla.app"
+      echo "Ho messo Postilla sulla Scrivania."
     fi
     open "$DEST/ABA Libreria.app"
   fi
