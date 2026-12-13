@@ -477,3 +477,64 @@ body.studio-body { overflow: hidden; touch-action: manipulation; overscroll-beha
 .mat-nota { margin: 30px 0 0; font-size: 13px; color: #4a4752; border-top: 1.5px solid #ddd; padding-top: 12px; }
 @media (max-width: 700px) { .mat-scroll { padding-top: 92px; padding-left: 10px; padding-right: 10px; } .reader.materiale .sbtn span { display: none; } }
 .st-box > .st-segno { z-index: 30; }
+
+/* ---------- tavolozza a scomparsa ---------- */
+.reader .tb.tavolozza { position: relative; width: 50px; }
+.reader .tb.tavolozza .t-ico svg { width: 22px; height: 22px; }
+.reader .tb.tavolozza i { position: absolute; right: 6px; bottom: 7px; width: 13px; height: 13px; box-shadow: 0 0 0 2px var(--superficie-2), 0 0 0 3.5px var(--inchiostro, #17151c); }
+.reader .tb.tavolozza.in-uso { background: var(--superficie); box-shadow: var(--ombra); color: var(--accento-forte); }
+.reader .tb.tavolozza[aria-expanded=true] { background: var(--limone, #ffe57f); }
+.reader .pop.tav { width: auto; max-width: calc(100vw - 24px); display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 6px; }
+.reader .pop.tav .tb[aria-pressed=true]:not(.sw) { background: var(--superficie-2); }
+
+/* ---------- asterischi ---------- */
+.asterisco-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.asterisco-svg .a-bordo { stroke: var(--inchiostro, #17151c); stroke-width: 5.4; }
+.asterisco-svg .a-pastello { stroke: var(--c-ast, var(--cielo, #a9d4ff)); stroke-width: 3; }
+.reader .tb.ast { width: 44px; }
+.reader .tb.ast svg { width: 28px; height: 28px; }
+.reader .tb.ast[aria-pressed=true] { background: var(--cielo-tenue, #e6f2ff); }
+.reader .pw { z-index: 2; }
+.reader #c-pag { mix-blend-mode: multiply; }           /* l'evidenziatore pastello non sbiadisce il testo */
+.reader .asterischi { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.reader .asterisco { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 3px; border: 0; background: none; cursor: pointer;
+  pointer-events: auto; touch-action: none; transition: transform .2s; -webkit-tap-highlight-color: transparent; }
+.reader .asterisco::before { content: ""; position: absolute; inset: -8px; }           /* bersaglio più comodo per il dito */
+.reader .asterisco.attivo { transform: scale(1.22) rotate(12deg); }
+
+/* ---------- post-it ---------- */
+.reader .postit-strato { position: absolute; inset: 0; pointer-events: none; }
+.reader .postit { position: absolute; pointer-events: auto; display: flex; flex-direction: column; overflow: hidden; background: var(--c);
+  border: 2.5px solid var(--inchiostro, #17151c); border-radius: 4px 4px 16px 4px; box-shadow: 4px 4px 0 var(--inchiostro, #17151c);
+  transition: left .34s cubic-bezier(.2, .8, .2, 1), top .34s cubic-bezier(.2, .8, .2, 1), width .25s, height .25s, box-shadow .2s; touch-action: none; }
+.reader.trascina .postit { transition: none; }
+.reader .postit:not(.aperto) { box-shadow: 2px 2px 0 var(--inchiostro, #17151c); }
+.reader .postit.sopra { border-radius: 8px; }
+.reader .postit.nuovo { animation: pi-esce .38s cubic-bezier(.2, .8, .2, 1); }
+.reader .postit.nuovo.dx { animation-name: pi-esce-dx; }
+@keyframes pi-esce { from { transform: translateX(40px) scale(.9); opacity: 0; } }
+@keyframes pi-esce-dx { from { transform: translateX(-40px) scale(.9); opacity: 0; } }
+.reader .pi-testa { flex: none; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; border-bottom: 2px dashed rgba(23, 21, 28, .35); }
+.reader .pi-ast { width: 20px; height: 20px; flex: none; }
+.reader .pi-tit { flex: 1; font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-titoli, system-ui); }
+.reader .pi-testa button { width: 32px; height: 30px; border: 0; background: none; border-radius: 8px; cursor: pointer; display: grid; place-items: center; padding: 0; color: var(--inchiostro, #17151c); }
+.reader .pi-testa button svg { width: 18px; height: 18px; }
+.reader .pi-testa button:active { background: rgba(255, 255, 255, .5); }
+.reader .pi-carta { flex: 1; position: relative; overflow: hidden; }
+.reader .pi-carta canvas { position: absolute; left: 0; top: 0; touch-action: none; }
+.reader .pi-angolo { position: absolute; right: 0; bottom: 0; width: 34px; height: 34px; border: 0; padding: 0; background: none; cursor: nwse-resize; touch-action: none; }
+.reader .pi-angolo i { position: absolute; right: 4px; bottom: 4px; width: 16px; height: 16px;
+  background: linear-gradient(135deg, transparent 0 45%, var(--inchiostro, #17151c) 45% 55%, transparent 55% 68%, var(--inchiostro, #17151c) 68% 78%, transparent 78%); }
+.reader .pi-velo { position: absolute; inset: 0; border: 0; background: none; padding: 0; cursor: pointer; display: none; }
+.reader .postit:not(.aperto) .pi-velo { display: block; }
+.reader .postit:not(.aperto) .pi-angolo, .reader .postit:not(.aperto) .pi-testa button { visibility: hidden; }
+/* iPad in verticale: il post-it aperto è un pannello nell'ultimo terzo dello schermo; la maniglia in alto lo allunga */
+.reader .postit.basso { border-radius: 16px 16px 6px 6px; }
+.reader .postit.basso .pi-angolo { top: -2px; bottom: auto; left: 50%; right: auto; width: 90px; height: 22px; margin-left: -45px; cursor: ns-resize; }
+.reader .postit.basso .pi-angolo i { left: 22px; right: 22px; top: 8px; bottom: auto; width: auto; height: 5px; border-radius: 9px; background: var(--inchiostro, #17151c); opacity: .5; }
+.reader .postit.basso .pi-testa { padding-top: 6px; height: 38px; }
+.reader.solo-foglio .asterischi, .reader.solo-foglio .postit-strato { display: none; }
+
+/* scaffale: quanti post-it ha ogni PDF */
+.badge.b-postit { background: var(--cielo-tenue, #e6f2ff); }
+.badge.b-postit .ico.ast { stroke: var(--inchiostro, #17151c); fill: none; stroke-width: 2.4; }

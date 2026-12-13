@@ -75,6 +75,39 @@ class Studio(unittest.TestCase):
     def metti(self, corpo, uid=None):
         return self.c.put(f"/api/studio/{uid or self.uid}", json=corpo)
 
+    # ---- asterischi e post-it -----------------------------------------------------------------------------
+
+    def test_postit_salvati_contati_ed_eliminati(self):
+        pi = {"pagina": 2, "x": 100.5, "y": 300, "c": "#FFE57F", "w": 270, "h": 240, "t": 1000}
+        r = self.metti({"postit": {"k3x9q2ab": pi, "zz11yy22": {**pi, "pagina": 0, "x": 500}},
+                        "superfici": {"n:k3x9q2ab": {"t": 1000, "tratti": [tratto(5)]}}})
+        self.assertEqual(r.status_code, 200, r.text)
+        s = self.c.get(f"/api/studio/{self.uid}").json()
+        self.assertEqual(s["postit"]["k3x9q2ab"]["c"], "#ffe57f")
+        self.assertEqual(s["superfici"]["n:k3x9q2ab"]["tratti"][0]["p"][0][0], 5)
+        a = lib.articolo(self.uid)
+        self.assertEqual(studio._info(a)["n_postit"], 2)
+        self.assertTrue(studio._info(a)["ha_appunti"])
+        self.assertIn("2 post-it", self.c.get("/studio").text)
+        # eliminato altrove (più recente): l'eliminazione vince; una copia vecchia non lo riporta in vita
+        self.metti({"postit": {"zz11yy22": {"via": True, "t": 2000}}})
+        self.metti({"postit": {"zz11yy22": {**pi, "t": 1500}}})
+        self.assertEqual(studio._info(a)["n_postit"], 1)
+        self.assertTrue(self.c.get(f"/api/studio/{self.uid}").json()["postit"]["zz11yy22"]["via"])
+
+    def test_postit_non_validi(self):
+        pi = {"pagina": 0, "x": 1, "y": 1, "c": "#ffe57f", "w": 270, "h": 240, "t": 1}
+        for corpo in ({"postit": {"NO!": pi}}, {"postit": {"abcd1234": {**pi, "c": "giallo"}}},
+                      {"postit": {"abcd1234": {**pi, "w": 5}}}, {"postit": {"abcd1234": {**pi, "pagina": -1}}},
+                      {"superfici": {"n:NO!": {"t": 1, "tratti": []}}}, {"postit": ["x"]}):
+            self.assertEqual(self.metti(corpo).status_code, 400, corpo)
+
+    def test_lettore_ha_asterisco_e_tavolozza(self):
+        h = self.c.get(f"/studio/{self.uid}").text
+        for pezzo in ('data-tool="ast"', 'id="tavolozza"', 'id="pop-tavolozza"', 'id="asterischi"', 'id="postit-strato"', "asterisco-svg"):
+            self.assertIn(pezzo, h)
+
+
     # ---- scaffale e lettore -------------------------------------------------------------------------------
 
     def test_scaffale_solo_articoli_con_pdf(self):
@@ -313,7 +346,7 @@ class Unione(unittest.TestCase):
 
     def test_chiavi_sconosciute_ignorate(self):
         c = studio.controlla({"superfici": {}, "altro": 1})
-        self.assertEqual(set(c), {"superfici", "fogli", "ultima"})
+        self.assertEqual(set(c), {"superfici", "fogli", "ultima", "postit"})
 
 
 if __name__ == "__main__":
