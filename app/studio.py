@@ -650,7 +650,7 @@ def crea_router(pagina, templates) -> APIRouter:
             "name": "Postilla", "short_name": "Postilla", "lang": "it",
             "start_url": "/studio", "scope": "/", "display": "standalone",
             "background_color": "#f6f5f2", "theme_color": "#2f7d6d",
-            "icons": [{"src": "/static/icona_1024.png", "sizes": "1024x1024", "type": "image/png"}],
+            "icons": [{"src": "/static/icona_1024.png?v=2", "sizes": "1024x1024", "type": "image/png"}],
         }
         return Response(json.dumps(corpo, ensure_ascii=False), media_type="application/manifest+json")
 
