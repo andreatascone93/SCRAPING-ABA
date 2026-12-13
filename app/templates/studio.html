@@ -73,7 +73,7 @@
     {% for t in interessi %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}<button type="button" onclick="togliInteresse({{ t|tojson|forceescape }})" aria-label="Togli {{ t }}">×</button></span>{% endfor %}
     <button type="button" class="st-agg" onclick="apriInteressi()">+ Cambia</button>
     <button type="button" class="st-agg" onclick="apriInteressi(true)">✎ Scrivilo a parole</button>
-    <div class="int-nota">{{ interessi_frase }}. Valgono anche per «Cerca nuovi articoli» e per il report delle 20:00: gli articoli che c'entrano vanno in cima, con la stellina.</div>
+    <div class="int-nota">{{ interessi_frase }}. Valgono anche per «Nuova ricerca» e per il report delle 20:00: gli articoli che c'entrano vanno in cima, con la stellina.</div>
   </div>
   {% endif %}
 
