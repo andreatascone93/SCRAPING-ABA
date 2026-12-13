@@ -549,6 +549,11 @@ def crea_router(pagina, templates) -> APIRouter:
     def letti():
         return RedirectResponse("/studio?f=letti")
 
+    @r.get("/api/lettura/copertura/{uid}")
+    def copertura_lettura(uid: str):
+        articolo_o_404(uid)
+        return JSONResponse(lettura.copertura(uid), headers={"Cache-Control": "no-store"})
+
     @r.put("/api/lettura")
     async def salva_lettura(request: Request):
         grezzo = await request.body()

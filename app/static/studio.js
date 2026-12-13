@@ -1062,7 +1062,26 @@ window.addEventListener('online', () => invia());
 /* ---------- modalità Focus: Avvia lettura, Pausa, Termina (dati in app/lettura.py) ---------- */
 // La sessione vive su questo dispositivo (localStorage) e va intera al Mac a ogni cambiamento.
 const LS_F = 'aba-lettura:' + UID, MAX_ABBANDONO = 12 * 3600e3;
-let F = null, fInviaT = 0, fRiprovaT = 0, fTick = 0, fAvvisoFine = false;
+let F = null, fInviaT = 0, fRiprovaT = 0, fTick = 0, fAvvisoFine = false, fAvvisoCompleto = false;
+let COP = null;                                        // pagine già lette di questo articolo (tutte le letture finite)
+const daCompletare = () => !!(COP && COP.letture && !COP.completo && COP.mancanti.length);
+function intervalli(pagine) {                          // [4,5,6,9] -> 'pagine 5–7 e 10'
+  const p = [...pagine].sort((a, b) => a - b); if (!p.length) return '';
+  const pezzi = []; let da = p[0];
+  p.forEach((a, i) => { const b = p[i + 1]; if (b !== a + 1) { pezzi.push(da === a ? `${da + 1}` : `${da + 1}–${a + 1}`); da = b; } });
+  return (p.length === 1 ? 'pagina ' : 'pagine ') + (pezzi.length === 1 ? pezzi[0] : pezzi.slice(0, -1).join(', ') + ' e ' + pezzi[pezzi.length - 1]);
+}
+const leManca = m => (m.length === 1 ? 'Ti manca la ' : 'Ti mancano le ') + intervalli(m);
+async function fCopertura() {
+  try { const r = await fetch(`/api/lettura/copertura/${encodeURIComponent(UID)}`, { credentials: 'same-origin', cache: 'no-store' }); if (r.ok) COP = await r.json(); } catch (e) { /* senza rete: come un articolo nuovo */ }
+  fEtichetta();
+}
+function fEtichetta() {
+  const b = $('#f-avvia'), comp = daCompletare();
+  $('#f-avvia-t').textContent = comp ? 'Completa lettura' : 'Avvia lettura';
+  b.title = comp ? `${leManca(COP.mancanti)}: parto dalla prima` : 'Misura il tempo di lettura, le pause e le parole al minuto';
+}
+const viste = s => new Set(s.pagine_viste && s.pagine_viste.length ? s.pagine_viste : Array.from({ length: s.pagina_max - s.pagina_inizio + 1 }, (_, i) => s.pagina_inizio + i));
 const contate = {};                                    // parole per pagina, per versione: { or: Promise<{pp, tot, bib}> }
 const ora = () => Date.now();
 const fPausaAperta = () => F && F.pause.length && F.pause[F.pause.length - 1].a == null ? F.pause[F.pause.length - 1] : null;
@@ -1144,12 +1163,16 @@ function fVelo(html) {
   if (!html) { v.hidden = true; v.querySelector('.fcarta').replaceChildren(); return; }
   v.querySelector('.fcarta').innerHTML = html; v.hidden = false;
 }
-function avviaLettura() {
+async function avviaLettura() {
   if (F && F.stato !== 'finita') return;
+  const comp = daCompletare();
+  if (comp && !COP.mancanti.includes(pagina)) await vaiA(COP.mancanti[0]);     // si parte dalla prima pagina che manca
   F = { id: `l-${ora()}-${Math.random().toString(36).slice(2, 6)}`, uid: UID, versione: ver, t: ora(), inizio: ora(), fine: null, stato: 'lettura',
-    pause: [], pagina_inizio: pagina, pagina_max: pagina, npag, finito: false, parole: null, parole_doc: null, sec: {}, ultimo: ora() };
-  fAvvisoFine = false; fCambiato(true); fMostra();
-  avviso(pagina > 0 ? `Lettura avviata da pagina ${pagina + 1}. Buona concentrazione!` : 'Lettura avviata. Buona concentrazione!', 3000);
+    pause: [], pagina_inizio: pagina, pagina_max: pagina, pagine_viste: [pagina], npag, finito: false, parole: null, parole_doc: null,
+    completa: comp, sec: {}, ultimo: ora() };
+  fAvvisoFine = false; fAvvisoCompleto = false; fCambiato(true); fMostra();
+  avviso(comp ? `Completa lettura: ${leManca(COP.mancanti).toLowerCase()}. Buona concentrazione!`
+    : pagina > 0 ? `Lettura avviata da pagina ${pagina + 1}. Buona concentrazione!` : 'Lettura avviata. Buona concentrazione!', comp ? 5000 : 3000);
   diag('lettura', { fase: 'avvio', versione: ver, pagina });
   setTimeout(() => contaParole(ver), 1500);
 }
@@ -1179,11 +1202,16 @@ async function chiudiSessione(automatico) {
   const p = fPausaAperta();
   if (p) { F.pause.pop(); F.fine = p.da; } else F.fine = F.fine || ora();
   F.stato = 'finita'; F.chiusa = automatico ? 'automatico' : 'io';
-  F.finito = F.pagina_max >= F.npag - 1;
   const v = (F.sec.it || 0) > (F.sec.or || 0) && docs.it ? 'it' : (F.sec.or || 0) || !docs.it ? 'or' : F.versione;
   F.versione = v;
-  const c = await contaParole(v);
-  if (c && c.tot) { F.parole = c.pp.slice(F.pagina_inizio, F.pagina_max + 1).reduce((a, b) => a + b, 0); F.parole_doc = c.tot; }
+  const c = await contaParole(v), qui = viste(F);
+  if (c && c.tot) { F.parole = [...qui].reduce((a, n) => a + (c.pp[n] || 0), 0); F.parole_doc = c.tot; }
+  // fin dove serve leggere: fino alla bibliografia (la sua pagina conta se prima del titolo c'è ancora testo)
+  F.ultima_utile = c && c.bib != null ? Math.max(0, (c.pp[c.bib] || 0) > 40 ? c.bib : c.bib - 1) : F.npag - 1;
+  const ultima = Math.min(F.ultima_utile, COP && COP.letture ? COP.ultima : F.ultima_utile);
+  const lette = new Set([...(COP && COP.lette || []), ...qui]);
+  F.mancanti = Array.from({ length: ultima + 1 }, (_, i) => i).filter(i => !lette.has(i));
+  F.finito = !F.mancanti.length;
   F.lingua = (c && c.lingua) || (v === 'it' ? 'it' : 'en');
   fCambiato(true);
 }
@@ -1194,7 +1222,7 @@ async function terminaLettura() {
   await chiudiSessione(false);
   const s = F, m = fMisure(s);
   diag('lettura', { fase: 'fine', lettura_s: Math.round(m.lettura), pause: m.interruzioni, parole: s.parole, ppm: m.ppm });
-  const pagine = s.pagina_max - s.pagina_inizio + 1;
+  const pagine = viste(s).size;
   fVelo(`<div class="sopra">Lettura finita · in ${s.lingua === 'it' ? 'italiano' : 'inglese'}</div>
     <h2>${durataUmana(m.lettura)} di lettura</h2>
     <div class="fdati">
@@ -1202,7 +1230,8 @@ async function terminaLettura() {
       <div><b>${num(s.parole)}</b><span>parole lette${s.parole_doc && s.parole !== s.parole_doc ? ` su ${num(s.parole_doc)}` : ''}</span></div>
       <div><b>${m.interruzioni}</b><span>${m.interruzioni === 1 ? 'interruzione' : 'interruzioni'}${m.interruzioni ? ` · ${durataUmana(m.inPausa)} in tutto` : ''}</span></div>
       <div><b>${durataUmana(m.diFila)}</b><span>il tratto più lungo senza fermarti</span></div>
-      <div class="pieno"><b>${pagine} ${pagine === 1 ? 'pagina' : 'pagine'}</b><span>${s.finito ? 'fino alla fine del PDF' : `da pagina ${s.pagina_inizio + 1} a pagina ${s.pagina_max + 1} di ${s.npag}`}</span></div>
+      <div class="pieno"><b>${pagine} ${pagine === 1 ? 'pagina' : 'pagine'}</b><span>${s.completa && s.finito ? 'Articolo completato: ora risulta letto per intero'
+        : s.finito ? 'tutto l\'articolo (la bibliografia non conta)' : `${leManca(s.mancanti)}: le ritrovi in «Da completare» e col tasto Completa lettura`}</span></div>
     </div>
     ${!s.parole ? '<p>Questo PDF non ha testo leggibile (forse è una scansione): il tempo è salvato, le parole al minuto no.</p>' : !m.ppm && m.lettura < 120 ? '<p>Le parole al minuto si calcolano sulle letture di almeno 2 minuti.</p>' : ''}
     <label class="finito"><input type="checkbox" id="fv-finito"${s.finito ? ' checked' : ''}> Ho finito l'articolo</label>
@@ -1210,13 +1239,26 @@ async function terminaLettura() {
       <a class="btn" href="/studio/dati">Vedi tutti i tuoi dati di lettura</a>
       <button type="button" class="btn leggero" id="fv-scarta">Non contarla: l'ho avviata per sbaglio</button></div>`);
   $('#fv-finito').onchange = e => { F.finito = e.target.checked; fCambiato(true); };
-  $('#fv-ok').onclick = () => { fVelo(null); F = null; fSalvaQui(); fMostra(); };
+  const aggiornaCopertura = () => {               // le pagine di questa lettura ora contano come lette
+    const lette = new Set([...(COP && COP.lette || []), ...viste(s)]);
+    COP = { ...(COP || {}), letture: ((COP && COP.letture) || 0) + 1, lette: [...lette], ultima: s.ultima_utile, mancanti: s.finito ? [] : s.mancanti, completo: !!s.finito };
+    fEtichetta();
+  };
+  $('#fv-ok').onclick = () => { aggiornaCopertura(); fVelo(null); F = null; fSalvaQui(); fMostra(); };
   $('#fv-scarta').onclick = () => { F.stato = 'scartata'; fCambiato(true); fVelo(null); F = null; fSalvaQui(); fMostra(); avviso('Lettura scartata', 2500); };
   fMostra();
 }
 function focusPagina() {
   if (!F || F.stato === 'finita' || pagina < 0) return;
   if (npag) F.npag = Math.max(F.npag || 0, npag);
+  F.pagine_viste = F.pagine_viste || [...viste(F)];
+  if (!F.pagine_viste.includes(pagina)) {
+    F.pagine_viste.push(pagina); fCambiato();
+    if (F.completa && COP && !fAvvisoCompleto && COP.mancanti.every(n => F.pagine_viste.includes(n))) {
+      fAvvisoCompleto = true; fAvvisoFine = true;
+      avviso('Hai aperto tutte le pagine che mancavano. Quando hai finito di leggerle tocca Termina.', 7000, ['Termina', terminaLettura]);
+    }
+  }
   if (pagina > F.pagina_max) {
     F.pagina_max = pagina; fCambiato();
     if (pagina >= npag - 1 && !fAvvisoFine) { fAvvisoFine = true; avviso('Ultima pagina. Quando hai finito tocca Termina.', 6000, ['Termina', terminaLettura]); }
@@ -1234,7 +1276,7 @@ async function fRipristina() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(LS_F) || 'null'); } catch (e) { s = null; }
   if (!s || s.uid !== UID) return;
-  F = s; F.sec = F.sec || {};
+  F = s; F.sec = F.sec || {}; F.pagine_viste = F.pagine_viste || [...viste(F)];
   if (F.stato === 'finita') { if (F.inviata !== F.t) fInvia(); F = null; fSalvaQui(); return; }
   if (F.stato === 'lettura') { F.pause.push({ da: F.ultimo || F.t, a: null, motivo: 'uscita' }); F.stato = 'pausa'; }
   const p = fPausaAperta();
@@ -1301,7 +1343,14 @@ async function avvia() {
   fasi.pagina = 'fatta'; clearTimeout(sentinella);
   nascondiMessaggio();
   chiediPagina();
-  if (!SOLO) fRipristina();               // la lettura cronometrata è del Mac, non del foglio sull'iPad
+  if (!SOLO) {                            // la lettura cronometrata è del Mac, non del foglio sull'iPad
+    fRipristina();
+    fCopertura().then(() => {
+      if (new URLSearchParams(location.search).get('completa') !== '1' || !daCompletare() || (F && F.stato !== 'finita')) return;
+      vaiA(COP.mancanti[0]);
+      avviso(`${leManca(COP.mancanti)}. Tocca «Completa lettura» quando inizi.`, 7000, ['Completa lettura', avviaLettura]);
+    });
+  }
   if (HA_IT && !docs[altra(ver)]) {            // l'altra versione, in sottofondo: così il tasto IT/EN è immediato
     const a = altra(ver);
     apriPdf(a, { zitto: true }).then(doc => { if (!docs[a]) docs[a] = doc; rendiPresto(); }).catch(() => { /* la apro quando serve */ });
