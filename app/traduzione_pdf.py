@@ -328,6 +328,7 @@ def _traduci(uid: str, cartella: Path, pdf: Path, prog: str, avanzamento) -> dic
                               "pagine": pagine, "parti": ponte.chiamate, "secondi": round(durata),
                               "articoli": nome_ita or ""}
     lib.scrivi_meta(cartella, meta)
+    lib.registra(cartella, meta)   # la libreria mostra subito «In italiano» sulla scheda dell'articolo
     if avanzamento:
         avanzamento(1, "Traduzione pronta")
     return {"pagine": pagine, "secondi": round(durata), "articoli": nome_ita or "", "parti": ponte.chiamate}

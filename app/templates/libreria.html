@@ -9,11 +9,14 @@
       <h1>{{ titolo }}</h1>
       <div class="sottotitolo">{{ articoli|length }} {{ 'articolo' if articoli|length == 1 else 'articoli' }}{% if filtri_attivi %} con questi filtri{% endif %}</div>
     </div>
+    <div class="azioni-testa">
     {% if raccolta %}<a class="btn" href="/cerca?raccolta={{ raccolta|urlencode }}">{{ icon('cerca') }}Trova articoli per questa cartella</a>{% endif %}
     {% if raccolta_tag %}<a class="btn" href="/cerca?tag={{ raccolta_tag|urlencode }}">{{ icon('cerca') }}Trova articoli per questa raccolta</a>{% endif %}
+    <a class="btn primario" href="/importa{{ ('?raccolta=' ~ raccolta|urlencode) if raccolta }}">{{ icon('carica') }}Importa PDF</a>
+    </div>
   </div>
 
-  {% if stato == 'procurare' and articoli %}
+  {% if pdf == 'no' and articoli %}
   <div class="riquadro" id="box-mancanti" style="margin-bottom:22px">
     <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
       <div class="cartella-icona">{{ icon('scarica') }}</div>
@@ -26,18 +29,29 @@
   </div>
   {% endif %}
 
+  {% if pdf == 'verificare' and articoli %}
+  <div class="avviso giallo" style="margin:0 0 18px">{{ icon('attenzione') }}<div><b>Da verificare:</b> articoli che non ho riconosciuto con sicurezza. Aprili e conferma titolo e autori, oppure scegli quello giusto tra i candidati.</div></div>
+  {% endif %}
   <form class="filtri" method="get" id="filtri">
     {% if raccolta %}<input type="hidden" name="raccolta" value="{{ raccolta }}">{% endif %}
-    {% if stato %}<input type="hidden" name="stato" value="{{ stato }}">{% endif %}
     {% for t in tag_scelti %}<input type="hidden" name="tag" value="{{ t }}">{% endfor %}
-    {% if stato != 'procurare' %}
-    <div class="segmenti" role="radiogroup" aria-label="Mostra gli articoli">
-      {% for valore, nome in [('', 'Tutti'), ('si', 'Con PDF'), ('no', 'Senza PDF')] %}
-      <label class="{{ 'senza' if valore == 'no' }}"><input type="radio" name="pdf" value="{{ valore }}" {{ 'checked' if pdf == valore }} onchange="this.form.submit()">
-        {% if valore == 'si' %}{{ icon('documento') }}{% elif valore == 'no' %}{{ icon('scarica') }}{% endif %}{{ nome }}<span class="n">{{ conta_pdf['tutti' if not valore else valore] }}</span></label>
-      {% endfor %}
+    <div class="file-filtri">
+      <div class="segmenti" role="radiogroup" aria-label="Mostra gli articoli">
+        {% for valore, nome, ico in [('', 'Tutti', ''), ('si', 'Con PDF', 'documento'), ('no', 'Senza PDF', 'scarica'), ('verificare', 'Da verificare', 'attenzione')] %}
+        {% if valore != 'verificare' or conta_pdf.verificare or pdf == 'verificare' %}
+        <label class="{{ 'senza' if valore == 'no' }} {{ 'verifica' if valore == 'verificare' }}"><input type="radio" name="pdf" value="{{ valore }}" {{ 'checked' if pdf == valore }} onchange="this.form.submit()">
+          {% if ico %}{{ icon(ico) }}{% endif %}{{ nome }}<span class="n">{{ conta_pdf['tutti' if not valore else valore] }}</span></label>
+        {% endif %}
+        {% endfor %}
+      </div>
+      <div class="filtri-agente" role="group" aria-label="Fatti da Claude">
+        <span class="t">{{ icon('scintilla') }}Fatti da Claude</span>
+        {% for k, (nome, _) in agente_filtri.items() %}
+        <label class="chip-filtro {{ 'acceso' if k in agente }}"><input type="checkbox" name="agente" value="{{ k }}" {{ 'checked' if k in agente }} onchange="this.form.submit()">
+          {{ icon({'riassunto': 'scintilla', 'traduzione': 'traduci', 'procedura': 'documento'}[k]) }}{{ nome }}<span class="n">{{ conta_agente[k] }}</span></label>
+        {% endfor %}
+      </div>
     </div>
-    {% endif %}
     <div class="cerca">{{ icon('cerca') }}<input type="search" name="q" value="{{ q }}" placeholder="Cerca per titolo, autore, abstract…"></div>
     <select name="rivista" onchange="this.form.submit()" aria-label="Rivista">
       <option value="">Tutte le riviste</option>
@@ -51,7 +65,7 @@
     <input class="anno" type="number" name="anno_da" value="{{ anno_da }}" placeholder="Dal" min="1900" max="2100" aria-label="Dall'anno">
     <input class="anno" type="number" name="anno_a" value="{{ anno_a }}" placeholder="Al" min="1900" max="2100" aria-label="All'anno">
     <button class="btn">Filtra</button>
-    {% if filtri_attivi %}<a class="btn leggero" href="?{{ ('raccolta=' ~ raccolta|urlencode) if raccolta else ('stato=' ~ stato if stato else ('tag=' ~ raccolta_tag|urlencode if raccolta_tag else '')) }}">Azzera</a>{% endif %}
+    {% if filtri_attivi %}<a class="btn leggero" href="?{{ ('raccolta=' ~ raccolta|urlencode) if raccolta else ('tag=' ~ raccolta_tag|urlencode if raccolta_tag else '') }}">Azzera</a>{% endif %}
   </form>
   {% if tag_scelti and not raccolta_tag %}
   <div class="tag-filtro">

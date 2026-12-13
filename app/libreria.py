@@ -192,8 +192,9 @@ CREATE TABLE IF NOT EXISTS articoli (
     da_procurare INTEGER DEFAULT 0,       -- 1 = manca il PDF
     ha_riassunto INTEGER DEFAULT 0,
     ha_traduzione INTEGER DEFAULT 0,
-    elaborato_il TEXT,                    -- data dell'ultimo riassunto/traduzione
-    da_studiare  TEXT                     -- quando l'ho messo nella lista «Da studiare» (vuoto = non c'è)
+    elaborato_il TEXT,                    -- data dell'ultimo lavoro dell'agente (riassunto, traduzione PDF, procedura)
+    da_studiare  TEXT,                    -- quando l'ho messo nella lista «Da studiare» (vuoto = non c'è)
+    ha_scheda    INTEGER DEFAULT 0        -- 1 = c'è almeno una scheda procedura (behavioral-records)
 );
 CREATE TABLE IF NOT EXISTS tag (
     id   INTEGER PRIMARY KEY,
@@ -221,7 +222,7 @@ def connetti() -> sqlite3.Connection:
     if "uid" not in colonne:
         con.execute("ALTER TABLE articoli ADD COLUMN uid TEXT")
     for col, tipo in (("ha_riassunto", "INTEGER DEFAULT 0"), ("ha_traduzione", "INTEGER DEFAULT 0"), ("elaborato_il", "TEXT"),
-                      ("da_studiare", "TEXT")):
+                      ("da_studiare", "TEXT"), ("ha_scheda", "INTEGER DEFAULT 0")):
         if col not in colonne:
             con.execute(f"ALTER TABLE articoli ADD COLUMN {col} {tipo}")
     con.execute("CREATE INDEX IF NOT EXISTS idx_uid ON articoli(uid)")
@@ -229,13 +230,18 @@ def connetti() -> sqlite3.Connection:
     return con
 
 
+# Sale quando cambia il significato di una colonna: il catalogo si ricostruisce da solo all'avvio.
+# 2 = «ha_traduzione» è la traduzione PDF con l'impaginato (la vecchia traduzione in testo non c'è più) + «ha_scheda».
+VERSIONE_CATALOGO = "2"
+
+
 def catalogo_allineato() -> bool:
-    """Vero se il catalogo esiste ed è stato costruito per la cartella della libreria attuale."""
+    """Vero se il catalogo esiste, è stato costruito per la cartella della libreria attuale e con questa versione."""
     if not DB_PATH.exists():
         return False
     with connetti() as con:
-        r = con.execute("SELECT valore FROM info WHERE chiave = 'libreria'").fetchone()
-    return bool(r) and r[0] == str(LIBRERIA)
+        info = dict(con.execute("SELECT chiave, valore FROM info").fetchall())
+    return info.get("libreria") == str(LIBRERIA) and info.get("versione") == VERSIONE_CATALOGO
 
 
 def allinea_catalogo() -> None:
@@ -267,8 +273,8 @@ def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> N
     cur = con.execute(
         """INSERT INTO articoli (uid, cartella, doi, title, authors, year, journal, abstract, topic,
                                  source, imported_at, pdf_file, file_hash, da_verificare, da_procurare,
-                                 ha_riassunto, ha_traduzione, elaborato_il, da_studiare)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                 ha_riassunto, ha_traduzione, elaborato_il, da_studiare, ha_scheda)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             meta.get("id"),
             rel,
@@ -286,9 +292,11 @@ def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> N
             1 if meta.get("da_verificare") else 0,
             0 if pdf else 1,
             1 if (cartella / "riassunto.md").exists() else 0,
-            1 if (cartella / "traduzione.md").exists() else 0,
-            max((x.get("creato", "") for x in (meta.get("riassunto"), meta.get("traduzione")) if x), default=None),
+            1 if (meta.get("traduzione_pdf") and (cartella / "Studio" / "italiano.pdf").exists()) else 0,
+            max((x.get("creato", "") for x in (meta.get("riassunto"), meta.get("traduzione_pdf"), meta.get("scheda_procedura"))
+                 if isinstance(x, dict) and x.get("creato")), default=None),
             meta.get("da_studiare") or None,
+            1 if any(cartella.glob("scheda-procedura*.md")) else 0,
         ),
     )
     art_id = cur.lastrowid
@@ -326,6 +334,7 @@ def ricostruisci_catalogo() -> int:
             _salva_in_catalogo(con, meta_path.parent, meta)
             n += 1
         con.execute("INSERT OR REPLACE INTO info VALUES ('libreria', ?)", (str(LIBRERIA),))
+        con.execute("INSERT OR REPLACE INTO info VALUES ('versione', ?)", (VERSIONE_CATALOGO,))
     return n
 
 
@@ -338,6 +347,9 @@ def cerca_articoli(
     solo_da_verificare: bool = False,
     solo_da_procurare: bool = False,
     solo_elaborati: bool = False,
+    con_riassunto: bool = False,
+    con_traduzione: bool = False,
+    con_scheda: bool = False,
 ) -> list[dict]:
     sql = "SELECT a.*, (SELECT group_concat(t.nome, '|') FROM articoli_tag at JOIN tag t ON t.id = at.tag_id WHERE at.articolo_id = a.id) AS tags FROM articoli a WHERE 1=1"
     par: list = []
@@ -346,11 +358,14 @@ def cerca_articoli(
     elif solo_da_procurare:
         sql += " AND a.da_procurare = 1"
     if solo_elaborati:
-        sql += " AND (a.ha_riassunto = 1 OR a.ha_traduzione = 1)"
-        if topic:
-            sql += " AND a.topic = ?"
-            par.append(topic)
-    elif topic and not solo_elaborati:
+        sql += " AND (a.ha_riassunto = 1 OR a.ha_traduzione = 1 OR a.ha_scheda = 1)"
+    if con_riassunto:
+        sql += " AND a.ha_riassunto = 1"
+    if con_traduzione:
+        sql += " AND a.ha_traduzione = 1"
+    if con_scheda:
+        sql += " AND a.ha_scheda = 1"
+    if topic:
         sql += " AND a.topic = ?"
         par.append(topic)
     for t in tags or []:  # l'articolo deve avere TUTTI i tag scelti
@@ -409,7 +424,7 @@ def valori_filtri() -> dict:
         conteggi = dict(con.execute("SELECT topic, COUNT(*) FROM articoli GROUP BY topic").fetchall())
         n_verifica = con.execute("SELECT COUNT(*) FROM articoli WHERE da_verificare = 1").fetchone()[0]
         n_procurare = con.execute("SELECT COUNT(*) FROM articoli WHERE da_procurare = 1").fetchone()[0]
-        n_elaborati = con.execute("SELECT COUNT(*) FROM articoli WHERE ha_riassunto = 1 OR ha_traduzione = 1").fetchone()[0]
+        n_elaborati = con.execute("SELECT COUNT(*) FROM articoli WHERE ha_riassunto = 1 OR ha_traduzione = 1 OR ha_scheda = 1").fetchone()[0]
         n_da_studiare = con.execute("SELECT COUNT(*) FROM articoli WHERE da_studiare IS NOT NULL").fetchone()[0]
         totale = con.execute("SELECT COUNT(*) FROM articoli").fetchone()[0]
     return {"tags": tags, "riviste": riviste, "anni": tuple(anni), "conteggi": conteggi,

@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, copertina %}
+{% block titolo %}Dashboard · Postilla{% endblock %}
+{# Dashboard: pochi riquadri. Al centro e grandi le cose di cui ti stai occupando (studio e lettura),
+   ai lati e piccoli quelli che hanno il dettaglio altrove (riviste, libreria, agente). Ogni riquadro porta alla sua sezione. #}
+{% block contenuto %}
+<div class="pagina dash">
+  <header class="dash-testa">
+    <div class="sopratitolo">{{ oggi|capitalize }}</div>
+    <h1>{{ saluto }}{% if chi %}, {{ chi }}{% endif %}</h1>
+  </header>
+
+  <div class="dash-griglia">
+    {# ---------------- Centro: sto studiando ---------------- #}
+    <section class="dash-box dash-studio" aria-label="Sto studiando">
+      <div class="dash-etichetta">{{ icon('studio') }}Sto studiando</div>
+      {% if continua %}
+      <div class="dash-continua">
+        <a class="dash-cop" href="/studio/{{ continua.uid }}" tabindex="-1" aria-hidden="true">{{ copertina(continua.uid) }}</a>
+        <div class="dash-continua-testo">
+          <h2><a href="/studio/{{ continua.uid }}">{{ continua.titolo }}</a></h2>
+          <p class="autori">{{ autori_breve(continua.autori) }}{% if continua.anno %} · {{ continua.anno }}{% endif %}</p>
+          <div class="dash-segni">
+            {% if continua.pagina is not none %}<span class="pill">Eri a pagina {{ continua.pagina + 1 }}</span>{% endif %}
+            {% if continua.ha_appunti %}<span class="pill">{{ icon('matita') }}Con appunti</span>{% endif %}
+            {% if continua.ha_it %}<span class="pill">{{ icon('traduci') }}Anche in italiano</span>{% endif %}
+          </div>
+          <a class="btn primario" href="/studio/{{ continua.uid }}">{{ icon('play') }}Riprendi a studiare</a>
+        </div>
+      </div>
+      {% else %}
+      <div class="dash-vuoto">Non hai ancora aperto articoli nello Studio. <a href="/studio">Scegline uno</a></div>
+      {% endif %}
+
+      <div class="dash-poi">
+        <div class="dash-poi-testa"><b>Da studiare</b><a href="/studio?f=studiare">{{ n_da_studiare }} in lista ›</a></div>
+        {% if da_studiare %}
+        <div class="dash-mini">
+          {% for a in da_studiare %}
+          <a class="dash-mini-art" href="/studio/{{ a.uid }}">{{ copertina(a.uid) }}<span>{{ a.title }}</span></a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muto piccolo">Lista vuota: metti il segnalibro sugli articoli che vuoi studiare.</p>
+        {% endif %}
+      </div>
+      {% if interessi %}
+      <div class="dash-interessi"><span>I tuoi interessi</span>
+        {% for t in interessi[:5] %}<a class="chip" style="--h:{{ tinta(t) }}" href="/studio?f=interessi">{{ t }}</a>{% endfor %}
+        {% if interessi|length > 5 %}<span class="muto piccolo">+{{ interessi|length - 5 }}</span>{% endif %}
+      </div>
+      {% endif %}
+    </section>
+
+    {# ---------------- Centro: lettura ---------------- #}
+    <a class="dash-box dash-lettura" href="/studio/dati">
+      <div class="dash-etichetta">{{ icon('letto') }}La tua lettura<span class="vai">Dati di lettura ›</span></div>
+      {% if lett.n %}
+      <div class="dash-numeri">
+        <div><b>{{ tempo(lett.minuti * 60) if lett.minuti else '0 min' }}</b><span>questa settimana</span></div>
+        <div><b>{{ lett.articoli }}</b><span>{{ 'articolo finito' if lett.articoli == 1 else 'articoli finiti' }}</span></div>
+        <div><b>{{ numero(lett.ppm) if lett.ppm else '–' }}</b><span>parole al minuto</span></div>
+        <div><b>{{ lett.di_fila }}</b><span>{{ 'settimana di fila' if lett.di_fila == 1 else 'settimane di fila' }}</span></div>
+      </div>
+      <div class="dash-barre" aria-label="Minuti di lettura nelle ultime 8 settimane">
+        {% for w in lett.settimane %}
+        <div class="barra {{ 'ora' if w.corrente }}" title="{{ w.etichetta }}: {{ w.minuti }} min"><i style="height:{{ (100 * w.minuti / lett.max_minuti)|round|int if w.minuti else 0 }}%"></i><small>{{ 'ora' if w.corrente else w.etichetta.split(' ')[0] }}</small></div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="dash-vuoto">Qui vedrai quanto leggi. Nello Studio premi <b>Avvia lettura</b> quando inizi un articolo.</div>
+      {% endif %}
+    </a>
+
+    {# ---------------- Lato: riquadri piccoli ---------------- #}
+    <div class="dash-lato">
+      <a class="dash-box dash-piccolo dash-riviste" href="/report">
+        <div class="dash-etichetta">{{ icon('giornale') }}Novità dalle riviste</div>
+        {% if ultimo %}
+        <div class="dash-grande">{{ ultimo.articoli|length }}<span>{{ 'articolo nuovo' if ultimo.articoli|length == 1 else 'articoli nuovi' }}</span></div>
+        <div class="muto piccolo">Report di {{ data_lunga(ultimo.data) }}{% if ultimo.n_interessi %} · <b>★ {{ ultimo.n_interessi }} nei tuoi interessi</b>{% endif %}</div>
+        {% for x in ultimo.in_evidenza %}<div class="dash-titolo">{{ '★ ' if x.interessi }}{{ x.title }}</div>{% endfor %}
+        {% else %}
+        <div class="muto piccolo">Il primo report arriva stasera alle 20:00.</div>
+        {% endif %}
+      </a>
+
+      <a class="dash-box dash-piccolo dash-libreria" href="/libreria">
+        <div class="dash-etichetta">{{ icon('libri') }}Libreria</div>
+        <div class="dash-grande">{{ filtri.totale }}<span>articoli</span></div>
+        <ul class="dash-righe">
+          {% if filtri.n_procurare %}<li><span>Senza PDF</span><b>{{ filtri.n_procurare }}</b></li>{% endif %}
+          {% if filtri.n_verifica %}<li class="segnala"><span>Da verificare</span><b>{{ filtri.n_verifica }}</b></li>{% endif %}
+          <li><span>Con lavori di Claude</span><b>{{ filtri.n_elaborati }}</b></li>
+        </ul>
+      </a>
+
+      <a class="dash-box dash-piccolo dash-agente" href="/agente">
+        <div class="dash-etichetta">{{ icon('scintilla') }}Agente</div>
+        {% if lavori_ia %}
+        <ul class="dash-lavori">
+          {% for v in lavori_ia %}
+          <li><span class="stato s-{{ v.stato|replace(' ', '-') }}" title="{{ v.stato }}"></span><span class="cosa"><b>{{ v.etichetta }}</b>{% if v.titolo %}<small>{{ v.titolo }}</small>{% endif %}</span><span class="q">{{ quando(v.inizio) }}</span></li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="muto piccolo">Ancora nessun lavoro: riassunti, traduzioni e procedure compariranno qui.</div>
+        {% endif %}
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,10 +1,10 @@
-"""Riassunti, traduzioni e domande sui singoli articoli, più la coda per riassumere una raccolta intera.
+"""Riassunti e domande sui singoli articoli, più la coda per riassumere una raccolta intera.
+(La traduzione è solo quella del PDF con l'impaginato originale: vedi traduzione_pdf.py.
+Le vecchie traduzioni in testo, traduzione.md, restano nelle cartelle ma l'app non le mostra più.)
 
 I risultati restano nella cartella dell'articolo:
     riassunto.md      riassunto strutturato in italiano
-    traduzione.md     traduzione (abstract o articolo completo)
-    traduzione_parziale.json   avanzamento di una traduzione completa interrotta (per riprenderla)
-    metadati.json     → "riassunto", "traduzione", "tag_proposti", "note"
+    metadati.json     → "riassunto", "tag_proposti", "note"
 """
 
 from __future__ import annotations
@@ -117,83 +117,6 @@ def riassumi(uid: str, lunghezza: str = "dettagliato", avanzamento=None) -> dict
     if avanzamento:
         avanzamento(1, "Fatto")
     return {"ok": True, "tag_proposti": meta["tag_proposti"]}
-
-
-# --------------------------------------------------------------------------- #
-# Traduzione
-# --------------------------------------------------------------------------- #
-
-def _regole_traduzione(lingua: str) -> str:
-    return (f"Traduci in {lingua} il testo tra <documento> e </documento>. Restituisci SOLO la traduzione, senza "
-            "commenti. Mantieni la struttura: i titoli di sezione diventano titoli Markdown (##), gli elenchi "
-            "restano elenchi. Mantieni i termini tecnici dell'analisi del comportamento: alla prima occorrenza "
-            "scrivi il termine tradotto seguito dall'originale inglese tra parentesi, per esempio "
-            "'interruzione e reindirizzamento della risposta (response interruption and redirection, RIRD)'; "
-            "sigle, nomi di test e strumenti restano in originale. Non tradurre i riferimenti bibliografici "
-            "tra parentesi (Autore, anno). Ignora numeri di pagina, intestazioni e piè di pagina ripetuti della rivista.")
-
-
-def traduci(uid: str, cosa: str = "abstract", lingua: str = "italiano", avanzamento=None) -> dict:
-    a = lib.articolo(uid)
-    cartella = lib.LIBRERIA / a["cartella"]
-    motore = motori.attivo()
-    avanza = avanzamento or (lambda f, m: None)
-
-    if cosa == "abstract":
-        sorgente = a.get("abstract")
-        if not sorgente:
-            d = tx.estrai(cartella)
-            if d.get("pagine") and not d.get("scansionato"):
-                sorgente = d["pagine"][0]["testo"][:3500]
-        if not sorgente:
-            raise ErroreMotore("altro", "Questo articolo non ha un abstract da tradurre.")
-        avanza(0.3, f"{motore.nome} sta traducendo l'abstract…")
-        corpo = motore.chiedi(f"<documento>\n{sorgente}\n</documento>\n\n{_regole_traduzione(lingua)}", timeout=420,
-                              etichetta=f"traduzione abstract · {a['title'][:70]}")
-        testo_md = _intestazione(a, f"Traduzione dell'abstract ({lingua})", motore.nome) + "## Abstract\n\n" + corpo.strip() + "\n"
-        parziale = None
-    else:
-        d = tx.estrai(cartella)
-        if not d.get("pagine") or d.get("scansionato"):
-            raise ErroreMotore("altro", "Per tradurre l'articolo completo serve un PDF con testo "
-                                        "(questo è una scansione o manca il PDF).")
-        pezzi = tx.blocchi(tx.senza_bibliografia(d["pagine"]))
-        parziale = cartella / "traduzione_parziale.json"
-        stato = {"lingua": lingua, "firma": d["firma"], "fatti": [None] * len(pezzi)}
-        if parziale.exists():  # ripresa di una traduzione interrotta
-            prec = json.loads(parziale.read_text(encoding="utf-8"))
-            if prec.get("firma") == d["firma"] and prec.get("lingua") == lingua and len(prec["fatti"]) == len(pezzi):
-                stato = prec
-        for i, p in enumerate(pezzi):
-            if stato["fatti"][i]:
-                continue
-            avanza(i / len(pezzi), f"Traduco la parte {i + 1} di {len(pezzi)} (pagine {p['pagine'][0]}–{p['pagine'][-1]})…")
-            contesto = (f"Questa è la parte {i + 1} di {len(pezzi)} dell'articolo “{a['title']}”. "
-                        + ("Nelle parti precedenti i termini tecnici principali sono già stati presentati con l'originale "
-                           "inglese: ripetilo solo per termini nuovi. " if i else ""))
-            stato["fatti"][i] = motore.chiedi(f"<documento>\n{p['testo']}\n</documento>\n\n{contesto}{_regole_traduzione(lingua)}",
-                                              timeout=600,
-                                              etichetta=f"traduzione parte {i + 1}/{len(pezzi)} · {a['title'][:60]}").strip()
-            parziale.write_text(json.dumps(stato, ensure_ascii=False), encoding="utf-8")
-        testo_md = (_intestazione(a, f"Traduzione completa ({lingua})", motore.nome, " · bibliografia esclusa")
-                    + "\n\n".join(stato["fatti"]) + "\n")
-    (cartella / "traduzione.md").write_text(testo_md, encoding="utf-8")
-    if parziale and parziale.exists():
-        parziale.unlink()  # file di lavoro creato da noi: la traduzione ora è completa
-    meta = lib.leggi_meta(cartella)
-    meta["traduzione"] = {"creato": _ora(), "motore": motore.nome, "tipo": cosa, "lingua": lingua}
-    lib.scrivi_meta(cartella, meta)
-    lib.registra(cartella, meta)
-    avanza(1, "Fatto")
-    return {"ok": True}
-
-
-def traduzione_in_sospeso(cartella: Path) -> dict | None:
-    p = cartella / "traduzione_parziale.json"
-    if not p.exists():
-        return None
-    d = json.loads(p.read_text(encoding="utf-8"))
-    return {"fatti": sum(1 for x in d["fatti"] if x), "totale": len(d["fatti"]), "lingua": d["lingua"]}
 
 
 # --------------------------------------------------------------------------- #
