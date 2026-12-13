@@ -438,7 +438,7 @@ async function segnaDaStudiare(uid, si) {
 }
 
 document.addEventListener("click", async e => {
-  const b = e.target.closest("[data-studiare]");
+  const b = e.target.closest("button[data-studiare]");  // solo il segnalibro: anche le copertine dello Studio hanno data-studiare
   if (!b) return;
   e.preventDefault(); e.stopPropagation();
   if (b.disabled) return;
