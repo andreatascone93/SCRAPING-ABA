@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-TITOLO = "ABA Libreria · Taccuino sull'iPad"
+TITOLO = "Postilla · Taccuino sull'iPad"
 LOG = Path(__file__).resolve().parent.parent / "logs" / "sidecar.log"
 
 _finestra = None            # la finestra del taccuino, se aperta

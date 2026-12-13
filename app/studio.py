@@ -495,7 +495,7 @@ def crea_router(pagina, templates) -> APIRouter:
     @r.get("/manifest.webmanifest")
     def manifesto():
         corpo = {
-            "name": "ABA Libreria", "short_name": "ABA Libreria", "lang": "it",
+            "name": "Postilla", "short_name": "Postilla", "lang": "it",
             "start_url": "/studio", "scope": "/", "display": "standalone",
             "background_color": "#f6f5f2", "theme_color": "#2f7d6d",
             "icons": [{"src": "/static/icona_1024.png", "sizes": "1024x1024", "type": "image/png"}],

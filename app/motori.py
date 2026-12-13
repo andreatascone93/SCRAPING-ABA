@@ -419,7 +419,7 @@ class Claude:
         """Su un Mac senza Claude Code: il programma di installazione ufficiale di Anthropic, poi l'accesso."""
         _finestra_login(
             "Installa Claude",
-            "Installo Claude Code, il programma ufficiale di Anthropic che ABA Libreria usa per parlare con Claude.\n"
+            "Installo Claude Code, il programma ufficiale di Anthropic che Postilla usa per parlare con Claude.\n"
             "Ci vuole circa un minuto e qui sotto non si vede nessun avanzamento: aspetta.\n"
             "Poi si apre il browser sulla pagina di Claude:\n"
             "1. Accedi con il tuo account Claude (serve un abbonamento Pro, Max o superiore).\n"
@@ -534,7 +534,7 @@ def _finestra_login(titolo: str, spiegazione: str, comando: str) -> None:
         "clear\n"
         f'echo "== {titolo} =="\necho\n{righe}\necho\n'
         f"cd \"$(mktemp -d)\"\n{comando}\n"
-        'echo\necho "Fatto. Puoi chiudere questa finestra e tornare ad ABA Libreria."\n',
+        'echo\necho "Fatto. Puoi chiudere questa finestra e tornare a Postilla."\n',
         encoding="utf-8",
     )
     script.chmod(0o755)

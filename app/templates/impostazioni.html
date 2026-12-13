@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "_macro.html" import icon %}
-{% block titolo %}Impostazioni · ABA Libreria{% endblock %}
+{% block titolo %}Impostazioni · Postilla{% endblock %}
 {% block contenuto %}
 <div class="pagina" style="max-width:860px">
-  <div class="intestazione"><div class="titoli"><div class="sopratitolo">ABA Libreria</div><h1>Impostazioni</h1></div></div>
+  <div class="intestazione"><div class="titoli"><div class="sopratitolo">Postilla</div><h1>Impostazioni</h1></div></div>
 
   <section class="riquadro" id="cartella">
     <h3>{{ icon('cartella') }} Dove salvo gli articoli</h3>
@@ -193,8 +193,8 @@
     <h3>{{ icon('aggiorna') }} Versione e aggiornamenti</h3>
     {% set g = aggiornamento %}
     {% if g.sviluppo %}
-    <p class="descr" style="margin-bottom:0">Questa è la copia di sviluppo di ABA Libreria: si aggiorna da GitHub. Le copie installate dal sito
-      di ABA Libreria trovano e installano gli aggiornamenti da sole, da qui.</p>
+    <p class="descr" style="margin-bottom:0">Questa è la copia di sviluppo di Postilla: si aggiorna da GitHub. Le copie installate dal sito
+      di Postilla trovano e installano gli aggiornamenti da sole, da qui.</p>
     {% else %}
     <p class="descr">Articoli, impostazioni e report restano dove sono: un aggiornamento sostituisce solo i file del programma.</p>
     <div class="riga-imp">
@@ -228,7 +228,7 @@
     <p class="descr">Stai già usando la libreria da fuori casa{% if utente %}, come <b>{{ utente }}</b>{% endif %}. Gli articoli restano sul Mac.
       Per sicurezza queste impostazioni, la cartella della libreria e il collegamento a Claude si cambiano solo dal Mac.</p>
     {% else %}
-    <p class="descr">Per aprire ABA Libreria dall'iPad, dal telefono o da un altro computer. Gli articoli restano su questo Mac
+    <p class="descr">Per aprire Postilla dall'iPad, dal telefono o da un altro computer. Gli articoli restano su questo Mac
       e Claude usa l'abbonamento collegato qui. Il Mac deve essere acceso e collegato a internet.</p>
     <div class="riga-imp">
       <div class="info"><b>Accesso da fuori casa</b>
@@ -396,7 +396,7 @@ async function installaAggiornamento(b) {
     const { lavoro } = await api("/api/aggiornamenti/installa", {});
     const r = await seguiLavoro(lavoro, document.getElementById("av-aggiornamento"));
     if (r && r.gia_aggiornata) { avvisoAggiornamento("verde", "Hai già l'ultima versione."); return; }
-    avvisoAggiornamento("verde", `<b>Versione del ${esc(r.data || r.versione)} installata.</b> Riavvio ABA Libreria…`);
+    avvisoAggiornamento("verde", `<b>Versione del ${esc(r.data || r.versione)} installata.</b> Riavvio Postilla…`);
     await api("/api/aggiornamenti/riavvia", {});
     setTimeout(() => avvisoAggiornamento("verde", "<b>Aggiornamento installato.</b> Se l'app non si riapre da sola, aprila di nuovo dalla Scrivania."), 6000);
     // Se l'app gira in sottofondo (accesso da fuori casa) questa finestra resta aperta: ricarico appena riparte
