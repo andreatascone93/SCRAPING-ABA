@@ -9,6 +9,12 @@ const OPZ_PDF = { standardFontDataUrl: '/static/pdfjs/standard_fonts/', wasmUrl:
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const R = $('#studio');
 const UID = R.dataset.uid, HA_IT = R.dataset.haIt === '1';
+// Taccuino sganciato (iPad come secondo schermo del Mac, Sidecar):
+// - SOLO: questa finestra, sull'iPad, mostra solo il foglio degli appunti e segue la pagina del PDF letto sul Mac;
+// - sganciato: la finestra del Mac mostra solo il PDF, perché il foglio è sull'iPad.
+const SOLO = new URLSearchParams(location.search).get('solo') === 'foglio';
+let sganciato = false;
+if (SOLO) R.classList.add('solo-foglio');
 const VERSIONI = { or: R.dataset.vOr || '', it: R.dataset.vIt || '' };
 const FW = 600, FSEG = 780;             // foglio: larghezza logica e altezza di un "pezzo" (Allunga ne aggiunge uno)
 const PEN = ['#1d1d1f', '#1f4fbf', '#c62828', '#1b7a4a'], HL = ['#ffd60a', '#7ee081', '#ff8fb1', '#7cc8ff'];
@@ -23,7 +29,11 @@ const stage = $('#stage'), pw = $('#pw'), boxPdf = $('#pdf'), sheet = $('#sheet'
 /* ---------- preferenze di questo dispositivo (valgono per tutti gli articoli) ---------- */
 const P = Object.assign({ tool: 'pen', col: { pen: 0, hl: 0 }, size: { pen: 1, hl: 1 }, dito: false, sw: 0, affianca: false, foglio: false },
   (() => { try { return JSON.parse(localStorage.getItem(PREF) || '{}') || {}; } catch (e) { return {}; } })());
-const salvaPref = () => { try { localStorage.setItem(PREF, JSON.stringify(P)); } catch (e) { /* niente spazio: pazienza */ } };
+const salvaPref = () => {
+  if (SOLO) return;                       // il taccuino sull'iPad non cambia le preferenze del Mac (stesso archivio)
+  try { localStorage.setItem(PREF, JSON.stringify(P)); } catch (e) { /* niente spazio: pazienza */ }
+};
+if (SOLO) Object.assign(P, { foglio: true, affianca: false });
 
 /* ---------- stato ---------- */
 let D = { superfici: {}, fogli: {}, ultima: null };   // gli appunti di questo articolo
@@ -277,9 +287,9 @@ $$('[data-sz]').forEach(b => b.onclick = () => { P.size[P.tool === 'hl' ? 'hl' :
 /* ---------- impaginazione: pagina, ingrandimento, foglio ---------- */
 let animT = 0;
 function senzaAnimazione() { R.classList.add('trascina'); clearTimeout(animT); animT = setTimeout(() => R.classList.remove('trascina'), 140); }
-function larghezzaFoglio(W) { const def = W < 700 ? 0.88 : 0.44; return Math.min(W * 0.94, Math.max(Math.min(300, W * 0.9), (P.sw || def) * W)); }
+function larghezzaFoglio(W) { if (SOLO) return W; const def = W < 700 ? 0.88 : 0.44; return Math.min(W * 0.94, Math.max(Math.min(300, W * 0.9), (P.sw || def) * W)); }
 function misure() {
-  const W = stage.clientWidth, H = stage.clientHeight, pad = W < 700 ? 10 : 22, fw = larghezzaFoglio(W), aperto = !!P.foglio;
+  const W = stage.clientWidth, H = stage.clientHeight, pad = W < 700 ? 10 : 22, fw = larghezzaFoglio(W), aperto = SOLO || (!!P.foglio && !sganciato);
   const spazio = aperto && P.affianca ? W - fw : W;
   const s0 = Math.max(0.05, Math.min((spazio - pad * 2) / dim.w, (H - pad * 2) / dim.h));
   return { W, H, pad, fw, aperto, s0 };
@@ -511,6 +521,8 @@ function segni() {
   $('#ling-d').hidden = !tratti('s:' + pagina).length;
 }
 function ricordaUltima() {
+  if (SOLO) return;                       // la pagina la decide il Mac
+  segnalaPagina();
   focusPagina();
   const u = D.ultima;
   if (u && u.pagina === pagina && u.versione === ver) return;
@@ -547,6 +559,7 @@ $('#allunga').onclick = () => {
   shb.scrollTo({ top: paper.offsetHeight, behavior: 'smooth' });
 };
 function foglio(aperto) {
+  if (SOLO) return;
   P.foglio = aperto; salvaPref();
   $('#foglio').setAttribute('aria-pressed', String(aperto)); sheet.inert = !aperto;
   impagina();
@@ -1032,6 +1045,25 @@ $('#f-velo').addEventListener('pointerdown', e => e.stopPropagation());
 function registraOperaio() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* WebView del Mac: niente copie senza rete */ });
 }
+// Il Mac dice al taccuino sull'iPad quale pagina sta leggendo (e viceversa il Mac sa se il foglio è sganciato).
+function segnalaPagina() {
+  const api = window.pywebview && window.pywebview.api;
+  if (api && api.pagina_mac && pagina >= 0) api.pagina_mac(UID, pagina).catch(() => { /* */ });
+}
+window.__segui = n => { if (SOLO && pronto && n !== pagina) vaiA(n); };
+function chiediPagina() {                 // il foglio sull'iPad parte dalla pagina che il Mac sta leggendo
+  const api = window.pywebview && window.pywebview.api;
+  if (!SOLO || !pronto || !api || !api.pagina_attuale) return;
+  api.pagina_attuale().then(r => { if (r && r.uid === UID) window.__segui(+r.pagina || 0); }).catch(() => { /* */ });
+}
+window.addEventListener('pywebviewready', chiediPagina);
+window.__sganciato = si => {
+  if (SOLO || si === sganciato) return;
+  sganciato = si; R.classList.toggle('sganciato', si);
+  if (!si) aggiornaDalMac();              // riagganciato: prendo quello che ho scritto sull'iPad
+  if (pronto) impagina();
+  if (si) segnalaPagina();
+};
 async function avvia() {
   disegnaColori(); tocco();
   $('#dito').checked = !!P.dito;
@@ -1053,13 +1085,14 @@ async function avvia() {
   pagina = -1; pronto = true;
   await vaiA(Math.max(0, Math.min(npag - 1, +u.pagina || 0)), true);
   nascondiMessaggio();
-  fRipristina();
+  chiediPagina();
+  if (!SOLO) fRipristina();               // la lettura cronometrata è del Mac, non del foglio sull'iPad
   if (HA_IT && !docs[altra(ver)]) {            // l'altra versione, in sottofondo: così il tasto IT/EN è immediato
     const a = altra(ver);
     apriPdf(a, { zitto: true }).then(doc => { if (!docs[a]) docs[a] = doc; rendiPresto(); }).catch(() => { /* la apro quando serve */ });
   }
   try {
-    if (!localStorage.getItem('aba-studio-visto')) {
+    if (!SOLO && !localStorage.getItem('aba-studio-visto')) {
       localStorage.setItem('aba-studio-visto', '1');
       setTimeout(() => avviso('Scrivi con la Pencil (o col mouse). Il foglio degli appunti si apre con la linguetta a destra.', 6000), 500);
     }

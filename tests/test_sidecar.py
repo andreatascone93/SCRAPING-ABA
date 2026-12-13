@@ -16,9 +16,19 @@ class TestSidecar(unittest.TestCase):
         self.assertIsNone(sidecar.scegli_schermo(["Sidecar Display (AirPlay)"]))   # il principale non conta
 
     def test_cosa_aprire_sull_ipad(self):
-        self.assertEqual(sidecar.percorso_taccuino("/articolo/ab12"), "/studio/ab12")
-        self.assertEqual(sidecar.percorso_taccuino("/lettura/ab12/riassunto"), "/studio/ab12")
-        self.assertEqual(sidecar.percorso_taccuino("/studio/ab12"), "/studio/ab12")
-        self.assertEqual(sidecar.percorso_taccuino("/studio"), "/studio")
-        self.assertEqual(sidecar.percorso_taccuino("/libreria"), "/studio")
-        self.assertEqual(sidecar.percorso_taccuino("/studio/miniatura/x.png"), "/studio")
+        self.assertEqual(sidecar.uid_da("/studio/ab12"), "ab12")
+        self.assertIsNone(sidecar.uid_da("/studio"))
+        self.assertIsNone(sidecar.uid_da("/articolo/ab12"))
+        self.assertIsNone(sidecar.uid_da("/studio/miniatura/x.png"))
+        self.assertEqual(sidecar.percorso_taccuino("ab12"), "/studio/ab12?solo=foglio")
+
+    def test_il_foglio_segue_il_mac(self):
+        ponte = sidecar.Ponte("mac", "http://127.0.0.1:8510/")
+        r = ponte.pagina_mac("ab12", 4)            # nessun taccuino aperto: si ricorda solo la pagina
+        self.assertFalse(r["sganciato"])
+        self.assertEqual(sidecar.Ponte("ipad", "x").pagina_attuale(), {"uid": "ab12", "pagina": 4})
+        self.assertFalse(sidecar.Ponte("ipad", "x").pagina_mac("zz", 1)["ok"])   # solo il Mac guida
+
+
+if __name__ == "__main__":
+    unittest.main()
