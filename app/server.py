@@ -21,7 +21,7 @@ from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -47,6 +47,7 @@ import scheda  # noqa: E402
 import riviste  # noqa: E402
 import raccoglitore  # noqa: E402
 import scaricatore  # noqa: E402
+import tag as tg  # noqa: E402
 
 logging.getLogger("pypdf").setLevel(logging.ERROR)
 
@@ -117,7 +118,10 @@ def data_lunga(iso: str) -> str:
 
 
 def tinta(testo: str) -> int:
-    """Colore stabile (tonalità 0-359) per un tag o una raccolta."""
+    """Colore stabile (tonalità 0-359) per un tag o una raccolta. I tag dell'elenco hanno il colore della famiglia."""
+    h = tg.tinta_tag(testo or "")
+    if h is not None:
+        return h
     return int(hashlib.md5(testo.lower().encode()).hexdigest()[:4], 16) % 360
 
 
@@ -191,12 +195,17 @@ def data_breve(iso: str | None) -> str:
 
 T.env.globals.update(tinta=tinta, autori_breve=autori_breve, data_lunga=data_lunga, durata=durata, quando=quando,
                      quando_ts=quando_ts, data_breve=data_breve)
-T.env.filters.update(md=md, senza_intestazione=senza_intestazione)
+T.env.filters.update(md=md, senza_intestazione=senza_intestazione, ordina_tag=tg.ordina)
 
 
 def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
     filtri = lib.valori_filtri()
     topics = lib.elenco_topic()
+    conta_tag = tg.conteggi()
+    ctx.setdefault("albero_tag", tg.albero(conta_tag))
+    ctx.setdefault("altri_tag", tg.altri_tag(conta_tag))
+    ctx.setdefault("nomi_tag", [v["nome"] for v in tg.indice().values()] + [k for k, _ in ctx["altri_tag"]])
+    ctx.setdefault("tinte_tag", {k: tg.TINTE[v["famiglia"]] for k, v in tg.indice().items()})
     ctx.setdefault("attivo", "")
     ctx.setdefault("libreria_assente", None if lib.disponibile() else str(lib.LIBRERIA))
     ctx.setdefault("ia_in_corso", attivita.in_corso())
@@ -317,7 +326,10 @@ def oggi(request: Request):
     if elenco:
         ultimo = report.leggi_report(elenco[0]["data"])
         if ultimo:
-            ultimo["in_evidenza"] = sorted(ultimo["articoli"], key=lambda a: -len(a.get("topic_affini") or []))[:4]
+            scelti = tg.interessi()["tag"]
+            for a in ultimo["articoli"]:
+                a["interessi"] = tg.corrisponde_testo(f"{a['title']} {a.get('abstract') or ''}", scelti)
+            ultimo["in_evidenza"] = sorted(ultimo["articoli"], key=lambda a: (not a["interessi"], -len(a.get("topic_affini") or [])))[:4]
     ora = datetime.now().hour
     saluto = "Buongiorno" if 5 <= ora < 13 else ("Buon pomeriggio" if ora < 18 else "Buonasera")
     return pagina(request, "oggi.html", attivo="oggi", recenti=lib.recenti(6), ultimo=ultimo, saluto=saluto,
@@ -326,7 +338,7 @@ def oggi(request: Request):
 
 
 @app.get("/libreria", response_class=HTMLResponse)
-def libreria_pagina(request: Request, raccolta: str = "", stato: str = "", q: str = "", tag: list[str] | None = None,
+def libreria_pagina(request: Request, raccolta: str = "", stato: str = "", q: str = "", tag: list[str] | None = Query(None),
                     rivista: str = "", anno_da: str = "", anno_a: str = "", pdf: str = ""):
     anni = None
     if anno_da.isdigit() or anno_a.isdigit():
@@ -346,17 +358,22 @@ def libreria_pagina(request: Request, raccolta: str = "", stato: str = "", q: st
     elif stato == "procurare":
         titolo, sotto = "Da procurare", "Articoli di cui manca il PDF: cerco da solo le copie gratuite, oppure trascina il file nella loro scheda."
     elif raccolta:
-        titolo, sotto = raccolta, "Raccolta"
+        titolo, sotto = raccolta, "Cartella"
+    elif tag and len(tag) == 1 and not (q or rivista or anni):
+        fam = {f["id"]: f["nome"] for f in tg.elenco()["famiglie"]}.get(tg.famiglia_di(tag[0]) or "", "")
+        titolo, sotto = tag[0], f"Raccolta · {fam}" if fam else "Raccolta"
     else:
         titolo, sotto = "Tutta la libreria", "Tutti gli articoli che hai salvato"
-    filtri_attivi = bool(q or tag or rivista or anni or pdf)
+    raccolta_tag = tag[0] if tag and len(tag) == 1 and not (raccolta or stato or q or rivista or anni) else ""
+    filtri_attivi = bool(q or (tag and not raccolta_tag) or rivista or anni or pdf)
     if stato == "procurare":
         for x in articoli:
             try:
                 x["ricerca_pdf"] = lib.leggi_meta(lib.LIBRERIA / x["cartella"]).get("ricerca_pdf") or {}
             except (OSError, ValueError):
                 x["ricerca_pdf"] = {}
-    return pagina(request, "libreria.html", attivo=f"r:{raccolta}" if raccolta else (f"s:{stato}" if stato else "libreria"),
+    return pagina(request, "libreria.html", attivo=f"r:{raccolta}" if raccolta else (f"s:{stato}" if stato else (f"t:{raccolta_tag}" if raccolta_tag else "libreria")),
+                  raccolta_tag=raccolta_tag,
                   articoli=articoli, titolo=titolo, sotto=sotto, raccolta=raccolta, stato=stato, q=q,
                   tag_scelti=tag or [], rivista=rivista, anno_da=anno_da, anno_a=anno_a, filtri_attivi=filtri_attivi,
                   pdf=pdf, conta_pdf=conta_pdf)
@@ -450,8 +467,10 @@ def importa_pagina(request: Request):
 
 
 @app.get("/cerca", response_class=HTMLResponse)
-def cerca_pagina(request: Request):
-    return pagina(request, "cerca.html", attivo="cerca", fonti=ricerca.FONTI, anno=date.today().year)
+def cerca_pagina(request: Request, tag: str = ""):
+    voce = tg.indice().get(tg._chiave(tag)) if tag else None
+    return pagina(request, "cerca.html", attivo="cerca", fonti=ricerca.FONTI, anno=date.today().year,
+                  tag_ricerca=voce["nome"] if voce else "", q_iniziale=(voce["parole"] or [""])[0] if voce else "")
 
 
 @app.get("/report", response_class=HTMLResponse)
@@ -463,8 +482,11 @@ def report_pagina(request: Request, giorno: str = ""):
     r = report.leggi_report(giorno) if giorno else None
     gruppi: dict[str, list] = {}
     if r:
+        scelti = tg.interessi()["tag"]   # gli interessi di adesso, anche sui report dei giorni passati
         for a in r["articoli"]:
             a["in_libreria"] = lib.esiste_duplicato(a["doi"], None) or ""
+            a["interessi"] = tg.corrisponde_testo(f"{a['title']} {a.get('abstract') or ''}", scelti)
+        for a in sorted(r["articoli"], key=lambda x: not x["interessi"]):
             gruppi.setdefault(a["rivista"], []).append(a)
     ultima = report.ultima_riuscita()
     return pagina(request, "report.html", attivo="report", elenco=elenco, r=r, giorno=giorno, gruppi=gruppi,
@@ -528,7 +550,7 @@ async def modifica(uid: str, request: Request):
     dati = await request.json()
     modifiche = {}
     if "tags" in dati:
-        modifiche["tags"] = sorted({t.strip() for t in dati["tags"] if t.strip()}, key=str.lower)
+        modifiche["tags"] = tg.normalizza([t for t in dati["tags"] if str(t).strip()])
     if "topic" in dati and dati["topic"].strip():
         modifiche["topic"] = lib.crea_topic(dati["topic"])
     for campo in ("title", "journal", "doi"):
@@ -598,7 +620,7 @@ async def importa_file(files: list[UploadFile] = File(...), topic: str = Form(li
         with open(p, "wb") as out:
             shutil.copyfileobj(f.file, out)
         salvati.append((p, f.filename or p.name))
-    lista_tag = [t.strip() for t in tags.split(",") if t.strip()]
+    lista_tag = tg.normalizza([t.strip() for t in tags.split(",") if t.strip()])
     topic = lib.crea_topic(topic) or lib.TOPIC_DEFAULT
 
     def esegui(avanzamento):
@@ -628,11 +650,16 @@ async def cerca(request: Request):
         risultati, errori = ricerca.cerca(q, (int(d.get("anno_da", 2000)), int(d.get("anno_a", date.today().year))),
                                           int(d.get("n", 50)), d.get("fonti") or ricerca.FONTI, bool(d.get("solo_aba")),
                                           avanzamento=avanzamento, filtro_pertinenza=bool(d.get("pertinenza", True)))
+        # quelli che rientrano nei miei interessi vanno in cima, con la stellina
+        scelti = tg.interessi()["tag"]
+        segnati = [(r, tg.corrisponde_testo(f"{r.title} {r.abstract}", scelti)) for r in risultati]
+        segnati.sort(key=lambda x: not x[1])
+        risultati = [r for r, _ in segnati]
         rid = uuid.uuid4().hex[:8]
         RICERCHE[rid] = risultati
-        return {"id": rid, "q": q, "errori": errori,
-                "risultati": [{**asdict(r), "autori": autori_breve(r.authors), **_in_libreria(r.in_libreria)}
-                              for r in risultati]}
+        return {"id": rid, "q": q, "errori": errori, "interessi": tg.descrizione(scelti),
+                "risultati": [{**asdict(r), "autori": autori_breve(r.authors), **_in_libreria(r.in_libreria),
+                               "interessi": ok} for r, ok in segnati]}
 
     return {"lavoro": lavoro(esegui)}
 
@@ -660,6 +687,7 @@ def _aggiungi_e_segna(scelti, topic, tags, q, da_studiare, avanzamento=None):
             except liste.NonSiPuo:
                 pass
         e.update(info)
+    tg.dopo_aggiunta()
     return esiti
 
 
@@ -671,7 +699,7 @@ async def aggiungi(request: Request):
         return JSONResponse({"errore": "La ricerca è scaduta: rifalla."}, status_code=410)
     scelti = [risultati[i] for i in d.get("indici", []) if 0 <= i < len(risultati)]
     topic = lib.crea_topic(d.get("topic") or lib.TOPIC_DEFAULT)
-    tags = [t for t in d.get("tags", []) if t.strip()]
+    tags = tg.normalizza([t for t in d.get("tags", []) if t.strip()])
     return {"lavoro": lavoro(_aggiungi_e_segna, scelti, topic, tags, d.get("q", ""), bool(d.get("da_studiare")))}
 
 
@@ -686,7 +714,12 @@ async def aggiungi_da_report(request: Request):
                             doi=art["doi"], abstract=art.get("abstract", ""), fonti=["Report riviste"],
                             pmcid=art.get("pmcid") or "")
     topic = lib.crea_topic(d.get("topic") or lib.TOPIC_DEFAULT)
-    return {"lavoro": lavoro(ricerca.aggiungi_risultati, [ris], topic, d.get("tags", []), "Report " + d["giorno"])}
+
+    def esegui(avanzamento=None):
+        esiti = ricerca.aggiungi_risultati([ris], topic, d.get("tags", []), "Report " + d["giorno"], avanzamento=avanzamento)
+        tg.dopo_aggiunta()
+        return esiti
+    return {"lavoro": lavoro(esegui)}
 
 
 @app.post("/api/report/esegui")
@@ -1112,6 +1145,80 @@ def ia_registro_apri():
     return {"ok": True}
 
 
+# --------------------------------------------------------------------------- #
+# Tag a famiglie e «I miei interessi»
+# --------------------------------------------------------------------------- #
+
+@app.get("/tag", response_class=HTMLResponse)
+def tag_pagina(request: Request):
+    d = tg.elenco()
+    return pagina(request, "tag.html", attivo="tag", proposti=d["proposti"], stato_tag=tg.ETICHETTATORE.istantanea(),
+                  da_fare=len(tg.ETICHETTATORE.da_fare()), automatici=tg.automatico(),
+                  aree=[t["nome"] for f in d["famiglie"] if f["id"] == "area" for t in f["tag"]])
+
+
+@app.post("/api/tag")
+async def tag_azione(request: Request):
+    d = await request.json()
+    azione = d.get("azione")
+    try:
+        if azione == "aggiungi":
+            nome = tg.aggiungi(d.get("famiglia", ""), d.get("nome", ""), d.get("area"), d.get("parole"))
+        elif azione == "modifica":
+            nome = await run_in_threadpool(tg.modifica, d.get("nome", ""), d.get("nuovo_nome"), d.get("parole"),
+                                           d.get("area"))
+        elif azione == "togli":
+            await run_in_threadpool(tg.togli, d.get("nome", ""))
+            nome = ""
+        elif azione == "accetta":
+            nome = await run_in_threadpool(tg.accetta_proposto, d.get("nome", ""), d.get("area"))
+        elif azione == "scarta":
+            tg.scarta_proposto(d.get("nome", ""))
+            nome = ""
+        elif azione == "automatici":
+            impostazioni.salva({**impostazioni.leggi(), "tag_automatici": bool(d.get("si"))})
+            nome = ""
+        else:
+            return JSONResponse({"errore": "Azione sconosciuta."}, status_code=400)
+    except tg.NonSiPuo as e:
+        return JSONResponse({"errore": str(e)}, status_code=400)
+    return {"ok": True, "nome": nome}
+
+
+@app.get("/api/tag/stato")
+def tag_stato():
+    return {**tg.ETICHETTATORE.istantanea(), "da_fare": len(tg.ETICHETTATORE.da_fare())}
+
+
+@app.post("/api/tag/avvia")
+async def tag_avvia(request: Request):
+    d = await request.json()
+    if not motori.qualcuno_collegato():
+        return JSONResponse({"errore": "Claude non è collegato: collegalo dalle Impostazioni."}, status_code=400)
+    n = await run_in_threadpool(tg.ETICHETTATORE.avvia, bool(d.get("tutti")))
+    return {"avviati": n, **tg.ETICHETTATORE.istantanea()}
+
+
+@app.post("/api/interessi")
+async def interessi_salva(request: Request):
+    d = await request.json()
+    i = tg.salva_interessi([str(x) for x in d.get("tag") or []], str(d.get("testo") or ""))
+    return {**i, "descrizione": tg.descrizione(i["tag"])}
+
+
+@app.post("/api/interessi/da-testo")
+async def interessi_da_testo(request: Request):
+    d = await request.json()
+    testo = str(d.get("testo") or "").strip()
+    if not testo:
+        return JSONResponse({"errore": "Scrivi prima i tuoi interessi."}, status_code=400)
+
+    def esegui(avanzamento):
+        avanzamento(0.2, "Claude legge cosa hai scritto…")
+        return {"tag": tg.interessi_da_testo(testo)}
+    return {"lavoro": lavoro(esegui)}
+
+
 @app.get("/api/ia/coda")
 def coda_stato():
     return ia.CODA.istantanea()
@@ -1281,6 +1388,7 @@ def all_avvio():
     except Exception:
         logging.exception("Non riesco a tenere sveglio il Mac")
     riviste.elenco()  # crea l'elenco predefinito al primo avvio
+    tg.sorveglia()  # tag con Claude agli articoli nuovi che non li hanno
     articoli.sorveglia()  # cartella ARTICOLI di iCloud: ci copio i PDF nuovi e importo quelli che ci trascini
     # Recupero: se il report programmato è saltato (Mac spento), lo faccio ora in background
     if impostazioni.leggi().get("report_attivo", True) and report.serve_recupero(24):

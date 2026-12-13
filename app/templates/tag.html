@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}Tag e raccolte · ABA Libreria{% endblock %}
+{% block contenuto %}
+<div class="pagina">
+  <div class="intestazione"><div class="titoli">
+    <div class="sopratitolo">Raccolte</div>
+    <h1>Tag e raccolte</h1>
+    <div class="sottotitolo">Ogni tag è una raccolta: un articolo può averne tanti e stare in più raccolte. I tag li mette Claude leggendo titolo e abstract, scegliendo solo da questo elenco. Tu puoi cambiarli quando vuoi, qui o nella scheda dell'articolo.</div>
+  </div></div>
+
+  <div class="riquadro tg-stato" id="tg-stato">
+    <div class="tg-riga">
+      <div class="cartella-icona">{{ icon('scintilla') }}</div>
+      <div style="flex:1;min-width:240px">
+        <h3 style="margin:0 0 2px">Claude mette i tag</h3>
+        <div class="muto piccolo" id="tg-msg">
+          {% if stato_tag.in_corso %}{{ stato_tag.messaggio }}
+          {% elif da_fare %}{{ da_fare }} {{ 'articolo non ha' if da_fare == 1 else 'articoli non hanno' }} ancora i tag di Claude.{% if stato_tag.stato == 'in pausa' %} {{ stato_tag.messaggio }}{% endif %}
+          {% else %}Tutti gli articoli hanno i loro tag.{% endif %}
+        </div>
+      </div>
+      {% if da_fare and not stato_tag.in_corso %}<button class="btn primario" onclick="avvia(false, this)">{{ icon('scintilla') }}Metti i tag {{ 'all\'articolo' if da_fare == 1 else 'ai ' ~ da_fare ~ ' articoli' }}</button>{% endif %}
+    </div>
+    <div class="avanzamento {{ '' if stato_tag.in_corso else 'nascosto' }}" id="tg-av" style="margin-top:14px"><div class="barra"><div style="width:{{ (100 * stato_tag.fatti / stato_tag.totale)|round if stato_tag.totale else 0 }}%"></div></div></div>
+    <div class="tg-riga" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--bordo)">
+      <label class="interruttore"><input type="checkbox" {{ 'checked' if automatici }} onchange="azione({azione:'automatici', si:this.checked}, false)"><span></span></label>
+      <div style="flex:1"><b>Mettili da solo agli articoli nuovi</b><div class="muto piccolo">Quando aggiungi articoli (ricerca, report, PDF trascinati), Claude mette i tag entro pochi minuti. Usa poco del tuo piano: legge solo titolo e abstract, 8 articoli per volta.</div></div>
+      <button class="btn leggero piccolo" onclick="avvia(true, this)" title="Claude rilegge tutti gli articoli e rimette i tag (i tag che hai aggiunto tu restano)">Rifai tutti</button>
+    </div>
+  </div>
+
+  {% if proposti %}
+  <div class="riquadro">
+    <h3>Argomenti nuovi proposti da Claude</h3>
+    <p class="descr">Mentre metteva i tag, Claude ha trovato argomenti che nell'elenco non ci sono. Se li aggiungi, li metto subito sugli articoli dove li ha trovati.</p>
+    {% for p in proposti %}
+    <div class="tg-proposta">
+      <span class="chip" style="--h:215">{{ p.nome }}</span>
+      <span class="muto piccolo">{{ p.uids|length }} {{ 'articolo' if p.uids|length == 1 else 'articoli' }}{% if p.parole %} · {{ p.parole|join(', ') }}{% endif %}</span>
+      <select aria-label="Area" class="tg-area">{% for a in aree %}<option {{ 'selected' if a == p.area }}>{{ a }}</option>{% endfor %}</select>
+      <button class="btn piccolo primario" onclick="azione({azione:'accetta', nome:{{ p.nome|tojson|forceescape }}, area:this.parentElement.querySelector('select').value})">Aggiungi</button>
+      <button class="btn piccolo leggero" onclick="azione({azione:'scarta', nome:{{ p.nome|tojson|forceescape }}})">No</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% for f in albero_tag %}
+  <div class="riquadro tg-fam">
+    <div class="tg-riga"><h3 style="margin:0;flex:1"><span class="pallino" style="--h:{{ f.tinta }};display:inline-block;margin-right:8px"></span>{{ f.nome }}</h3>
+      <button class="btn piccolo" onclick="nuovo('{{ f.id }}', '{{ f.nome }}')">{{ icon('piu') }}Aggiungi</button></div>
+    {% if f.id == 'area' %}
+      {% for t in f.tag %}
+      <div class="tg-area-riga">
+        <button type="button" class="chip tg-chip" style="--h:{{ f.tinta }}" onclick='modifica({{ t|tojson|forceescape }}, "{{ f.id }}")'>{{ t.nome }}<span class="n">{{ t.n }}</span></button>
+        {% if t.sotto %}<span class="tg-freccia">›</span>{% for s in t.sotto %}<button type="button" class="chip tg-chip" style="--h:215" onclick='modifica({{ s|tojson|forceescape }}, "argomento")'>{{ s.nome }}<span class="n">{{ s.n }}</span></button>{% endfor %}{% endif %}
+      </div>
+      {% endfor %}
+    {% elif f.id == 'argomento' %}
+      <p class="descr" style="margin:8px 0 10px">Ogni argomento sta sotto un'area (li vedi anche nel riquadro «Area»).</p>
+      <div class="tg-chips">{% for t in f.tag %}<button type="button" class="chip tg-chip" style="--h:{{ f.tinta }}" onclick='modifica({{ t|tojson|forceescape }}, "{{ f.id }}")'>{{ t.nome }}<span class="n">{{ t.n }}</span><span class="muto">· {{ t.area or 'senza area' }}</span></button>{% endfor %}</div>
+    {% else %}
+      <div class="tg-chips">{% for t in f.tag %}<button type="button" class="chip tg-chip" style="--h:{{ f.tinta }}" onclick='modifica({{ t|tojson|forceescape }}, "{{ f.id }}")'>{{ t.nome }}<span class="n">{{ t.n }}</span></button>{% endfor %}</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  {% if altri_tag %}
+  <div class="riquadro">
+    <h3>Altri tag</h3>
+    <p class="descr">Tag liberi messi prima di questo elenco o scritti a mano. Restano sugli articoli; se non ti servono puoi toglierli.</p>
+    <div class="tg-chips">{% for nome, n in altri_tag %}<span class="chip" style="--h:0;--chip-s:0%">{{ nome }} <span class="n">{{ n }}</span><button type="button" onclick="togli({{ nome|tojson|forceescape }})" aria-label="Togli {{ nome }}">×</button></span>{% endfor %}</div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+const AREE = {{ aree|tojson }};
+async function azione(dati, ricarica = true) {
+  try { const r = await api("/api/tag", dati); if (ricarica) location.reload(); else toast("Salvato"); return r; }
+  catch (e) { toast(e.message); }
+}
+async function avvia(tutti, btn) {
+  if (tutti && !confirm("Claude rilegge tutti gli articoli e rimette i tag. I tag che hai aggiunto tu restano. Procedo?")) return;
+  btn.disabled = true;
+  try { await api("/api/tag/avvia", { tutti }); segui(); }
+  catch (e) { toast(e.message); btn.disabled = false; }
+}
+async function segui() {
+  const av = document.getElementById("tg-av"), msg = document.getElementById("tg-msg");
+  av.classList.remove("nascosto");
+  for (;;) {
+    const s = await api("/api/tag/stato", undefined, "GET");
+    msg.textContent = s.messaggio;
+    av.querySelector(".barra div").style.width = (s.totale ? 100 * s.fatti / s.totale : 0) + "%";
+    if (!s.in_corso) { setTimeout(() => location.reload(), 1200); return; }
+    await new Promise(r => setTimeout(r, 2500));
+  }
+}
+{% if stato_tag.in_corso %}segui();{% endif %}
+
+function finestra(titolo, corpo, bottoni) {
+  return new Promise(ok => {
+    const d = document.createElement("dialog"); d.className = "dialogo";
+    d.innerHTML = `<form method="dialog"><h3>${titolo}</h3>${corpo}<div class="piede-dialogo">${bottoni}</div></form>`;
+    document.body.appendChild(d); d.showModal();
+    d.addEventListener("close", () => { const v = d.returnValue; const f = new FormData(d.querySelector("form")); d.remove(); ok([v, f]); });
+  });
+}
+const campoArea = (scelta) => `<div class="campo" style="margin-top:12px"><label>Sotto l'area</label><select name="area">${AREE.map(a => `<option ${a === scelta ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>`;
+const campoParole = (v) => `<div class="campo" style="margin-top:12px"><label>Parole per riconoscerlo <span class="muto piccolo">(in inglese, separate da virgole: servono per la ricerca e il report)</span></label><input name="parole" value="${esc(v)}"></div>`;
+
+async function nuovo(fam, nomeFam) {
+  const [v, f] = await finestra(`Nuovo tag in «${esc(nomeFam)}»`,
+    `<div class="campo" style="margin-top:14px"><label>Nome</label><input name="nome" required autofocus></div>${fam === "argomento" ? campoArea(AREE[0]) : ""}${campoParole("")}`,
+    `<button class="btn leggero" value="no">Annulla</button><button class="btn primario" value="ok">Aggiungi</button>`);
+  if (v !== "ok" || !f.get("nome").trim()) return;
+  azione({ azione: "aggiungi", famiglia: fam, nome: f.get("nome"), area: f.get("area"), parole: f.get("parole") });
+}
+async function modifica(t, fam) {
+  const [v, f] = await finestra(`${esc(t.nome)}`,
+    `<p class="muto">${t.n} ${t.n === 1 ? "articolo" : "articoli"}. Se lo rinomini, cambio il nome anche su tutti gli articoli.</p>
+     <div class="campo" style="margin-top:14px"><label>Nome</label><input name="nome" value="${esc(t.nome)}"></div>${fam === "argomento" ? campoArea(t.area) : ""}${campoParole((t.parole || []).join(", "))}
+     <p style="margin-top:14px"><a href="/libreria?tag=${encodeURIComponent(t.nome)}" style="color:var(--accento)">Vedi gli articoli →</a></p>`,
+    `<button class="btn leggero" value="togli" style="margin-right:auto;color:var(--rosso)">Togli il tag</button><button class="btn leggero" value="no">Annulla</button><button class="btn primario" value="ok">Salva</button>`);
+  if (v === "togli") return togli(t.nome);
+  if (v !== "ok") return;
+  azione({ azione: "modifica", nome: t.nome, nuovo_nome: f.get("nome"), parole: f.get("parole"), area: f.get("area") });
+}
+function togli(nome) {
+  if (!confirm(`Tolgo «${nome}» dall'elenco e da tutti gli articoli che ce l'hanno? Gli articoli restano.`)) return;
+  azione({ azione: "togli", nome });
+}
+</script>
+{% endblock %}

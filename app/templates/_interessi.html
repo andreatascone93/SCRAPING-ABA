@@ -1,0 +1,50 @@
+{# Finestra «I miei interessi»: scegli i tag o scrivili a parole (Claude li traduce in tag) #}
+<dialog class="dialogo largo st-dlg-int" id="dlg-interessi">
+  <h3>★ I tuoi interessi adesso</h3>
+  <p class="muto">Tocca i tag su cui stai lavorando in questo periodo. Tra famiglie diverse valgono tutti insieme: per esempio «Riduzione» e «Review» vuol dire le review sulla riduzione.</p>
+  <div class="int-testo">
+    <textarea id="int-testo" rows="2" placeholder="Oppure scrivilo a parole, es. «sto lavorando su stereotipie vocali e intraverbali»">{{ interessi_testo }}</textarea>
+    <button type="button" class="btn" id="int-claude">Fammi scegliere i tag da Claude</button>
+    <div class="avanzamento nascosto" id="int-av"></div>
+  </div>
+  <div class="int-famiglie">
+    {% for f in albero_tag %}
+    <div class="int-fam"><div class="etichetta">{{ f.nome }}</div>
+      <div class="int-chips">{% for t in f.tag %}<button type="button" class="chip int-chip" style="--h:{{ f.tinta }}" data-tag="{{ t.nome }}" aria-pressed="{{ 'true' if t.nome in interessi else 'false' }}">{{ t.nome }}{% if t.n %} <span class="n">{{ t.n }}</span>{% endif %}</button>{% endfor %}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="piede-dialogo">
+    {% if interessi %}<button type="button" class="btn leggero" id="int-nessuno" style="margin-right:auto">Togli tutti</button>{% endif %}
+    <button type="button" class="btn leggero" onclick="this.closest('dialog').close()">Annulla</button>
+    <button type="button" class="btn primario" id="int-salva">Salva</button>
+  </div>
+</dialog>
+<script>
+(() => {
+  const d = document.getElementById('dlg-interessi');
+  const chips = () => [...d.querySelectorAll('.int-chip')];
+  chips().forEach(c => c.onclick = () => c.setAttribute('aria-pressed', String(c.getAttribute('aria-pressed') !== 'true')));
+  const scelti = () => chips().filter(c => c.getAttribute('aria-pressed') === 'true').map(c => c.dataset.tag);
+  async function salva(tag) {
+    try { await api('/api/interessi', { tag, testo: document.getElementById('int-testo').value }); location.reload(); }
+    catch (e) { toast(e.message); }
+  }
+  window.apriInteressi = (aParole) => { d.showModal(); if (aParole) document.getElementById('int-testo').focus(); };
+  window.togliInteresse = t => salva({{ interessi|tojson }}.filter(x => x !== t));
+  document.getElementById('int-salva').onclick = () => salva(scelti());
+  const nessuno = document.getElementById('int-nessuno'); if (nessuno) nessuno.onclick = () => salva([]);
+  document.getElementById('int-claude').onclick = async e => {
+    const testo = document.getElementById('int-testo').value.trim();
+    if (!testo) return toast('Scrivi prima su cosa stai lavorando');
+    e.target.disabled = true;
+    try {
+      const { lavoro } = await api('/api/interessi/da-testo', { testo });
+      const r = await seguiLavoro(lavoro, document.getElementById('int-av'), { indeterminato: true });
+      if (!r.tag.length) toast('Claude non ha trovato tag adatti: scegli tu');
+      chips().forEach(c => c.setAttribute('aria-pressed', String(r.tag.includes(c.dataset.tag))));
+    } catch (err) { toast(err.message); }
+    e.target.disabled = false;
+  };
+})();
+</script>

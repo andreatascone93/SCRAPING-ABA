@@ -37,6 +37,7 @@
             <div class="autori">{{ autori_breve(a.authors) }} · <i>{{ a.rivista }}</i></div>
             {% if a.sintesi_it %}<div class="muto piccolo" style="margin:-4px 0 8px">{{ a.sintesi_it }}</div>{% endif %}
             <div class="riga-badge">
+              {% if a.interessi %}<span class="badge stella">★ Nei tuoi interessi</span>{% endif %}
               {% if a.topic_affini %}<span class="badge b-stella">{{ icon('stella') }}Affine a {{ a.topic_affini|join(', ') }}</span>{% endif %}
               {% if a.pdf_libero %}<span class="badge b-oa">{{ icon('aperto') }}Open access</span>{% endif %}
             </div>

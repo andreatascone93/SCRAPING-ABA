@@ -31,6 +31,7 @@ import libreria as lib  # noqa: E402
 import riviste  # noqa: E402
 from importa import meta_da_crossref, normalizza  # noqa: E402
 import ricerca  # noqa: E402
+import tag as tg  # noqa: E402
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 REPORT_DIR = BASE_DIR / "Report"
@@ -215,7 +216,8 @@ def esegui(notifiche: bool = True) -> dict:
     log.info("Report: cerco novità dal %s", dal)
 
     elenco = [r for r in riviste.elenco() if r.get("attiva")]
-    chiavi = parole_chiave_topic()
+    conta_tag = tg.conteggi()
+    scelti = tg.interessi()["tag"]
     nuovi: list[dict] = []
     errori: list[str] = []
     with _db() as con:
@@ -232,7 +234,9 @@ def esegui(notifiche: bool = True) -> dict:
                         continue
                     visti_qui.add(m["doi"])
                     m["rivista"] = riv["nome"]
-                    m["topic_affini"] = affinita(f"{m['title']} {m['abstract']}", chiavi)
+                    # «Affine a»: gli argomenti delle tue raccolte; ★ se rientra nei tuoi interessi
+                    m["topic_affini"] = tg.argomenti_affini(f"{m['title']} {m['abstract']}", conta_tag)
+                    m["interessi"] = tg.corrisponde_testo(f"{m['title']} {m['abstract']}", scelti)
                     m["in_libreria"] = lib.esiste_duplicato(m["doi"], None) or ""
                     nuovi.append(m)
                 time.sleep(0.3)
@@ -258,7 +262,7 @@ def esegui(notifiche: bool = True) -> dict:
         "generato": datetime.now().isoformat(timespec="seconds"),
         "dal": dal.isoformat(),
         "riviste_controllate": len(elenco),
-        "articoli": sorted(nuovi, key=lambda a: (a["rivista"], -(len(a["topic_affini"])), a["title"])),
+        "articoli": sorted(nuovi, key=lambda a: (a["rivista"], not a["interessi"], -(len(a["topic_affini"])), a["title"])),
         "errori": errori,
     }
     try:
@@ -281,7 +285,9 @@ def esegui(notifiche: bool = True) -> dict:
                      "errore" if tutto_ko else "ok", len(nuovi), "; ".join(errori)))
     if notifiche:
         affini = sum(bool(a["topic_affini"]) for a in nuovi)
-        testo = (f"{len(nuovi)} articoli nuovi" + (f", {affini} affini ai tuoi topic" if affini else "")
+        n_int = sum(bool(a["interessi"]) for a in nuovi)
+        testo = (f"{len(nuovi)} articoli nuovi" + (f", ★ {n_int} nei tuoi interessi" if n_int else "")
+                 + (f", {affini} affini alle tue raccolte" if affini else "")
                  if nuovi else "Nessun articolo nuovo oggi")
         if n_pdf := len(report["pdf_trovati"]):
             testo += f" · {n_pdf} PDF trovati per articoli da procurare"

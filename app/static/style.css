@@ -90,6 +90,26 @@ svg.ico { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: non
 .sezione-titolo button { margin-left: auto; border: 0; background: none; color: var(--testo-3); cursor: pointer; padding: 2px; border-radius: 6px; }
 .sezione-titolo button:hover { color: var(--accento); background: var(--superficie); }
 .pallino { width: 9px; height: 9px; border-radius: 3px; background: hsl(var(--h) 45% 55%); flex: none; }
+.sezione-titolo a { margin-left: auto; color: var(--testo-3); padding: 2px; border-radius: 6px; display: grid; }
+.sezione-titolo a:hover, .sezione-titolo a.attivo { color: var(--accento); background: var(--superficie); }
+.sezione-titolo a .ico { width: 15px; height: 15px; }
+.nav-raccolte .famiglia > summary {
+  list-style: none; display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 9px;
+  color: var(--testo); font-weight: 550; cursor: pointer; user-select: none;
+}
+.nav-raccolte .famiglia > summary::-webkit-details-marker { display: none; }
+.nav-raccolte .famiglia > summary::after { content: "›"; margin-left: auto; color: var(--testo-3); transition: transform .15s; font-size: 15px; }
+.nav-raccolte .famiglia[open] > summary::after { transform: rotate(90deg); }
+.nav-raccolte .famiglia > summary:hover { background: var(--superficie); }
+.nav-raccolte .famiglia > summary .ico { width: 15px; height: 15px; color: var(--testo-3); }
+.nav-raccolte a.sotto, .nav-raccolte button.sotto { padding: 5px 10px 5px 28px; font-size: 13.5px; }
+.nav-raccolte a.sotto2 { padding: 4px 10px 4px 42px; font-size: 13px; color: var(--testo-3); }
+.nav-raccolte .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-raccolte button.nuova-cartella { display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--testo-3); cursor: pointer; width: 100%; }
+.nav-raccolte button.nuova-cartella:hover { color: var(--accento); }
+.nav-raccolte button.nuova-cartella .ico { width: 13px; height: 13px; }
+.chip.stella, .badge.stella { background: hsl(155 40% 92%); color: hsl(160 45% 26%); }
+@media (prefers-color-scheme: dark) { .chip.stella, .badge.stella { background: hsl(160 30% 20%); color: hsl(155 50% 75%); } }
 .laterale .piede { margin-top: auto; padding: 16px 10px 0; font-size: 12px; color: var(--testo-3); }
 
 .contenuto { overflow-y: auto; scroll-behavior: smooth; }
@@ -603,3 +623,18 @@ dialog.dialogo p { margin: 12px 0 0; font-size: 14px; }
 .scheda .studiare-ricerca { position: absolute; top: 10px; right: 10px; }
 .scheda.con-studiare .riga-badge { padding-right: 34px; }
 
+
+/* Pagina «Tag e raccolte» */
+.tg-riga { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.tg-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.tg-chip { border: 0; cursor: pointer; font: inherit; font-size: 13px; padding: 5px 12px; }
+.tg-chip:hover { filter: brightness(.95); }
+.chip .n { opacity: .55; font-size: 11.5px; margin-left: 3px; font-variant-numeric: tabular-nums; }
+.tg-chip .muto { font-weight: 400; font-size: 11.5px; margin-left: 3px; }
+.tg-area-riga { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--bordo); }
+.tg-area-riga:first-of-type { margin-top: 8px; }
+.tg-area-riga:last-child { border-bottom: 0; }
+.tg-freccia { color: var(--testo-3); margin: 0 2px; }
+.tg-proposta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--bordo); }
+.tg-proposta select { width: auto; }
+.tg-fam + .tg-fam { margin-top: 18px; }

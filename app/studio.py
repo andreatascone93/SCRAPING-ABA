@@ -46,6 +46,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 import lettura
 import liste
 import libreria as lib
+import tag as tg
 import motori
 
 QUI = Path(__file__).resolve().parent
@@ -371,10 +372,22 @@ def crea_router(pagina, templates) -> APIRouter:
         return a
 
     @r.get("/studio", response_class=HTMLResponse)
-    def scaffale(request: Request, raccolta: str = ""):
+    def scaffale(request: Request, raccolta: str = "", tag: str = ""):
         letti = {x["uid"]: x for x in liste.letti()}
-        articoli = [{**_info(a), "da_studiare": bool(a.get("da_studiare")), "letto": letti.get(a["uid"])}
-                    for a in lib.cerca_articoli(topic=raccolta or None) if not a.get("da_procurare")]
+        idx = tg.indice()
+        scelti = tg.interessi()["tag"]
+
+        def gruppo(tags):  # per dividere «Da studiare»: l'argomento, se no l'area
+            for fam in ("argomento", "area"):
+                for t in tg.ordina(tags, idx):
+                    if (v := idx.get(tg._chiave(t))) and v["famiglia"] == fam:
+                        return v["nome"]
+            return "Senza argomento"
+        articoli = [{**_info(a), "da_studiare": bool(a.get("da_studiare")), "letto": letti.get(a["uid"]),
+                     "tags": tg.ordina(a["tags"], idx), "gruppo": gruppo(a["tags"]),
+                     "interessi": tg.corrisponde(a["tags"], scelti)}
+                    for a in lib.cerca_articoli(topic=raccolta or None, tags=[tag] if tag else None)
+                    if not a.get("da_procurare")]
         per_uid = {x["uid"]: x for x in articoli}
         continua = None
         for v in recenti():
@@ -383,7 +396,8 @@ def crea_router(pagina, templates) -> APIRouter:
                             "quando": v.get("quando")}
                 break
         return pagina(request, "studio.html", attivo="studio", articoli=articoli, continua=continua,
-                      raccolta=raccolta, focus=lettura.breve())
+                      raccolta=raccolta, tag_scelto=tag, focus=lettura.breve(), interessi=scelti,
+                      interessi_frase=tg.descrizione(scelti), interessi_testo=tg.interessi()["testo"])
 
     # Modalità Focus: i dati di lettura (prima di /studio/{uid}, che altrimenti la prenderebbe per un articolo)
     @r.get("/studio/dati", response_class=HTMLResponse)

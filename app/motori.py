@@ -458,6 +458,25 @@ class Simulato:
             import re
             dois = re.findall(r"DOI: (\S+)", prompt)
             return json.dumps({"digest": "Testo di prova del digest.", "righe": {d: "Riga di prova." for d in dois}})
+        if "FORMATO_JSON_TAG" in prompt or "FORMATO_JSON_INTERESSI" in prompt:
+            import re
+            import tag as tg
+            corpo = prompt.split("<documento>")[-1].split("</documento>")[0].strip()
+            idx = tg.indice()
+
+            def scegli(testo):
+                t = " " + tg._chiave(testo) + " "
+                return [v["nome"] for k, v in idx.items()
+                        if k in t or any(tg._contiene(t, p) for p in v["parole"])]
+            if "FORMATO_JSON_INTERESSI" in prompt:
+                return json.dumps({"tag": scegli(corpo)})
+            out = {}
+            for blocco in corpo.split("\n\nID: "):
+                uid = blocco.replace("ID: ", "", 1).split("\n", 1)[0].strip()
+                nuovo = ({"nome": "Token economy", "area": "Apprendimento", "parole": ["token economy"]}
+                         if "token" in blocco.lower() else None)
+                out[uid] = {"tag": scegli(blocco), "nuovo_argomento": nuovo}
+            return json.dumps({"articoli": out})
         if "FORMATO_JSON_SCHEDA" in prompt:
             import re
             corpo = prompt.split("<documento>")[-1].split("</documento>")[0]
