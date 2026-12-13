@@ -126,7 +126,7 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
 try { fetch('/api/studio/registro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', keepalive: true,
   body: JSON.stringify({ evento: 'pagina', uid: document.getElementById('studio').dataset.uid, operaio: !!(navigator.serviceWorker && navigator.serviceWorker.controller), mac: !!window.__sulMac }) }).catch(() => {}); } catch (e) { /* */ }
 </script>
-<script type="module" src="/static/studio.js?v=13"></script>
+<script type="module" src="/static/studio.js?v=14"></script>
 <script src="/static/sidecar.js?v=3"></script>
 </body>
 </html>
