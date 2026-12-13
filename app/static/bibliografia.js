@@ -114,7 +114,11 @@
 
   async function carica() {
     const d = await api(`/api/bibliografia/${uid}`, undefined, "GET");
-    if (!d.pronta) return prepara(d.lavoro);
+    if (!d.pronta) {
+      if (d.lavoro) return prepara(d.lavoro);          // la sto già leggendo (anche se avevi chiuso la pagina)
+      $("b-attesa").hidden = true; $("b-pronta").hidden = true; $("b-inizia").hidden = false;
+      return;
+    }
     dati = d;
     $("b-attesa").hidden = true;
     $("b-pronta").hidden = false;
@@ -122,6 +126,7 @@
   }
 
   async function prepara(jid) {
+    $("b-inizia").hidden = true;
     $("b-attesa").hidden = false;
     $("b-pronta").hidden = true;
     try {
@@ -170,6 +175,7 @@
       if (indici.length) aggiungi(indici);
       return;
     }
+    if (e.target.closest("#b-leggi")) { prepara(); return; }
     if (e.target.closest("#b-rileggi")) {
       api(`/api/bibliografia/${uid}/prepara`).then(d => prepara(d.lavoro)).catch(err => avviso(err.message));
     }

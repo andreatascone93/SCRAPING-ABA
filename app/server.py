@@ -251,6 +251,8 @@ def _esito_ia(info: dict, risultato) -> dict:
     if tipo == "domanda":
         return {"messaggio": "Risposta pronta", "link": f"/articolo/{uid}#attivita",
                 "risposta": (risultato or {}).get("risposta", "")}
+    if tipo in ("bibliografia", "bibliografia_aggiungi"):
+        return bibliografia.esito_attivita(tipo, uid, risultato)
     return {"messaggio": "Fatto"}
 
 

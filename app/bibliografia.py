@@ -403,6 +403,28 @@ def aggiungi(uid: str, indici: list[int], avanzamento=None) -> dict:
 # Pagine e API
 # --------------------------------------------------------------------------- #
 
+def info_attivita(tipo: str, etichetta: str, a: dict) -> dict:
+    """Per il riquadro giallo delle operazioni in corso e il registro dell'agente (come riassunti e traduzioni)."""
+    return {"tipo": tipo, "etichetta": etichetta, "uid": a["uid"], "titolo": a.get("title") or "", "motore": "Postilla"}
+
+
+def esito_attivita(tipo: str, uid: str, risultato) -> dict:
+    """Messaggio e collegamento quando l'operazione è finita."""
+    r = risultato or {}
+    link = f"/studio/{uid}/bibliografia"
+    if tipo == "bibliografia":
+        n = r.get("n") or 0
+        return {"messaggio": f"Bibliografia pronta: {n} articoli citati" if n else "Bibliografia non trovata", "link": link}
+    parti = []
+    if r.get("scaricati"):
+        parti.append(f"{r['scaricati']} con il PDF")
+    if r.get("senza_pdf"):
+        parti.append(f"{r['senza_pdf']} senza PDF")
+    if r.get("errori"):
+        parti.append(f"{r['errori']} non riusciti")
+    return {"messaggio": "In libreria: " + (", ".join(parti) or "niente di nuovo"), "link": link}
+
+
 def crea_router(templates, lavoro) -> APIRouter:
     """`lavoro` è la funzione di server.py che fa girare i lavori lunghi in un thread."""
     r = APIRouter()
@@ -434,7 +456,7 @@ def crea_router(templates, lavoro) -> APIRouter:
 
     @r.post("/api/bibliografia/{uid}/prepara")
     def avvia(uid: str):
-        articolo_o_404(uid)
+        a = articolo_o_404(uid)
         with _blocco:
             if uid in _in_corso:
                 return {"lavoro": _in_corso[uid]}
@@ -444,7 +466,7 @@ def crea_router(templates, lavoro) -> APIRouter:
                     return prepara(uid, avanzamento)
                 finally:
                     _in_corso.pop(uid, None)
-            _in_corso[uid] = jid = lavoro(esegui)
+            _in_corso[uid] = jid = lavoro(esegui, ia_info=info_attivita("bibliografia", "Lettura della bibliografia", a))
         return {"lavoro": jid}
 
     @r.post("/api/bibliografia/{uid}/aggiungi")
@@ -456,6 +478,8 @@ def crea_router(templates, lavoro) -> APIRouter:
         indici = [int(i) for i in corpo.get("indici", []) if str(i).isdigit()]
         if not indici:
             raise HTTPException(400, "Nessun articolo scelto")
-        return {"lavoro": lavoro(aggiungi, uid, indici)}
+        etichetta = "Aggiunta alla libreria di 1 articolo citato" if len(indici) == 1 else \
+            f"Aggiunta alla libreria di {len(indici)} articoli citati"
+        return {"lavoro": lavoro(aggiungi, uid, indici, ia_info=info_attivita("bibliografia_aggiungi", etichetta, a))}
 
     return r
