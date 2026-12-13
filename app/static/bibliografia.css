@@ -1,0 +1,65 @@
+/* Bibliografia come lista di controllo (Studio). Stesso foglio del materiale dell'agente, con le voci spuntate. */
+.bibliografia .mat-testa { --fondo-t: var(--limone, #ffe57f); }
+.bib-foglio { max-width: 860px; }
+.bibliografia .mat-scroll { padding-top: 26px; }
+
+.b-attesa { text-align: center; padding: 34px 0 20px; }
+.b-attesa p { margin: 12px 0 0; font-weight: 700; }
+.b-attesa .b-sotto { font-weight: 400; color: #4a4752; font-size: 14px; }
+.b-attesa.errore .b-giro, .b-attesa.errore .b-barra, .b-attesa.errore .b-sotto { display: none; }
+.b-barra { height: 10px; max-width: 360px; margin: 14px auto 0; border: 2px solid var(--inchiostro); border-radius: 99px; overflow: hidden; background: #fff; }
+.b-barra i { display: block; height: 100%; width: 0; background: var(--menta, #a6e8c8); transition: width .4s; }
+.b-giro { width: 34px; height: 34px; margin: 0 auto; border-radius: 50%; border: 3px solid var(--lilla, #cdbcff); border-top-color: var(--inchiostro);
+  animation: b-gira .9s linear infinite; }
+.b-giro.piccolo { width: 16px; height: 16px; border-width: 2.5px; margin: 0; display: inline-block; vertical-align: -3px; }
+@keyframes b-gira { to { transform: rotate(360deg); } }
+
+.b-filtri { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 14px; }
+.b-filtri button { min-height: 40px; padding: 0 14px; border-radius: 99px; border: 2px solid var(--inchiostro); background: #fff; color: var(--inchiostro);
+  font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+.b-filtri button b { display: inline-block; min-width: 22px; margin-left: 4px; padding: 0 6px; border-radius: 99px; background: var(--superficie-2, #f6f4fb); font-size: 12.5px; line-height: 20px; }
+.b-filtri button[aria-pressed=true] { background: var(--lilla, #cdbcff); box-shadow: 2px 2px 0 var(--inchiostro); }
+.b-filtri button[aria-pressed=true] b { background: #fff; }
+
+.b-azioni { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; min-height: 8px; }
+.b-azioni .btn .ico, .b-agg .ico { width: 17px; height: 17px; margin-right: 6px; vertical-align: -3px; stroke: currentColor; fill: none; stroke-width: 2.4; }
+.b-lavoro { font-size: 14px; font-weight: 700; display: inline-flex; gap: 8px; align-items: center; }
+
+.b-lista { list-style: none; margin: 0; padding: 0; }
+.b-voce { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 14px 0; border-top: 1.5px solid #e4e1ea; }
+.b-voce:first-child { border-top: 0; }
+.b-check { width: 30px; height: 30px; border-radius: 9px; border: 2.5px solid var(--inchiostro); background: #fff; display: grid; place-items: center; margin-top: 1px; }
+.b-check svg { width: 22px; height: 22px; fill: none; stroke: var(--inchiostro); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.s-libreria .b-check { background: var(--cielo, #a9d4ff); }
+.s-letto .b-check { background: var(--menta, #a6e8c8); }
+.s-senzapdf .b-check { background: var(--pesca, #ffc9a6); }
+.b-testo { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.b-tit { font-weight: 700; font-size: 16.5px; line-height: 1.35; }
+.s-manca .b-tit { font-weight: 600; }
+.b-grezzo { font-size: 15px; line-height: 1.45; color: #2c2933; }
+.b-sotto { font-size: 14px; color: #4a4752; }
+.b-ets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.b-et { font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 99px; border: 1.5px solid var(--inchiostro); }
+.et-letto { background: var(--menta, #a6e8c8); }
+.et-lib { background: var(--cielo-tenue, #e6f2ff); }
+.et-senza { background: var(--pesca, #ffc9a6); }
+.et-studiare { background: var(--limone, #ffe57f); }
+.b-cit { font-size: 13px; color: #4a4752; margin-top: 3px; }
+.b-cit summary { cursor: pointer; width: max-content; color: #77727f; }
+.b-cit[open] { padding: 6px 10px; background: var(--superficie-2, #f6f4fb); border-radius: 8px; }
+.b-az { align-self: center; }
+.b-az .btn { min-height: 40px; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 10px; font-size: 14px; }
+.b-cerco { font-size: 14px; font-weight: 700; display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.b-nonlo { font-size: 13px; color: #77727f; }
+.b-vuoto { text-align: center; color: #4a4752; padding: 26px 0; }
+.b-link { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; margin-left: 6px; }
+
+@media (max-width: 700px) {
+  .b-voce { grid-template-columns: 30px minmax(0, 1fr); }
+  .b-az { grid-column: 2; justify-self: start; }
+}
+.reader.bibliografia { grid-template-columns: minmax(0, 1fr); }
+.bibliografia .bar { flex-wrap: nowrap; }
+.bibliografia .bar .dt { min-width: 0; flex: 1 1 0 !important; overflow: hidden; }
+.bibliografia .bar .dt b, .bibliografia .bar .dt span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bib-foglio { overflow-wrap: anywhere; }
