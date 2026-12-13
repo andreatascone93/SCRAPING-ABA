@@ -1,12 +1,9 @@
 {% extends "base.html" %}
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Studio · Postilla{% endblock %}
-{% macro copertina(x) -%}
-<div class="st-copertina"><div class="cv" aria-hidden="true"><i class="t1"></i><i class="t2"></i><i class="t3"></i><i class="a"></i><i class="c"></i></div>
-  <img src="/studio/miniatura/{{ x.uid }}.png" alt="" loading="lazy" onerror="this.remove()"></div>
-{%- endmacro %}
+{% from "_studio.html" import copertina, tesserina %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/studio.css?v=7">
+<link rel="stylesheet" href="/static/studio.css?v=8">
 <link rel="stylesheet" href="/static/tema.css?v=5">
 <div class="pagina">
   <div class="intestazione">
@@ -85,7 +82,16 @@
     <button type="button" class="tasto-studiare st-segno" data-studiare="{{ x.uid }}" aria-pressed="{{ 'true' if x.da_studiare else 'false' }}"
             title="{{ 'Togli da «Da studiare»' if x.da_studiare else 'Metti in «Da studiare»' }}">{{ icon('segnalibro') }}</button>
     <a class="st-card" href="/studio/{{ x.uid }}" data-uid="{{ x.uid }}">
+      {% if x.materiali %}
+      {% set extra = x.materiali|length - 3 %}
+      <div class="top mazzo" data-n="{{ [x.materiali|length, 3]|min + 1 }}" title="Un tocco sceglie, il secondo apre">
+        <span class="carta scelta" data-href="/studio/{{ x.uid }}" data-nome="Articolo" style="--i:0">{{ copertina(x) }}<span class="et">PDF</span></span>
+        {% for m in x.materiali[:3] %}<span class="carta" data-href="/studio/{{ x.uid }}/m/{{ m.chiave }}" data-nome="{{ m.nome }}" style="--i:{{ loop.index }}">{{ tesserina(m) }}</span>{% endfor %}
+        {% if extra > 0 %}<span class="altri">+{{ extra }}</span>{% endif %}
+      </div>
+      {% else %}
       <div class="top">{{ copertina(x) }}</div>
+      {% endif %}
       <div class="bd">
         <h3>{{ x.titolo }}</h3>
         <div class="m">{{ autori_breve(x.autori) }}{% if x.anno %} · {{ x.anno }}{% endif %}</div>
@@ -93,6 +99,9 @@
           {% if x.ha_appunti %}<span class="badge b-oa">{{ icon('matita') }}Appunti</span>{% endif %}
           {% if x.letto %}<span class="badge b-pdf">{{ icon('spunta') }}{{ 'Letto tutto' if x.letto.finito else 'Letto in parte' }} · {{ giorno_breve(x.letto.quando) }}</span>{% endif %}
           {% if x.ha_it %}<span class="badge b-neutro">Italiano</span>{% endif %}
+          {% set tipi = x.materiali|map(attribute='tipo')|list %}
+          {% if 'riassunto' in tipi %}<span class="badge b-m-riassunto">Riassunto</span>{% endif %}
+          {% if 'scheda' in tipi or 'procedura' in tipi %}<span class="badge b-m-scheda">Procedura</span>{% endif %}
           <span class="badge b-pdf st-qui" hidden>{{ icon('ipad') }}Anche senza rete</span>
         </div>
         {% if x.tags %}<div class="st-tag">{% for t in x.tags[:4] %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}</span>{% endfor %}</div>{% endif %}
@@ -156,6 +165,22 @@
     const box = ordine.find(c => c.dataset.uid === e.detail.uid); if (box) box.dataset.studiare = e.detail.si ? '1' : '0';
     if ($('#n-studiare')) $('#n-studiare').textContent = ordine.filter(c => c.dataset.studiare === '1').length;
     if (filtro === 'studiare') filtra();
+  });
+  // Il mazzetto sulla copertina: il primo tocco su una carta la porta davanti, il secondo la apre.
+  // Toccare il titolo apre la carta che sta davanti.
+  function porta(m, c) {
+    const carte = [...m.querySelectorAll('.carta')];
+    const resto = carte.filter(x => x !== c).sort((a, b) => a.style.getPropertyValue('--i') - b.style.getPropertyValue('--i'));
+    c.style.setProperty('--i', 0); resto.forEach((x, k) => x.style.setProperty('--i', k + 1));
+    carte.forEach(x => x.classList.toggle('scelta', x === c));
+    const card = m.closest('.st-card'); card.href = c.dataset.href;
+    card.setAttribute('aria-label', `${c.dataset.nome}: ${card.querySelector('h3').textContent}`);
+  }
+  document.addEventListener('click', e => {
+    const card = e.target.closest('.st-card'); if (!card) return;
+    const m = card.querySelector('.mazzo'); if (!m) return;
+    const c = e.target.closest('.carta');
+    if (c && !c.classList.contains('scelta')) { e.preventDefault(); porta(m, c); }
   });
   const f0 = new URLSearchParams(location.search).get('f'); if (f0) scegli(f0);
   if ($('#st-cerca')) $('#st-cerca').addEventListener('input', filtra);

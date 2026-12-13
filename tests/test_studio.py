@@ -85,6 +85,52 @@ class Studio(unittest.TestCase):
         self.assertIn(f'href="/studio/{self.uid}"', r.text)
         self.assertIn('class="attivo"', r.text.split('href="/studio"')[1][:40] if 'href="/studio"' in r.text else "")
 
+    # ---- il mazzetto: materiale dell'agente accanto al PDF -----------------------------------------------
+
+    def test_mazzetto_materiale_dell_agente(self):
+        import ia
+        r = self.c.get("/studio")
+        self.assertNotIn('class="top mazzo"', r.text)                 # senza materiale: la copertina sola
+        (self.cartella / "riassunto.md").write_text(
+            "# Riassunto dettagliato\n\n**Vocal stereotypy and RIRD**\n*A Rossi · 2024 · JABA*\n\n> Generato da Claude il 10/12/2026\n\n"
+            "## Obiettivo\nValutare RIRD sulla stereotipia vocale.\n", encoding="utf-8")
+        (self.cartella / "scheda-procedura.md").write_text("---\nforma: x\n---\n# RIRD a 3 domande\n\n## Fasi\n1. Interrompi.\n", encoding="utf-8")
+        (self.cartella / "traduzione.md").write_text("vecchia traduzione", encoding="utf-8")
+        meta = lib.leggi_meta(self.cartella)
+        meta["riassunto"] = {"creato": "2026-12-10T18:00:00", "motore": "Claude", "lunghezza": "dettagliato"}
+        meta["note"] = [{"id": "ab12", "data": "2026-12-12T09:00:00", "domanda": ia.PRESET["procedura"], "risposta": "1. Passo uno", "motore": "Claude"},
+                        {"id": "cd34", "data": "2026-12-12T10:00:00", "domanda": "Quanti bambini?", "risposta": "Quattro (p. 3).", "motore": "Claude"}]
+        lib.scrivi_meta(self.cartella, meta)
+        a = lib.articolo(self.uid)
+        m = studio.materiali(a)
+        self.assertEqual([x["chiave"] for x in m], ["riassunto", "scheda-1", "nota-ab12", "risposte"])
+        self.assertTrue(m[0]["anteprima"].startswith("Obiettivo Valutare RIRD"))   # senza titolo, autori e «Generato da»
+        self.assertEqual(m[1]["sotto"], "RIRD a 3 domande")
+        r = self.c.get("/studio")
+        self.assertIn('class="top mazzo" data-n="4"', r.text)
+        self.assertIn(f'data-href="/studio/{self.uid}/m/riassunto"', r.text)
+        self.assertIn("+1", r.text)                                  # quattro materiali: tre carte e «+1»
+        # il lettore porta le anteprime del resto del materiale
+        r = self.c.get(f"/studio/{self.uid}")
+        self.assertIn('class="mini-mazzo"', r.text)
+        self.assertIn(f'href="/studio/{self.uid}/m/scheda-1"', r.text)
+        # ogni materiale si apre nello Studio, con le anteprime degli altri (PDF compreso) e non la sua
+        r = self.c.get(f"/studio/{self.uid}/m/riassunto")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Valutare RIRD", r.text)
+        self.assertNotIn("Generato da", r.text)
+        self.assertIn(f'href="/studio/{self.uid}" style', r.text)
+        self.assertNotIn(f'href="/studio/{self.uid}/m/riassunto"', r.text)
+        self.assertIn("Interrompi", self.c.get(f"/studio/{self.uid}/m/scheda-1").text)
+        self.assertIn("Passo uno", self.c.get(f"/studio/{self.uid}/m/nota-ab12").text)
+        r = self.c.get(f"/studio/{self.uid}/m/risposte")
+        self.assertIn("Quanti bambini?", r.text)
+        self.assertNotIn("<p>Passo uno", r.text.split("mat-scroll")[1])   # la procedura ha la sua carta
+        # chiavi sconosciute o fuori forma: torna al lettore
+        for k in ("traduzione", "scheda-9", "nota-zz", "..%2Fmetadati"):
+            r = self.c.get(f"/studio/{self.uid}/m/{k}", follow_redirects=False)
+            self.assertIn(r.status_code, (302, 307, 404), k)
+
     def test_lettore(self):
         r = self.c.get(f"/studio/{self.uid}")
         self.assertEqual(r.status_code, 200)

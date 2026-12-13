@@ -605,7 +605,7 @@ const comeDito = e => e.pointerType === 'touch' || (e.pointerType === 'mouse' &&
 stage.addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen') { ultimaPenna = performance.now(); return; }
   if (!comeDito(e) || pennaVicina()) return;                        // mentre scrivi, il palmo non fa niente
-  if (e.target.closest('button, .sh-head, .sh-foot')) return;
+  if (e.target.closest('button, a, .mini-mazzo, .sh-head, .sh-foot')) return;
   tocchi.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const nelFoglio = !!e.target.closest('#sheet');
   if (tocchi.size === 2 && !nelFoglio) { avviaPizzico(); return; }
