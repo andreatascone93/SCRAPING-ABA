@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bibliografia · {{ a.titolo }} · Studio</title>
+<link rel="stylesheet" href="/static/style.css?v=11">
+<link rel="stylesheet" href="/static/studio.css?v=8">
+<link rel="stylesheet" href="/static/tema.css?v=5">
+<link rel="stylesheet" href="/static/bibliografia.css?v=1">
+<link rel="icon" href="/static/icona.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icona_1024.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Postilla">
+</head>
+<body class="studio-body">
+<div class="reader materiale bibliografia" id="bib" data-uid="{{ a.uid }}">
+  <header class="bar">
+    {% if a.ha_pdf %}
+    <a class="ib" href="/studio/{{ a.uid }}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>PDF</a>
+    {% else %}
+    <a class="ib" href="/articolo/{{ a.uid }}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Scheda</a>
+    {% endif %}
+    <div class="dt"><b>{{ a.titolo }}</b><span>Bibliografia</span></div>
+    <a class="sbtn" href="/studio"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M9 19V5M14 19l-1-14M19 19l-3-14"/></svg><span>Scaffale</span></a>
+  </header>
+  <div class="stage mat-stage">
+    <div class="mat-scroll">
+      <article class="mat-foglio bib-foglio">
+        <div class="mat-testa"><span class="mat-tipo">Bibliografia</span><span class="mat-chi" id="b-fonte"></span></div>
+        <h1 class="mat-tit">{{ a.titolo }}</h1>
+        <p class="mat-fonte">{{ autori_breve(a.autori) }}{% if a.anno %} · {{ a.anno }}{% endif %}{% if a.rivista %} · <i>{{ a.rivista }}</i>{% endif %}</p>
+
+        <div class="b-attesa" id="b-attesa" hidden>
+          <div class="b-giro" aria-hidden="true"></div>
+          <p id="b-msg">Leggo la bibliografia…</p>
+          <div class="b-barra"><i id="b-prog"></i></div>
+          <p class="b-sotto">Di solito ci vuole meno di un minuto.</p>
+        </div>
+
+        <div id="b-pronta" hidden>
+          <div class="b-filtri" role="group" aria-label="Mostra">
+            <button type="button" data-f="tutte" aria-pressed="true">Tutti <b data-n="tutte"></b></button>
+            <button type="button" data-f="mancano" aria-pressed="false">Da aggiungere <b data-n="mancano"></b></button>
+            <button type="button" data-f="in_libreria" aria-pressed="false">In libreria <b data-n="in_libreria"></b></button>
+            <button type="button" data-f="letti" aria-pressed="false">Letti <b data-n="letti"></b></button>
+            <button type="button" data-f="senza_pdf" aria-pressed="false">Senza PDF <b data-n="senza_pdf"></b></button>
+          </div>
+          <div class="b-azioni">
+            <button type="button" class="btn primario" id="b-tutti" hidden></button>
+            <span class="b-lavoro" id="b-lavoro" role="status" hidden><span class="b-giro piccolo" aria-hidden="true"></span><span id="b-lavoro-t"></span></span>
+          </div>
+          <ol class="b-lista" id="b-lista"></ol>
+          <p class="b-vuoto" id="b-vuoto" hidden></p>
+          <p class="mat-nota">Il PDF lo cerco solo nelle copie gratuite e legali (PubMed Central, OpenAlex, ERIC…). Se non c'è, l'articolo
+            resta in libreria tra quelli <b>senza PDF</b>: lo trovi in Libreria con il filtro «Senza PDF».
+            <button type="button" class="b-link" id="b-rileggi">Rileggi la bibliografia</button></p>
+        </div>
+      </article>
+    </div>
+  </div>
+</div>
+<div id="avviso" role="status" aria-live="polite"><span id="avviso-t"></span></div>
+<script src="/static/bibliografia.js?v=1"></script>
+</body>
+</html>

@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/static/style.css?v=11">
 <link rel="stylesheet" href="/static/studio.css?v=8">
 <link rel="stylesheet" href="/static/tema.css?v=5">
+<style>@media (max-width: 1320px) { #bibliografia span { display: none; } }</style>
 <script>
 /* Sul Mac (finestra dell'app, 127.0.0.1) niente service worker: serve solo all'iPad per studiare senza rete.
    Nella finestra del Mac si inceppava e lasciava il lettore fermo su «Apro il PDF…»: qui lo tolgo, con le sue copie. */
@@ -59,6 +60,7 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
         <button type="button" id="f-fine" aria-label="Termina la lettura" title="Termina la lettura"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
       </div>
     </div>
+    <a class="sbtn" id="bibliografia" style="text-decoration: none; color: inherit" href="/studio/{{ a.uid }}/bibliografia" title="La bibliografia come lista: cosa hai già, cosa hai letto, cosa aggiungere"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.2 1.2L6.5 5M3 12l1.2 1.2L6.5 11"/><rect x="3" y="17" width="3.2" height="3.2" rx=".6"/></svg><span>Bibliografia</span></a>
     <button type="button" class="sbtn" id="foglio" aria-pressed="false" aria-label="Foglio degli appunti"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h6v18H5a2 2 0 0 1-2-2Z"/><path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6Z"/><path d="M16 8h2M16 12h2M16 16h1"/></svg><span>Foglio</span></button>
     <button type="button" class="ib" id="altro" aria-label="Altre opzioni" aria-haspopup="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
   </header>

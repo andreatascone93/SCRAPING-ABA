@@ -221,6 +221,8 @@ def pagina(request: Request, nome: str, **ctx) -> HTMLResponse:
 
 import studio  # noqa: E402  (la sezione Studio usa pagina() qui sopra)
 app.include_router(studio.crea_router(pagina, T))
+import bibliografia  # noqa: E402  (bibliografia come lista di controllo, nello Studio)
+app.include_router(bibliografia.crea_router(T, lambda *x, **k: lavoro(*x, **k)))
 
 
 # --------------------------------------------------------------------------- #
