@@ -525,6 +525,8 @@ body.studio-body { overflow: hidden; touch-action: manipulation; overscroll-beha
 .reader .pi-angolo { position: absolute; right: 0; bottom: 0; width: 34px; height: 34px; border: 0; padding: 0; background: none; cursor: nwse-resize; touch-action: none; }
 .reader .pi-angolo i { position: absolute; right: 4px; bottom: 4px; width: 16px; height: 16px;
   background: linear-gradient(135deg, transparent 0 45%, var(--inchiostro, #17151c) 45% 55%, transparent 55% 68%, var(--inchiostro, #17151c) 68% 78%, transparent 78%); }
+.reader .postit.sx:not(.basso) .pi-angolo { right: auto; left: 0; cursor: nesw-resize; }
+.reader .postit.sx:not(.basso) .pi-angolo i { right: auto; left: 4px; transform: scaleX(-1); }
 .reader .pi-velo { position: absolute; inset: 0; border: 0; background: none; padding: 0; cursor: pointer; display: none; }
 .reader .postit:not(.aperto) .pi-velo { display: block; }
 .reader .postit:not(.aperto) .pi-angolo, .reader .postit:not(.aperto) .pi-testa button { visibility: hidden; }
