@@ -40,8 +40,11 @@ MAX_CANDIDATI = 40
 MAX_TESTO = 40_000            # caratteri dell'articolo letto passati a Claude per scrivere il post
 COLORI = ["lilla", "menta", "pesca", "limone", "cielo", "rosa"]
 STATI = {"bozza", "approvato", "pubblicato"}
+TITOLO_ESEMPIO = "Un esempio dalla pratica"
 PUBBLICO_PREDEFINITO = "genitori, insegnanti e colleghi che lavorano con l'ABA"
 MAX_IMMAGINE = 8 * 1024 * 1024
+MAX_DEL_GRUPPO = 25           # articoli del gruppo mostrati a Claude
+MIN_GRUPPO = 2
 
 _blocco = threading.Lock()
 
@@ -89,19 +92,64 @@ def _valido(sid: str) -> bool:
 # Impostazioni della sezione
 # --------------------------------------------------------------------------- #
 
+GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+TIPI_SLOT = {"singolo": "Un articolo singolo", "argomento": "Un argomento (sintesi)",
+             "scelti": "Articoli che scegli tu"}
+PIANO_PREDEFINITO = [{"giorno": 0, "tipo": "singolo", "argomento": ""},
+                     {"giorno": 2, "tipo": "argomento", "argomento": ""},
+                     {"giorno": 4, "tipo": "singolo", "argomento": ""}]
+MAX_SLOT = 7
+
+
+def piano_pulito(x) -> list[dict]:
+    """Il piano editoriale: un elemento per post della settimana, in ordine di giorno.
+    argomento: "" (lo sceglie Claude tra i tuoi interessi) oppure "tag|Nome", "tema|id", "ricerca|id"."""
+    out = []
+    for v in x if isinstance(x, list) else []:
+        if not isinstance(v, dict) or v.get("tipo") not in TIPI_SLOT:
+            continue
+        try:
+            giorno = max(0, min(6, int(v.get("giorno") or 0)))
+        except (TypeError, ValueError):
+            giorno = 0
+        arg = str(v.get("argomento") or "") if v["tipo"] == "argomento" else ""
+        if arg and arg.split("|", 1)[0] not in ("tag", "tema", "ricerca"):
+            arg = ""
+        out.append({"giorno": giorno, "tipo": v["tipo"], "argomento": arg[:200]})
+    out.sort(key=lambda v: v["giorno"])
+    return out[:MAX_SLOT]
+
+
 def preferenze() -> dict:
     s = impostazioni.leggi()
     return {"profilo": str(s.get("divulgazione_profilo") or "").strip(),
             "pubblico": str(s.get("divulgazione_pubblico") or "").strip() or PUBBLICO_PREDEFINITO,
-            "auto": bool(s.get("divulgazione_auto", True))}
+            "auto": bool(s.get("divulgazione_auto", True)),
+            "piano": piano_pulito(s.get("divulgazione_piano")) or [dict(v) for v in PIANO_PREDEFINITO]}
 
 
 def salva_preferenze(d: dict) -> dict:
     profilo = re.sub(r"[^\w.]", "", str(d.get("profilo") or "").strip().lstrip("@"))[:30]
-    impostazioni.salva({"divulgazione_profilo": profilo,
-                        "divulgazione_pubblico": str(d.get("pubblico") or "").strip()[:200],
-                        "divulgazione_auto": bool(d.get("auto", True))})
+    valori = {"divulgazione_profilo": profilo, "divulgazione_pubblico": str(d.get("pubblico") or "").strip()[:200],
+              "divulgazione_auto": bool(d.get("auto", True))}
+    if "piano" in d:
+        piano = piano_pulito(d["piano"])
+        if not piano:
+            raise NonSiPuo("Il piano deve avere almeno un post a settimana.")
+        valori["divulgazione_piano"] = piano
+    impostazioni.salva(valori)
     return preferenze()
+
+
+def spec_argomento(arg: str) -> dict | None:
+    if not arg or "|" not in arg:
+        return None
+    tipo, valore = arg.split("|", 1)
+    return {"tipo": tipo, "valore": valore} if tipo in ("tag", "tema", "ricerca") and valore else None
+
+
+def data_slot(sid: str, giorno: int) -> date:
+    return lunedi(sid) + timedelta(days=giorno)
 
 
 # --------------------------------------------------------------------------- #
@@ -146,6 +194,8 @@ def _gia_usati(tranne: str = "") -> set[str]:
         if p.stem == tranne:
             continue
         for x in (leggi(p.stem) or {}).get("post") or []:
+            if x.get("tipo") == "gruppo":
+                continue
             usati.update(k for k in (x["articolo"].get("doi"), x["articolo"].get("uid")) if k)
     return usati
 
@@ -192,7 +242,7 @@ def candidati(oggi: date | None = None, escludi: set[str] | None = None) -> list
         for x in (report.leggi_report(r["data"]) or {}).get("articoli") or []:
             if not x.get("abstract"):          # senza abstract non c'è niente di serio da raccontare
                 continue
-            novita.append({"fonte": "novita", "uid": x.get("in_libreria") or "", "doi": (x.get("doi") or "").lower(),
+            novita.append({"fonte": "novita", "uid": lib.uid_da_cartella(x["in_libreria"]) or "" if x.get("in_libreria") else "", "doi": (x.get("doi") or "").lower(),
                            "titolo": x.get("title") or "", "autori": lib.nomi_autori(x.get("authors")),
                            "anno": x.get("year"), "rivista": x.get("rivista") or x.get("journal") or "",
                            "abstract": x.get("abstract") or "", "uscito": r["data"],
@@ -308,13 +358,20 @@ def scrivi(c: dict, motore=None) -> dict:
         "\"gancio\": titolo della copertina, una domanda o affermazione che incuriosisce, al massimo 9 parole; "
         "\"sottotitolo\": al massimo 16 parole, cosa si impara; "
         "\"slide\": da 4 a 6 oggetti {\"titolo\": al massimo 6 parole, \"testo\": al massimo 45 parole} che raccontano "
-        "in ordine il problema, cosa hanno fatto, cosa hanno trovato, perché conta, i limiti; "
+        "in ordine il problema, cosa hanno fatto, cosa hanno trovato, perché conta, i limiti; una di queste slide, "
+        f"intitolata \"{TITOLO_ESEMPIO}\", porta un esempio concreto di come si applica in terapia, a casa o a scuola "
+        "(situazione, cosa fa l'operatore o il genitore, cosa succede), presentato come esempio illustrativo e non "
+        "come dato dello studio, senza nomi reali; "
         "\"in_pratica\": il messaggio da portarsi a casa, al massimo 30 parole; "
         "\"didascalia\": la didascalia del post, 80-150 parole, che riassume e invita a salvare o commentare, senza "
         "hashtag e senza emoji in eccesso (al massimo 2); "
         "\"hashtag\": da 8 a 12 hashtag pertinenti, metà in italiano e metà in inglese, senza il simbolo #."
     )
     dati = _json(motore.chiedi(prompt, timeout=900, etichetta=f"divulgazione · post · {c['titolo'][:60]}"))
+    return {**_testo_post(dati, motore), "basato_su": fonte}
+
+
+def _testo_post(dati: dict, motore) -> dict:
     slide = [{"titolo": _pulisci(s.get("titolo"), 80), "testo": _pulisci(s.get("testo"), 420)}
              for s in dati.get("slide") or [] if isinstance(s, dict) and (s.get("titolo") or s.get("testo"))][:6]
     if not dati.get("gancio") or not slide:
@@ -328,7 +385,7 @@ def scrivi(c: dict, motore=None) -> dict:
     return {"gancio": _pulisci(dati["gancio"], 90), "sottotitolo": _pulisci(dati.get("sottotitolo"), 160),
             "slide": slide, "in_pratica": _pulisci(dati.get("in_pratica"), 260),
             "didascalia": str(dati.get("didascalia") or "").strip()[:2000], "hashtag": hashtag[:15],
-            "basato_su": fonte, "motore": motore.nome}
+            "motore": motore.nome}
 
 
 def _nuovo_post(c: dict, testo: dict, perche: str, colore: str) -> dict:
@@ -337,48 +394,332 @@ def _nuovo_post(c: dict, testo: dict, perche: str, colore: str) -> dict:
             **testo}
 
 
-# --------------------------------------------------------------------------- #
-# Settimana
-# --------------------------------------------------------------------------- #
 
-def prepara(sid: str | None = None, avanzamento=None) -> dict:
-    """Sceglie gli articoli e scrive i caroselli della settimana. Rifà la settimana se esiste già (solo le bozze)."""
-    sid = sid or settimana_di()
+# --------------------------------------------------------------------------- #
+# Post di sintesi su un gruppo di articoli
+# --------------------------------------------------------------------------- #
+# Un gruppo è {"tipo": "tag" | "tema" | "ricerca", "valore": ..., "nome": ...}:
+#   tag      una raccolta della libreria (articoli col tag)
+#   tema     un tema seguito in «Novità dalle riviste» (temi.py)
+#   ricerca  una Nuova ricerca fatta con l'agente (agente.py), solo gli articoli pertinenti
+
+def _da_risultato(x: dict) -> dict:
+    return {"fonte": "gruppo", "uid": x.get("uid") or "", "doi": (x.get("doi") or "").lower(),
+            "titolo": x.get("title") or x.get("titolo") or "", "autori": lib.nomi_autori(x.get("authors") or x.get("autori")),
+            "anno": x.get("year") or x.get("anno"), "rivista": x.get("journal") or x.get("rivista") or "",
+            "abstract": x.get("abstract") or ""}
+
+
+def gruppi_disponibili() -> dict:
+    """Le scelte per il menu «Post su un gruppo»: raccolte, temi seguiti, ricerche con l'agente."""
+    import agente
+    import tag as tg
+    import temi
+    conta = tg.conteggi()
+    interessi = set(tg.interessi()["tag"])
+    tags = sorted(((n, c) for n, c in conta.items() if c >= MIN_GRUPPO), key=lambda x: (x[0] not in interessi, -x[1], x[0]))
+    return {"tag": [{"valore": n, "nome": n, "n": c, "interesse": n in interessi} for n, c in tags],
+            "tema": [{"valore": t["id"], "nome": t["nome"], "n": t["n"]} for t in temi.elenco() if t["n"] >= MIN_GRUPPO],
+            "ricerca": [{"valore": r["id"], "nome": r["tema"], "n": r["n"]} for r in agente.recenti(12) if r["n"] >= MIN_GRUPPO]}
+
+
+def articoli_del_gruppo(g: dict) -> tuple[str, list[dict]]:
+    tipo, valore = g.get("tipo"), g.get("valore") if isinstance(g.get("valore"), list) else str(g.get("valore") or "")
+    if tipo == "tag":
+        righe = lib.cerca_articoli(tags=[valore])
+        righe.sort(key=lambda a: (not a.get("ha_riassunto"), not a.get("abstract"), -(a.get("year") or 0)))
+        arts = [{**_da_risultato(a), "uid": a["uid"]} for a in righe]
+        nome = valore
+    elif tipo == "scelti":
+        uids = g.get("valore") if isinstance(g.get("valore"), list) else str(g.get("valore") or "").split(",")
+        arts = [{**_da_risultato(a), "uid": a["uid"]} for a in (lib.articolo(u) for u in uids if u) if a]
+        nome = g.get("nome") or "Articoli scelti"
+    elif tipo == "tema":
+        import temi
+        t = temi.leggi(valore)
+        if not t:
+            raise NonSiPuo("Questo tema non lo segui più.")
+        arts = [_da_risultato(a) for a in t.get("articoli") or []]
+        nome = t["nome"]
+    elif tipo == "ricerca":
+        import agente
+        r = agente.leggi(valore)
+        if not r:
+            raise NonSiPuo("Questa ricerca non c'è più.")
+        ris = sorted((x for x in r["risultati"] if x.get("p", 0) >= 2), key=lambda x: (-x.get("p", 0), -(x.get("citazioni") or 0)))
+        arts = [_da_risultato(x) for x in ris]
+        nome = r["analisi"].get("tema") or r.get("testo") or "Ricerca"
+    else:
+        raise NonSiPuo("Gruppo non valido")
+    for a in arts:                       # se è in libreria lo riconosco, per usare il riassunto
+        if not a["uid"] and a["doi"]:
+            a["uid"] = lib.esiste_duplicato(a["doi"], None) or ""
+            if a["uid"] and not lib.articolo(a["uid"]):
+                a["uid"] = lib.uid_da_cartella(a["uid"]) or ""
+    arts = [a for a in arts if a["titolo"] and (a["abstract"] or a["uid"])]
+    if len(arts) < MIN_GRUPPO:
+        raise NonSiPuo(f"In «{nome}» ci sono meno di {MIN_GRUPPO} articoli con abstract o riassunto: troppo pochi per una sintesi.")
+    return nome, arts[:MAX_DEL_GRUPPO]
+
+
+def _scheda_breve(a: dict) -> str:
+    """Quello che Claude legge di ogni articolo del gruppo: il riassunto, se c'è, altrimenti l'abstract."""
+    if a.get("uid"):
+        x = lib.articolo(a["uid"])
+        if x:
+            f = lib.LIBRERIA / x["cartella"] / "riassunto.md"
+            if f.exists():
+                testo = re.sub(r"^#.*$|^>.*$", "", f.read_text(encoding="utf-8"), flags=re.MULTILINE)
+                return "RIASSUNTO: " + re.sub(r"\s+", " ", testo).strip()[:1800]
+            if not a.get("abstract"):
+                a["abstract"] = x.get("abstract") or ""
+    return "ABSTRACT: " + (a.get("abstract") or "non disponibile")[:1100]
+
+
+def _rinumera(testo: str, mappa: dict[int, int]) -> str:
+    """[3, 7] (numeri dell'elenco dato a Claude) → [1, 2] (numeri della slide delle fonti)."""
+    def sost(m):
+        nn = [mappa[int(x)] for x in re.findall(r"\d+", m.group(1)) if int(x) in mappa]
+        return f"[{', '.join(str(x) for x in sorted(set(nn)))}]" if nn else ""
+    return re.sub(r"\s?\[(\d+(?:\s*[,;]\s*\d+)*)\]", lambda m: (" " + sost(m)) if sost(m) else "", testo).strip()
+
+
+def scrivi_gruppo(nome: str, arts: list[dict], motore=None) -> tuple[dict, list[dict]]:
+    """Un carosello di sintesi «Cosa dice la ricerca su…». Ritorna (testo, articoli usati in ordine)."""
+    motore = motore or _motore()
+    pref = preferenze()
+    voci = [f"N: {i}\nTitolo: {a['titolo']}\nAutori: {', '.join(a['autori'][:4]) or 'n.d.'}\n"
+            f"Rivista: {a['rivista'] or 'n.d.'} ({a.get('anno') or 's.d.'})\n{_scheda_breve(a)}" for i, a in enumerate(arts, 1)]
+    prompt = (
+        "<documento>\n" + "\n\n".join(voci) + "\n</documento>\n\n"
+        f"FORMATO_JSON_DIVULGA_GRUPPO. Tema: «{nome}». Scrivi in italiano un carosello Instagram di sintesi, "
+        "«cosa dice la ricerca» su questo tema, per il profilo di Andrea, analista del comportamento. "
+        f"Pubblico: {pref['pubblico']}. Scegli tra gli articoli qui sopra i 3-6 più solidi e utili e costruisci un "
+        "racconto unico: di cosa si parla, cosa si fa in pratica, cosa concordano gli studi, dove divergono o cosa "
+        "non sappiamo ancora. Regole: tono chiaro, caldo e rigoroso; frasi brevi; niente promesse di cura né "
+        "esagerazioni; linguaggio rispettoso delle persone autistiche; spiega i termini tecnici la prima volta; "
+        "riporta solo ciò che c'è nei testi. Quando una frase si basa su un articolo, cita il suo numero N tra "
+        "parentesi quadre, per esempio [2] o [1, 4]. Rispondi SOLO con un oggetto JSON valido con: "
+        "\"usati\": i numeri N degli articoli citati, in ordine di importanza; "
+        "\"gancio\": titolo della copertina, al massimo 9 parole; \"sottotitolo\": al massimo 16 parole; "
+        "\"tema\": il tema comune degli articoli usati, al massimo 6 parole; "
+        "\"slide\": da 4 a 6 oggetti {\"titolo\": al massimo 6 parole, \"testo\": al massimo 45 parole, con le citazioni}; "
+        f"una delle slide, intitolata \"{TITOLO_ESEMPIO}\", porta un esempio clinico concreto (situazione, cosa fa "
+        "l'operatore o il genitore, cosa succede), presentato come esempio illustrativo e non come dato degli studi, "
+        "senza nomi reali; "
+        "\"in_pratica\": il messaggio da portarsi a casa, al massimo 30 parole; "
+        "\"didascalia\": 80-150 parole, senza hashtag e con al massimo 2 emoji; "
+        "\"hashtag\": da 8 a 12 hashtag, metà in italiano e metà in inglese, senza #."
+    )
+    dati = _json(motore.chiedi(prompt, timeout=900, etichetta=f"divulgazione · sintesi · {nome[:60]}"))
+    usati = []
+    for x in dati.get("usati") or []:
+        try:
+            i = int(x)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= i <= len(arts) and i not in usati:
+            usati.append(i)
+    for sl in dati.get("slide") or []:             # numeri citati ma non messi in «usati»
+        if isinstance(sl, dict):
+            citati = re.findall(r"\[(\d+(?:\s*[,;]\s*\d+)*)\]", str(sl.get("testo") or ""))
+            for i in (int(n) for gruppo in citati for n in re.findall(r"\d+", gruppo)):
+                if 1 <= i <= len(arts) and i not in usati:
+                    usati.append(i)
+    usati = usati[:8] or list(range(1, min(4, len(arts)) + 1))
+    mappa = {n: k for k, n in enumerate(usati, 1)}
+    for sl in dati.get("slide") or []:
+        if isinstance(sl, dict):
+            sl["testo"] = _rinumera(str(sl.get("testo") or ""), mappa)
+    testo = _testo_post(dati, motore)
+    testo["basato_su"] = "riassunti e abstract"
+    testo["tema"] = _pulisci(dati.get("tema"), 60)
+    return testo, [{k: arts[n - 1].get(k) for k in ("uid", "doi", "titolo", "autori", "anno", "rivista")} for n in usati]
+
+
+def _nuovo_post_gruppo(g: dict, nome: str, testo: dict, usati: list[dict], perche: str, colore: str) -> dict:
+    tema = testo.pop("tema", "")
+    if g.get("tipo") == "scelti" and not g.get("nome"):
+        nome = tema or nome
+    anni = [a["anno"] for a in usati if a.get("anno")]
+    periodo = (f"{min(anni)}–{max(anni)}" if min(anni) != max(anni) else str(anni[0])) if anni else ""
+    return {"id": uuid.uuid4().hex[:8], "tipo": "gruppo", "stato": "bozza", "colore": colore, "perche": perche,
+            "creato": _ora(), "gruppo": {**g, "nome": nome}, "articoli": usati,
+            "articolo": {"fonte": "gruppo", "uid": "", "doi": "", "titolo": nome, "autori": [],
+                         "anno": periodo, "rivista": f"{len(usati)} studi"}, **testo}
+
+
+def scegli_argomento_auto(escludi: set[str]) -> tuple[dict, str, list[dict]] | None:
+    """Argomento scelto da Postilla: una raccolta dei tuoi interessi (o la più ricca) non raccontata di recente."""
+    for g in gruppi_disponibili()["tag"]:
+        if g["nome"] in escludi or g["n"] < 3:
+            continue
+        spec = {"tipo": "tag", "valore": g["valore"]}
+        try:
+            return (spec, *articoli_del_gruppo(spec))
+        except NonSiPuo:
+            continue
+    return None
+
+
+def _gruppi_recenti(settimane_indietro: int = 6, tranne: str = "") -> set[str]:
+    out = set()
+    for p in sorted(cartella().glob("*-W*.json"), reverse=True)[:settimane_indietro]:
+        if p.stem == tranne:
+            continue
+        for x in (leggi(p.stem) or {}).get("post") or []:
+            if x.get("tipo") == "gruppo":
+                out.add(x["gruppo"].get("nome") or "")
+    return out
+
+
+def _metti(sid: str, post: dict, slot: int | None, sostituisci: str | None = None) -> dict:
+    """Mette il post nella settimana: al posto di `sostituisci` (id), oppure in fondo."""
     with _blocco:
-        vecchia = leggi(sid) or {}
-        tenuti = [p for p in vecchia.get("post") or [] if p.get("stato") != "bozza"]
-        escludi = _gia_usati(tranne=sid) | {k for p in tenuti for k in (p["articolo"].get("doi"), p["articolo"].get("uid")) if k}
+        s = leggi(sid) or {"id": sid, "creata": _ora(), "post": [], "candidati": [], "errori": []}
+        presi = {p.get("colore") for p in s["post"] if p["id"] != sostituisci}
+        if not post.get("colore"):
+            post["colore"] = next((c for c in COLORI if c not in presi), COLORI[len(s["post"]) % len(COLORI)])
+        if slot is not None:
+            post["slot"] = slot
+            piano = preferenze()["piano"]
+            if slot < len(piano):
+                post["giorno"] = piano[slot]["giorno"]
+        if sostituisci and any(p["id"] == sostituisci for p in s["post"]):
+            vecchio = _trova(s, sostituisci)
+            post["id"], post["slot"], post["giorno"] = vecchio["id"], vecchio.get("slot"), vecchio.get("giorno")
+            post["colore"] = vecchio.get("colore") or post["colore"]
+            s["post"] = [post if p["id"] == sostituisci else p for p in s["post"]]
+        else:
+            s["post"].append(post)
+        _scrivi(s)
+    return post
+
+
+def aggiungi_gruppo(sid: str, g: dict, avanzamento=None, sostituisci: str | None = None) -> dict:
+    """Post di sintesi su un argomento (raccolta, tema, ricerca) o su articoli scelti da Andrea."""
+    if not _valido(sid):
+        raise NonSiPuo("Settimana non valida")
     if avanzamento:
-        avanzamento(0.05, "Raccolgo gli articoli letti e le novità dalle riviste…")
-    cands = candidati(lunedi(sid) + timedelta(days=6) if sid != settimana_di() else None, escludi)
-    quanti = N_POST - len(tenuti)
-    if quanti <= 0:
-        raise NonSiPuo("I post di questa settimana sono già tutti approvati.")
-    if not cands:
-        raise NonSiPuo("Non ho articoli da raccontare: servono letture terminate nello Studio o novità dalle riviste "
-                       "con l'abstract (ultime due settimane).")
+        avanzamento(0.1, "Raccolgo gli articoli…")
+    nome, arts = articoli_del_gruppo(g)
     motore = _motore()
     if avanzamento:
-        avanzamento(0.15, f"{motore.nome} sceglie {quanti} articoli tra {len(cands)}…")
-    scelte = scegli(cands, quanti, motore)
+        avanzamento(0.3, f"{motore.nome} legge {len(arts)} articoli e scrive la sintesi…")
+    testo, usati = scrivi_gruppo(nome, arts, motore)
+    post = _metti(sid, _nuovo_post_gruppo(g, nome, testo, usati, "Scelto da te", ""), None, sostituisci)
     if avanzamento:
-        avanzamento(0.35, f"{motore.nome} scrive {len(scelte)} caroselli…")
-    usati = {p.get("colore") for p in tenuti}
-    colori = [c for c in COLORI if c not in usati] + COLORI
-    with ThreadPoolExecutor(max_workers=3) as ex:
-        testi = list(ex.map(lambda s: _prova(lambda: scrivi(cands[s["n"]], motore)), scelte))
-    nuovi, errori = [], []
-    for s, t in zip(scelte, testi):
-        if isinstance(t, Exception):
-            errori.append(f"{cands[s['n']]['titolo'][:60]}: {getattr(t, 'messaggio', None) or t}")
-            continue
-        nuovi.append(_nuovo_post(cands[s["n"]], t, s["perche"], colori[len(nuovi)]))
-    if not nuovi:
-        e = next(t for t in testi if isinstance(t, Exception))
-        raise e
+        avanzamento(1, "Fatto")
+    return {"settimana": sid, "post": post["id"]}
+
+
+def aggiungi_scelti(sid: str, uids: list[str], avanzamento=None, sostituisci: str | None = None) -> dict:
+    """Articoli scelti da Andrea: uno = post sull'articolo (testo completo), due o più = sintesi."""
+    uids = [u for u in dict.fromkeys(str(u) for u in uids) if lib.articolo(u)]
+    if not uids:
+        raise NonSiPuo("Scegli almeno un articolo della libreria.")
+    if len(uids) > 1:
+        return aggiungi_gruppo(sid, {"tipo": "scelti", "valore": uids[:MAX_DEL_GRUPPO]}, avanzamento, sostituisci)
+    c = _articolo_da_libreria(lib.articolo(uids[0]), "scelto")
+    if avanzamento:
+        avanzamento(0.3, "Claude legge l'articolo e scrive il carosello…")
+    post = _metti(sid, _nuovo_post(c, scrivi(c, _motore()), "Scelto da te", ""), None, sostituisci)
+    if avanzamento:
+        avanzamento(1, "Fatto")
+    return {"settimana": sid, "post": post["id"]}
+
+
+def _segnaposto(slot: int, giorno: int, colore: str) -> dict:
+    """Un post «articoli che scegli tu» del piano: aspetta che Andrea scelga."""
+    return {"id": uuid.uuid4().hex[:8], "slot": slot, "giorno": giorno, "tipo": "scelti", "stato": "da_scegliere",
+            "colore": colore, "creato": _ora(), "articolo": {"fonte": "scelto", "titolo": "", "autori": []},
+            "gancio": "", "sottotitolo": "", "slide": [], "in_pratica": "", "didascalia": "", "hashtag": []}
+
+
+def prepara(sid: str | None = None, avanzamento=None) -> dict:
+    """Prepara la settimana seguendo il piano editoriale. Rifà solo le bozze: i post approvati, quelli sugli
+    articoli scelti da Andrea e quelli aggiunti a mano restano."""
+    sid = sid or settimana_di()
+    piano = preferenze()["piano"]
     with _blocco:
-        s = {"id": sid, "creata": vecchia.get("creata") or _ora(), "post": tenuti + nuovi,
-             "candidati": [c for c in cands if not any(p["articolo"].get("titolo") == c["titolo"] for p in nuovi)][:20],
+        vecchia = leggi(sid) or {}
+        vecchi = vecchia.get("post") or []
+        extra = [p for p in vecchi if p.get("slot") is None]
+        tenuti = {p["slot"]: p for p in vecchi if p.get("slot") is not None and p["slot"] < len(piano)
+                  and (p.get("stato") in ("approvato", "pubblicato") or (piano[p["slot"]]["tipo"] == "scelti"))}
+        escludi = _gia_usati(tranne=sid) | {k for p in [*tenuti.values(), *extra] if p.get("tipo") != "gruppo"
+                                            for k in (p["articolo"].get("doi"), p["articolo"].get("uid")) if k}
+    da_fare = [i for i in range(len(piano)) if i not in tenuti]
+    if not da_fare:
+        raise NonSiPuo("I post del piano di questa settimana sono già tutti approvati o scelti da te.")
+    if avanzamento:
+        avanzamento(0.05, "Guardo il piano editoriale e raccolgo gli articoli…")
+    errori, argomenti, singoli = [], [], []
+    usati_arg = _gruppi_recenti(tranne=sid) | {p["gruppo"].get("nome") for p in [*tenuti.values(), *extra] if p.get("gruppo")}
+    for i in da_fare:
+        v = piano[i]
+        if v["tipo"] == "singolo":
+            singoli.append(i)
+        elif v["tipo"] == "argomento":
+            spec = spec_argomento(v["argomento"])
+            try:
+                g = (spec, *articoli_del_gruppo(spec)) if spec else scegli_argomento_auto(usati_arg)
+            except NonSiPuo as e:
+                errori.append(f"{GIORNI[v['giorno']].capitalize()}: {e}")
+                g = None
+            if g:
+                usati_arg.add(g[1])
+                argomenti.append((i, g))
+            else:
+                if not spec:
+                    errori.append(f"{GIORNI[v['giorno']].capitalize()}: nessuna raccolta con almeno 3 articoli da "
+                                  "raccontare, al suo posto un articolo singolo.")
+                singoli.append(i)
+    cands = candidati(lunedi(sid) + timedelta(days=6) if sid != settimana_di() else None, escludi) if singoli else []
+    if singoli and not cands:
+        errori.append("Per i post su un articolo singolo non ho candidati: servono letture terminate nello Studio "
+                      "o novità dalle riviste con l'abstract (ultime due settimane).")
+    usati_col = {p.get("colore") for p in [*tenuti.values(), *extra]}
+    colori = iter([c for c in COLORI if c not in usati_col] + COLORI * 2)
+    segnaposti = {i: _segnaposto(i, piano[i]["giorno"], next(colori)) for i in da_fare if piano[i]["tipo"] == "scelti"}
+    nuovi: dict[int, dict] = dict(segnaposti)
+    if cands or argomenti:
+        motore = _motore()
+        scelte = []
+        if cands:
+            if avanzamento:
+                avanzamento(0.15, f"{motore.nome} sceglie {len(singoli)} articoli tra {len(cands)}…")
+            scelte = scegli(cands, len(singoli), motore)
+        if avanzamento:
+            avanzamento(0.35, f"{motore.nome} scrive {len(scelte) + len(argomenti)} caroselli…")
+        lavori = [(singoli[k], "s", sc, (lambda sc=sc: scrivi(cands[sc["n"]], motore))) for k, sc in enumerate(scelte)]
+        lavori += [(i, "g", g, (lambda g=g: scrivi_gruppo(g[1], g[2], motore))) for i, g in argomenti]
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            testi = list(ex.map(lambda x: _prova(x[3]), lavori))
+        for (i, tipo, dato, _), t in zip(lavori, testi):
+            giorno = GIORNI[piano[i]["giorno"]].capitalize()
+            if isinstance(t, Exception):
+                errori.append(f"{giorno}: {getattr(t, 'messaggio', None) or t}")
+                continue
+            if tipo == "s":
+                post = _nuovo_post(cands[dato["n"]], t, dato["perche"], next(colori))
+            else:
+                post = _nuovo_post_gruppo(dato[0], dato[1], t[0], t[1], "Argomento del piano editoriale"
+                                          if spec_argomento(piano[i]["argomento"]) else
+                                          "Una raccolta dei tuoi interessi che non raccontavi da un po'.", next(colori))
+            post["slot"], post["giorno"] = i, piano[i]["giorno"]
+            nuovi[i] = post
+        if not any(i not in segnaposti for i in nuovi) and not segnaposti:
+            e = next((t for t in testi if isinstance(t, Exception)), None)
+            if e:
+                raise e
+    if not nuovi:
+        raise NonSiPuo(errori[-1] if errori else "Non sono riuscito a preparare nessun post.")
+    with _blocco:
+        tutti = {**tenuti, **nuovi}
+        s = {"id": sid, "creata": vecchia.get("creata") or _ora(),
+             "post": [tutti[i] for i in sorted(tutti)] + extra,
+             "candidati": [c for c in cands if not any(p["articolo"].get("titolo") == c["titolo"] for p in nuovi.values())][:20],
              "errori": errori}
         _scrivi(s)
     if avanzamento:
@@ -406,6 +747,19 @@ def rifai(sid: str, pid: str, candidato: int | None = None, avanzamento=None) ->
     if not s:
         raise NonSiPuo("Settimana non trovata")
     p = _trova(s, pid)
+    if p.get("tipo") == "gruppo":
+        if avanzamento:
+            avanzamento(0.3, "Claude riscrive la sintesi…")
+        nome, arts = articoli_del_gruppo(p["gruppo"])
+        testo, usati = scrivi_gruppo(nome, arts, _motore())
+        with _blocco:
+            s = leggi(sid)
+            vecchio = _trova(s, pid)
+            nuovo = {**_nuovo_post_gruppo(p["gruppo"], nome, testo, usati, vecchio.get("perche", ""), vecchio["colore"]),
+                     "id": pid, "slot": vecchio.get("slot"), "giorno": vecchio.get("giorno")}
+            s["post"] = [nuovo if x["id"] == pid else x for x in s["post"]]
+            _scrivi(s)
+        return {"settimana": sid, "post": pid}
     if candidato is not None:
         try:
             c = s["candidati"][int(candidato)]
@@ -426,7 +780,7 @@ def rifai(sid: str, pid: str, candidato: int | None = None, avanzamento=None) ->
         s = leggi(sid)
         vecchio = _trova(s, pid)
         nuovo = _nuovo_post(c, testo, vecchio.get("perche", "") if candidato is None else "Scelto da te", vecchio["colore"])
-        nuovo["id"] = pid
+        nuovo["id"], nuovo["slot"], nuovo["giorno"] = pid, vecchio.get("slot"), vecchio.get("giorno")
         s["post"] = [nuovo if x["id"] == pid else x for x in s["post"]]
         if candidato is not None:
             vecchio_art = {**vecchio["articolo"], "abstract": vecchio["articolo"].get("abstract") or _abstract_da_report(vecchio["articolo"].get("doi"))}
@@ -490,7 +844,8 @@ def togli(sid: str, pid: str) -> None:
             raise NonSiPuo("Settimana non trovata")
         p = _trova(s, pid)
         s["post"] = [x for x in s["post"] if x["id"] != pid]
-        s.setdefault("candidati", []).insert(0, {**p["articolo"], "abstract": _abstract_da_report(p["articolo"].get("doi"))})
+        if p.get("tipo") != "gruppo":
+            s.setdefault("candidati", []).insert(0, {**p["articolo"], "abstract": _abstract_da_report(p["articolo"].get("doi"))})
         _scrivi(s)
 
 
@@ -505,9 +860,21 @@ def citazione(art: dict) -> str:
     return ". ".join(p.rstrip(".") for p in parti) + "."
 
 
+def citazione_breve(a: dict) -> str:
+    autori = a.get("autori") or []
+    cognomi = [x.split()[-1] for x in autori if x.split()]
+    chi = (cognomi[0] + (" et al." if len(cognomi) > 2 else f" e {cognomi[1]}" if len(cognomi) == 2 else "")) if cognomi else ""
+    return ", ".join(x for x in (f"{chi} ({a['anno']})" if a.get("anno") else chi, a.get("rivista")) if x)
+
+
 def testo_da_copiare(p: dict) -> str:
     """Didascalia + fonte + hashtag, pronta da incollare su Instagram."""
-    fonte = "📄 Fonte: " + citazione(p["articolo"]) + (f" https://doi.org/{p['articolo']['doi']}" if p["articolo"].get("doi") else "")
+    if p.get("tipo") == "gruppo":
+        fonte = "📄 Fonti:\n" + "\n".join(
+            f"[{i}] {citazione_breve(a)}" + (f" doi.org/{a['doi']}" if a.get("doi") else "")
+            for i, a in enumerate(p.get("articoli") or [], 1))
+    else:
+        fonte = "📄 Fonte: " + citazione(p["articolo"]) + (f" https://doi.org/{p['articolo']['doi']}" if p["articolo"].get("doi") else "")
     tag = " ".join("#" + h for h in p.get("hashtag") or [])
     return "\n\n".join(x for x in (p.get("didascalia", "").strip(), fonte, tag) if x)
 
@@ -586,11 +953,17 @@ def crea_router(pagina, lavoro, solo_mac):
             elenco.insert(0, {"id": sid, "etichetta": etichetta_settimana(sid), "n": 0, "approvati": 0})
         post = (sett or {}).get("post") or []
         for p in post:
+            if p.get("giorno") is not None:
+                d = data_slot(sid, p["giorno"])
+                p["quando"] = f"{GIORNI[p['giorno']].capitalize()} {d.day}"
             p["citazione"] = citazione(p["articolo"])
+            for a in p.get("articoli") or []:
+                a["breve"] = citazione_breve(a)
             p["da_copiare"] = testo_da_copiare(p)
         return pagina(request, "divulgazione.html", attivo="divulgazione", sid=sid, settimana=sett, post=post,
                       etichetta=etichetta_settimana(sid), corrente=sid == settimana_di(), settimane=elenco,
-                      pref=preferenze(), colori=COLORI, lavoro_in_corso=in_corso.get(sid),
+                      pref=preferenze(), colori=COLORI, lavoro_in_corso=in_corso.get(sid), gruppi=gruppi_disponibili(),
+                      giorni=GIORNI, tipi=TIPI_SLOT,
                       candidati=(sett or {}).get("candidati") or [])
 
     @r.post("/api/divulgazione/prepara")
@@ -610,9 +983,42 @@ def crea_router(pagina, lavoro, solo_mac):
         in_corso[sid] = jid = lavoro(esegui, ia_info=info_attivita(f"Post Instagram della settimana {etichetta_settimana(sid)}"))
         return {"lavoro": jid}
 
+    @r.post("/api/divulgazione/gruppo")
+    async def gruppo_nuovo(request: Request):
+        d = await request.json()
+        sid = str(d.get("settimana") or settimana_di())
+        g = spec_argomento(f"{d.get('tipo') or ''}|{d.get('valore') or ''}")
+        if not _valido(sid) or not g:
+            return errore(NonSiPuo("Scegli prima un argomento."))
+        return {"lavoro": lavoro(aggiungi_gruppo, sid, g, sostituisci=str(d.get("sostituisci") or "") or None,
+                                 ia_info=info_attivita("Post Instagram di sintesi su un argomento"))}
+
+    @r.get("/api/divulgazione/articoli")
+    def cerca_in_libreria(q: str = ""):
+        righe = lib.cerca_articoli(testo=q) if q.strip() else lib.cerca_articoli()
+        return {"articoli": [{"uid": a["uid"], "titolo": a.get("title") or "Senza titolo", "anno": a.get("year"),
+                              "rivista": a.get("journal") or "", "autori": citazione_breve({"autori": lib.nomi_autori(a["authors"])}),
+                              "pdf": not a.get("da_procurare"), "riassunto": bool(a.get("ha_riassunto")),
+                              "leggibile": bool(a.get("abstract")) or not a.get("da_procurare")}
+                             for a in righe[:40]]}
+
+    @r.post("/api/divulgazione/scelti")
+    async def scelti_nuovo(request: Request):
+        d = await request.json()
+        sid = str(d.get("settimana") or settimana_di())
+        uids = [str(u) for u in d.get("uids") or [] if u][:MAX_DEL_GRUPPO]
+        if not _valido(sid) or not uids:
+            return errore(NonSiPuo("Scegli almeno un articolo."))
+        etichetta = "Post Instagram su un articolo scelto" if len(uids) == 1 else f"Post Instagram di sintesi su {len(uids)} articoli scelti"
+        return {"lavoro": lavoro(aggiungi_scelti, sid, uids, sostituisci=str(d.get("sostituisci") or "") or None,
+                                 ia_info=info_attivita(etichetta))}
+
     @r.post("/api/divulgazione/preferenze")
     async def preferenze_salva(request: Request):
-        return salva_preferenze(await request.json())
+        try:
+            return salva_preferenze(await request.json())
+        except NonSiPuo as e:
+            return errore(e)
 
     @r.post("/api/divulgazione/{sid}/{pid}")
     async def salva(sid: str, pid: str, request: Request):

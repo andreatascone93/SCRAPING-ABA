@@ -498,6 +498,17 @@ class Simulato:
             import re
             numeri = re.findall(r"^N: (\d+)", prompt, re.MULTILINE)
             return json.dumps({"scelte": [{"n": int(x), "perche": "Utile e chiaro."} for x in numeri[:3]]})
+        if "FORMATO_JSON_DIVULGA_GRUPPO" in prompt:
+            import re
+            numeri = [int(x) for x in re.findall(r"^N: (\d+)", prompt, re.MULTILINE)]
+            return json.dumps({
+                "usati": numeri[1:3][::-1] or numeri[:1],
+                "tema": "Tema di prova", "gancio": "Cosa dice la ricerca su questo tema?", "sottotitolo": "Sintesi di prova.",
+                "slide": [{"titolo": "Il punto", "testo": f"Concordano [{numeri[-1]}] e anche [{numeri[0]}, {numeri[-1]}]."},
+                          {"titolo": "In pratica", "testo": "Testo senza citazioni."},
+                          {"titolo": "Cosa non sappiamo", "testo": "Numero inventato [99]."},
+                          {"titolo": "I limiti", "testo": "Pochi studi."}],
+                "in_pratica": "Messaggio di prova.", "didascalia": "Didascalia di prova.", "hashtag": ["ABA"]})
         if "FORMATO_JSON_DIVULGA_POST" in prompt:
             titolo = prompt.split("\n", 1)[0].replace("Titolo: ", "")[:40]
             return json.dumps({

@@ -199,7 +199,8 @@ class Divulgazione(unittest.TestCase):
             s = self.aspetta(r.json()["lavoro"])
         self.letti.start()
         self.assertEqual(s["stato"], "errore")
-        self.assertTrue(s["messaggio"].startswith("Non ho articoli"), s["messaggio"])
+        self.assertIn("non ho candidati", s["messaggio"])
+        self.assertFalse(s["messaggio"].startswith("Qualcosa"))
 
     def test_non_ripete_articoli_gia_usati(self):
         s = self.prepara()
@@ -207,6 +208,92 @@ class Divulgazione(unittest.TestCase):
         prossima = dv.settimana_di(date.today() + timedelta(days=7))
         c = dv.candidati(escludi=dv._gia_usati(tranne=prossima))
         self.assertFalse(usati & {x["titolo"] for x in c})
+
+    def raccolta(self, n=3):
+        for i in range(n):
+            lib.aggiungi_articolo(None, {"title": f"Studio sul rinforzo {i}", "year": 2018 + i, "journal": "JABA",
+                                         "authors": [f"Nome Cognome{i}", "Altro Autore"], "doi": f"10.3/r{i}",
+                                         "abstract": f"Abstract del rinforzo {i}.", "tags": ["Rinforzo"]})
+
+    def test_post_di_gruppo(self):
+        self.raccolta()
+        disp = self.c.get("/divulgazione").text
+        self.assertIn('"nome": "Rinforzo", "valore": "Rinforzo"', disp)
+        r = self.c.post("/api/divulgazione/gruppo", json={"tipo": "tag", "valore": "Rinforzo"})
+        s = self.aspetta(r.json()["lavoro"])
+        self.assertEqual(s["stato"], "fatto", s)
+        p = dv.leggi(dv.settimana_di())["post"][-1]
+        self.assertEqual(p["tipo"], "gruppo")
+        self.assertEqual(p["articolo"]["titolo"], "Rinforzo")
+        # elenco dato a Claude: r2, r1, r0 (dal più recente); usati [3, 2] dichiarati + 1 citato solo nel testo
+        self.assertEqual([a["doi"] for a in p["articoli"]], ["10.3/r0", "10.3/r1", "10.3/r2"])
+        self.assertEqual(p["slide"][0]["testo"], "Concordano [1] e anche [1, 3].")
+        self.assertEqual(p["slide"][2]["testo"], "Numero inventato.")          # numeri fuori elenco tolti
+        self.assertEqual(p["articolo"]["anno"], "2018–2020")
+        testo = dv.testo_da_copiare(p)
+        self.assertIn("[1] Cognome0 e Autore (2018), JABA doi.org/10.3/r0", testo)
+        html = self.c.get("/divulgazione").text
+        self.assertIn("Sintesi · 3 studi", html)
+        self.assertIn("Cosa dice la ricerca su «Rinforzo»", html)
+        # riscrivere la sintesi tiene il gruppo
+        r = self.c.post(f"/api/divulgazione/{dv.settimana_di()}/{p['id']}/rifai", json={})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        self.assertEqual(dv.leggi(dv.settimana_di())["post"][-1]["tipo"], "gruppo")
+        # gruppo troppo piccolo
+        r = self.c.post("/api/divulgazione/gruppo", json={"tipo": "tag", "valore": "Inesistente"})
+        s = self.aspetta(r.json()["lavoro"])
+        self.assertEqual(s["stato"], "errore")
+        self.assertIn("troppo pochi", s["messaggio"])
+        self.assertEqual(self.c.post("/api/divulgazione/gruppo", json={"tipo": "boh", "valore": "x"}).status_code, 400)
+
+    def test_settimana_con_sintesi(self):
+        self.raccolta()
+        s = self.prepara()                 # piano predefinito: singolo, argomento scelto da Claude, singolo
+        self.assertEqual([p.get("tipo", "singolo") for p in s["post"]], ["singolo", "gruppo", "singolo"])
+        self.assertEqual([p["giorno"] for p in s["post"]], [0, 2, 4])
+        self.assertIn("Lunedì", self.c.get("/divulgazione").text)
+        # la settimana dopo la stessa raccolta non si ripete
+        prossima = dv.settimana_di(date.today() + timedelta(days=7))
+        self.assertIsNone(dv.scegli_argomento_auto(dv._gruppi_recenti(tranne=prossima)))
+
+    def test_piano_senza_raccolte(self):
+        s = self.prepara()                 # nessuna raccolta: l'argomento diventa un articolo singolo
+        self.assertEqual([p.get("tipo", "singolo") for p in s["post"]], ["singolo", "singolo", "singolo"])
+        self.assertTrue(any("al suo posto un articolo singolo" in e for e in s["errori"]))
+
+    def test_piano_con_argomento_e_articoli_scelti(self):
+        self.raccolta()
+        piano = [{"giorno": 1, "tipo": "scelti"}, {"giorno": 3, "tipo": "argomento", "argomento": "tag|Rinforzo"},
+                 {"giorno": 9, "tipo": "boh"}]
+        r = self.c.post("/api/divulgazione/preferenze", json={"profilo": "x", "piano": piano})
+        self.assertEqual(r.json()["piano"], [{"giorno": 1, "tipo": "scelti", "argomento": ""},
+                                             {"giorno": 3, "tipo": "argomento", "argomento": "tag|Rinforzo"}])
+        self.assertEqual(self.c.post("/api/divulgazione/preferenze", json={"piano": []}).status_code, 400)
+        s = self.prepara()
+        attesa, sintesi = s["post"]
+        self.assertEqual((attesa["stato"], attesa["slot"]), ("da_scegliere", 0))
+        self.assertEqual((sintesi["tipo"], sintesi["gruppo"]["valore"]), ("gruppo", "Rinforzo"))
+        self.assertIn("Articoli che scegli tu", self.c.get("/divulgazione").text)
+        # ricerca nella libreria
+        trovati = self.c.get("/api/divulgazione/articoli", params={"q": "rinforzo"}).json()["articoli"]
+        self.assertEqual(len(trovati), 3)
+        # due articoli scelti → sintesi al posto del segnaposto, col tema dato da Claude
+        uids = [a["uid"] for a in trovati[:2]]
+        r = self.c.post("/api/divulgazione/scelti", json={"uids": uids, "sostituisci": attesa["id"]})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        p = dv.leggi(s["id"])["post"][0]
+        self.assertEqual((p["id"], p["slot"], p["giorno"], p["tipo"]), (attesa["id"], 0, 1, "gruppo"))
+        self.assertEqual(p["articolo"]["titolo"], "Tema di prova")
+        # rifare la settimana non tocca il post sugli articoli scelti
+        r = self.c.post("/api/divulgazione/prepara", json={})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        self.assertEqual(dv.leggi(s["id"])["post"][0]["id"], attesa["id"])
+        # un articolo solo → post singolo, fuori piano
+        r = self.c.post("/api/divulgazione/scelti", json={"uids": [self.uid]})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        p = dv.leggi(s["id"])["post"][-1]
+        self.assertEqual((p["articolo"]["fonte"], p["basato_su"], p.get("slot")), ("scelto", "testo completo", None))
+        self.assertEqual(self.c.post("/api/divulgazione/scelti", json={"uids": []}).status_code, 400)
 
     def test_preferenze(self):
         r = self.c.post("/api/divulgazione/preferenze", json={"profilo": "@mio profilo!", "pubblico": "", "auto": True})

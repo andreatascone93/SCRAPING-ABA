@@ -73,3 +73,33 @@
   .d-menu { left: 0; right: auto; width: min(320px, 86vw); }
 }
 .d-slide-campi textarea, .d-campo textarea[data-campo="in_pratica"] { min-height: 66px; }
+.d-gruppo-riga { display: flex; gap: 10px; flex-wrap: wrap; }
+.d-gruppo-riga select { flex: 1; min-width: 240px; }
+.d-fonte ol { margin: 6px 0 0; padding-left: 22px; }
+.d-fonte li { margin-bottom: 4px; }
+.d-piano-titolo { margin: 6px 0 8px; }
+.d-piano { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.d-piano-riga { display: grid; grid-template-columns: 26px 150px 280px 1fr 30px; gap: 10px; align-items: center; }
+.d-piano-riga .d-slide-num { margin-top: 0; background: var(--lilla); }
+.d-piano-via { width: 30px; height: 30px; border: var(--sottile) solid var(--inchiostro); border-radius: 8px; background: #fff; cursor: pointer; font-weight: 700; }
+.d-piano-via[disabled] { opacity: .3; cursor: default; }
+.d-piano-legenda { margin: 10px 0 12px; line-height: 1.5; }
+.d-auto { margin-bottom: 14px; font-size: 14px; }
+.d-nuovo-due { display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; }
+.d-nuovo-due .etichetta { margin-bottom: 8px; }
+.d-scegli { display: flex; flex-direction: column; gap: 10px; }
+.d-scelti { display: flex; flex-wrap: wrap; gap: 6px; }
+.d-scelti:empty { display: none; }
+.d-scelti .chip-filtro { cursor: pointer; font-size: 13px; }
+.d-risultati { max-height: 300px; overflow-y: auto; border: var(--sottile) solid var(--inchiostro); border-radius: 12px; padding: 6px; background: #fff; }
+.d-risultato { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 9px; cursor: pointer; font-size: 14px; line-height: 1.35; }
+.d-risultato:hover { background: var(--lilla-tenue); }
+.d-risultato input { margin-top: 3px; width: 17px; height: 17px; accent-color: var(--inchiostro); flex: none; }
+.d-scegli-tasti { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.d-attesa { border-top-style: dashed !important; }
+@media (max-width: 860px) {
+  .d-piano-riga { grid-template-columns: 26px 1fr 30px; }
+  .d-piano-riga select[data-k="tipo"], .d-piano-riga select[data-k="argomento"] { grid-column: 2 / 3; }
+  .d-piano-vuoto { display: none; }
+  .d-nuovo-due { grid-template-columns: 1fr; }
+}

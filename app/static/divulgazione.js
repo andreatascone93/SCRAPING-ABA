@@ -74,7 +74,7 @@ function testa(c, p) {
 
 function copertina(c, p, col, tot) {
   c.fillStyle = col[0]; c.fillRect(0, 0, W, H);
-  pillola(c, p.articolo.fonte === "letto" ? "HO LETTO PER TE" : "NUOVO STUDIO", 80, 70, { px: 28 });
+  pillola(c, p.tipo === "gruppo" ? "COSA DICE LA RICERCA" : p.articolo.fonte === "letto" ? "HO LETTO PER TE" : "NUOVO STUDIO", 80, 70, { px: 28 });
   testa(c, p);
   const g = adatta(c, p.gancio, { peso: 800, fam: F_TIT, max: 118, min: 66, larg: W - 160, alt: 600, interlinea: 1.06 });
   let y = 250;
@@ -92,7 +92,8 @@ function copertina(c, p, col, tot) {
     scatola(c, 80, ys, W - 160, h, { r: 32 });
     scrivi(c, s, 120, ys + 36, 1.32);
   }
-  const fonte = [p.articolo.rivista, p.articolo.anno].filter(Boolean).join(" · ");
+  const fonte = p.tipo === "gruppo" ? [`${(p.articoli || []).length} studi a confronto`, p.articolo.anno].filter(Boolean).join(" · ")
+    : [p.articolo.rivista, p.articolo.anno].filter(Boolean).join(" · ");
   if (fonte) pillola(c, fonte, 80, H - 150, { px: 26, peso: 600, fam: F_TXT, maxLarg: 640 });
   pillola(c, "Scorri  →", W - 80, H - 150, { px: 28, fondo: INK, colore: "#fff", destra: true });
 }
@@ -136,7 +137,51 @@ function citazione(a) {
   return [chi, a.anno ? `(${a.anno})` : "", a.titolo, a.rivista].filter(Boolean).map(x => String(x).replace(/\.$/, "")).join(". ") + ".";
 }
 
+function breve(a) {
+  const cognomi = (a.autori || []).map(x => x.trim().split(/\s+/).pop()).filter(Boolean);
+  const chi = cognomi.length > 2 ? cognomi[0] + " et al." : cognomi.join(" e ");
+  return [chi + (a.anno ? ` (${a.anno})` : ""), a.rivista].filter(Boolean).join(", ");
+}
+
+function fonti(c, p, col, n, tot) {
+  c.fillStyle = col[1]; c.fillRect(0, 0, W, H);
+  testa(c, p);
+  pillola(c, "LE FONTI", 80, 70, { px: 28 });
+  const x = 80, w = W - 160, pad = 56, arts = p.articoli || [];
+  const altInvito = D.profilo ? 250 : 170, alt = H - 200 - 150 - altInvito - 60 - 2 * pad;
+  // stesso corpo per tutte le voci: il più grande con cui stanno tutte
+  let px = 34, blocchi;
+  for (; px >= 22; px -= 2) {
+    font(c, 500, px, F_TXT);
+    blocchi = arts.map(a => righe(c, breve(a), w - 2 * pad - px * 2.2));
+    if (blocchi.reduce((s, b) => s + b.length * px * 1.3 + px * 0.6, 0) <= alt) break;
+  }
+  const h = blocchi.reduce((s, b) => s + b.length * px * 1.3 + px * 0.6, 0) + 2 * pad - px * 0.6;
+  scatola(c, x, 200, w, h, { r: 36 });
+  let y = 200 + pad;
+  blocchi.forEach((b, i) => {
+    font(c, 800, px, F_TIT); c.fillStyle = INK; c.textBaseline = "top"; c.fillText(`[${i + 1}]`, x + pad, y);
+    font(c, 500, px, F_TXT);
+    b.forEach((t, j) => c.fillText(t, x + pad + px * 2.2, y + j * px * 1.3));
+    y += b.length * px * 1.3 + px * 0.6;
+  });
+  font(c, 600, 24, F_TXT); c.fillStyle = "#5b5666"; c.fillText("Titoli completi e DOI nella didascalia", x + 4, 200 + h + 30);
+  invito(c, p, col, 200 + h + 90);
+  piede(c, p, n, tot);
+}
+
+function invito(c, p, col, yMin) {
+  const x = 80, w = W - 160, pad = 64;
+  const inv = adatta(c, "Ti è stato utile? Salvalo e mandalo a chi lavora con te.", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.1 });
+  const hi = inv.r.length * inv.px * 1.1 + 2 * pad + (D.profilo ? 100 : 0);
+  const yi = Math.min(Math.max(yMin, 720), H - 150 - hi);
+  scatola(c, x, yi, w, hi, { fondo: col[0], r: 40, ombra: 16 });
+  const yf = scrivi(c, inv, x + pad, yi + pad, 1.1);
+  if (D.profilo) pillola(c, "Segui @" + D.profilo, x + pad, yf + 40, { px: 30, fondo: INK, colore: "#fff" });
+}
+
 function fonte(c, p, col, n, tot) {
+  if (p.tipo === "gruppo") return fonti(c, p, col, n, tot);
   c.fillStyle = col[1]; c.fillRect(0, 0, W, H);
   testa(c, p);
   pillola(c, "LA FONTE", 80, 70, { px: 28 });
@@ -147,13 +192,7 @@ function fonte(c, p, col, n, tot) {
   scatola(c, x, 200, w, h, { r: 36 });
   let y = scrivi(c, cit, x + pad, 200 + pad, 1.38);
   if (doi) { font(c, 700, 30, F_TXT); c.fillStyle = "#5b5666"; c.textBaseline = "top"; c.fillText(doi, x + pad, y + 26); }
-  // invito
-  const inv = adatta(c, "Ti è stato utile? Salvalo e mandalo a chi lavora con te.", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.1 });
-  const hi = inv.r.length * inv.px * 1.1 + 2 * pad + (D.profilo ? 100 : 0);
-  const yi = Math.min(Math.max(200 + h + 70, 720), H - 150 - hi);
-  scatola(c, x, yi, w, hi, { fondo: col[0], r: 40, ombra: 16 });
-  const yf = scrivi(c, inv, x + pad, yi + pad, 1.1);
-  if (D.profilo) pillola(c, "Segui @" + D.profilo, x + pad, yf + 40, { px: 30, fondo: INK, colore: "#fff" });
+  invito(c, p, col, 200 + h + 70);
   piede(c, p, n, tot);
 }
 
@@ -213,13 +252,120 @@ if (btnPrepara) btnPrepara.addEventListener("click", async () => {
 });
 if (D.lavoro) segui(D.lavoro, document.getElementById("d-av"));
 
+// ---------------------------------------------------------------- piano editoriale
+function opzioniArgomento(scelto, conAuto) {
+  const g = D.gruppi, o = [];
+  o.push(conAuto ? `<option value="">Lo sceglie Claude tra i tuoi interessi</option>` : `<option value="">Scegli un argomento…</option>`);
+  const gruppo = (titolo, tipo, voci) => voci.length ? `<optgroup label="${esc(titolo)}">` + voci.map(v => {
+    const val = `${tipo}|${v.valore}`;
+    return `<option value="${esc(val)}" ${val === scelto ? "selected" : ""}>${v.interesse ? "★ " : ""}${esc(v.nome)} (${v.n})</option>`;
+  }).join("") + "</optgroup>" : "";
+  o.push(gruppo("Raccolte", "tag", g.tag), gruppo("Temi che segui", "tema", g.tema), gruppo("Ricerche con l'agente", "ricerca", g.ricerca));
+  if (scelto && !o.join("").includes(`value="${esc(scelto)}"`)) o.push(`<option value="${esc(scelto)}" selected>${esc(scelto.split("|").pop())}</option>`);
+  return o.join("");
+}
+
+const piano = D.piano.map(v => ({ ...v }));
+const boxPiano = document.getElementById("p-piano");
+function disegnaPiano() {
+  boxPiano.innerHTML = piano.map((v, i) => `
+    <div class="d-piano-riga" data-i="${i}">
+      <span class="d-slide-num">${i + 1}</span>
+      <select data-k="giorno" aria-label="Giorno">${D.giorni.map((g, k) => `<option value="${k}" ${k === v.giorno ? "selected" : ""}>${g[0].toUpperCase() + g.slice(1)}</option>`).join("")}</select>
+      <select data-k="tipo" aria-label="Tipo di post">${Object.entries(D.tipi).map(([k, t]) => `<option value="${k}" ${k === v.tipo ? "selected" : ""}>${t}</option>`).join("")}</select>
+      ${v.tipo === "argomento" ? `<select data-k="argomento" aria-label="Argomento">${opzioniArgomento(v.argomento, true)}</select>` : `<span class="d-piano-vuoto"></span>`}
+      <button type="button" class="d-piano-via" title="Togli dal piano" aria-label="Togli dal piano" ${piano.length < 2 ? "disabled" : ""}>×</button>
+    </div>`).join("");
+}
+disegnaPiano();
+boxPiano.addEventListener("change", e => {
+  const r = e.target.closest(".d-piano-riga"); if (!r) return;
+  const v = piano[+r.dataset.i], k = e.target.dataset.k;
+  v[k] = k === "giorno" ? +e.target.value : e.target.value;
+  if (k === "tipo") { v.argomento = ""; disegnaPiano(); }
+});
+boxPiano.addEventListener("click", e => {
+  if (!e.target.closest(".d-piano-via")) return;
+  piano.splice(+e.target.closest(".d-piano-riga").dataset.i, 1); disegnaPiano();
+});
+document.getElementById("p-piano-aggiungi").addEventListener("click", () => {
+  if (piano.length >= 7) return toast("Al massimo 7 post a settimana");
+  const liberi = [0, 1, 2, 3, 4, 5, 6].filter(g => !piano.some(v => v.giorno === g));
+  piano.push({ giorno: liberi[0] ?? 0, tipo: "singolo", argomento: "" }); disegnaPiano();
+});
+
 document.getElementById("p-salva").addEventListener("click", async () => {
   try {
     await api("/api/divulgazione/preferenze", { profilo: document.getElementById("p-profilo").value,
-      pubblico: document.getElementById("p-pubblico").value, auto: document.getElementById("p-auto").checked });
-    toast("Salvato"); setTimeout(() => location.reload(), 500);
+      pubblico: document.getElementById("p-pubblico").value, auto: document.getElementById("p-auto").checked, piano });
+    toast("Piano salvato: vale dalla prossima preparazione"); setTimeout(() => location.reload(), 900);
   } catch (e) { toast(e.message, 5000); }
 });
+
+// ---------------------------------------------------------------- post in più: argomento
+const selArg = document.querySelector("#d-nuovo .d-argomento");
+selArg.innerHTML = opzioniArgomento("", false);
+const btnArg = document.getElementById("g-crea");
+btnArg.addEventListener("click", async () => {
+  const v = selArg.value;
+  if (!v) return toast("Scegli prima un argomento");
+  const [tipo, ...resto] = v.split("|");
+  btnArg.disabled = true;
+  try { const r = await api("/api/divulgazione/gruppo", { settimana: D.sid, tipo, valore: resto.join("|") }); await segui(r.lavoro, document.getElementById("d-av")); }
+  catch (err) { toast(err.message, 6000); }
+  btnArg.disabled = false;
+});
+
+// ---------------------------------------------------------------- articoli che scegli tu
+function sceglitore(box) {
+  const scelti = new Map();
+  box.innerHTML = `
+    <input type="search" class="d-cerca" placeholder="Cerca per titolo, autore, rivista…" aria-label="Cerca nella libreria">
+    <div class="d-scelti"></div>
+    <div class="d-risultati" role="list"></div>
+    <div class="d-scegli-tasti"><button type="button" class="btn primario d-scrivi" disabled>${'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></svg>'}Scrivi il post</button>
+      <span class="muto piccolo d-scegli-nota">Spunta uno o più articoli.</span></div>`;
+  const input = box.querySelector(".d-cerca"), ris = box.querySelector(".d-risultati"), chip = box.querySelector(".d-scelti");
+  const btn = box.querySelector(".d-scrivi"), nota = box.querySelector(".d-scegli-nota");
+  const aggiorna = () => {
+    chip.innerHTML = [...scelti.values()].map(a => `<span class="chip-filtro acceso" data-uid="${a.uid}">${esc(a.titolo.slice(0, 60))}${a.titolo.length > 60 ? "…" : ""} <b aria-hidden="true">×</b></span>`).join("");
+    btn.disabled = !scelti.size;
+    nota.textContent = !scelti.size ? "Spunta uno o più articoli." : scelti.size === 1 ? "Un articolo: Claude lo racconta da solo, col testo completo se c'è il PDF."
+      : `${scelti.size} articoli: Claude scrive una sintesi con le fonti numerate.`;
+    ris.querySelectorAll("input").forEach(x => { x.checked = scelti.has(x.value); });
+  };
+  let ultimo = 0;
+  const cerca = attesa(async () => {
+    const n = ++ultimo;
+    try {
+      const r = await api(`/api/divulgazione/articoli?q=${encodeURIComponent(input.value)}`, undefined, "GET");
+      if (n !== ultimo) return;
+      ris.innerHTML = r.articoli.length ? r.articoli.map(a => `
+        <label class="d-risultato ${a.leggibile ? "" : "muto"}" role="listitem">
+          <input type="checkbox" value="${a.uid}" ${a.leggibile ? "" : "disabled"}>
+          <span><b>${esc(a.titolo)}</b><br><span class="piccolo muto">${esc([a.autori, a.anno, a.rivista].filter(Boolean).join(" · "))}${a.riassunto ? " · con riassunto" : ""}${a.leggibile ? "" : " · senza PDF né abstract"}</span></span>
+        </label>`).join("") : `<div class="muto piccolo">Nessun articolo trovato.</div>`;
+      ris._dati = Object.fromEntries(r.articoli.map(a => [a.uid, a]));
+      aggiorna();
+    } catch (e) { toast(e.message, 5000); }
+  }, 250);
+  input.addEventListener("input", cerca);
+  ris.addEventListener("change", e => {
+    const a = ris._dati[e.target.value]; if (!a) return;
+    if (e.target.checked) scelti.set(a.uid, a); else scelti.delete(a.uid);
+    aggiorna();
+  });
+  chip.addEventListener("click", e => { const c = e.target.closest("[data-uid]"); if (c) { scelti.delete(c.dataset.uid); aggiorna(); } });
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    const av = box.closest(".d-post")?.querySelector(".d-av-post") || document.getElementById("d-av");
+    try { const r = await api("/api/divulgazione/scelti", { settimana: D.sid, uids: [...scelti.keys()], sostituisci: box.dataset.sostituisci || "" }); await segui(r.lavoro, av); }
+    catch (e) { toast(e.message, 6000); }
+    btn.disabled = false;
+  });
+  cerca();
+}
+document.querySelectorAll(".d-scegli").forEach(sceglitore);
 
 function attesa(f, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; }
 
@@ -343,7 +489,7 @@ async function esporta(sez, p, tasto) {
 
 // Il carattere dei titoli deve essere caricato prima di disegnare
 Promise.all([600, 700, 800].map(w => document.fonts.load(`${w} 40px Bricolage`))).catch(() => {}).then(() => {
-  document.querySelectorAll(".d-post").forEach(sez => {
+  document.querySelectorAll(".d-post:not(.d-attesa)").forEach(sez => {
     const p = D.post.find(x => x.id === sez.dataset.pid);
     if (p) avviaPost(sez, p);
   });
