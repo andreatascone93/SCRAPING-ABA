@@ -920,21 +920,34 @@ document.addEventListener('keydown', e => {
 /* ---------- salvataggio: subito su questo dispositivo, poi sul Mac ---------- */
 const IDB = 'aba-studio', NEGOZIO = 'appunti';
 let dbp = null;
+/* L'archivio del browser (IndexedDB) nella finestra del Mac a volte non risponde più, senza errori: aspettarlo
+   lasciava il lettore fermo su «Apro il PDF…». Ora ogni operazione ha un tempo massimo; scaduto, vado avanti con
+   gli appunti del Mac (che sono comunque la copia vera) e lo segno nel registro. */
+const IDB_MAX_MS = 2500;
+function conTempo(p, ms, cosa) {
+  let t;
+  return Promise.race([p, new Promise((_, ko) => { t = setTimeout(() => ko(new Error(cosa + ' scaduto')), ms); })]).finally(() => clearTimeout(t));
+}
+let idbLento = false;
 function db() {
-  if (!dbp) dbp = new Promise((ok, ko) => {
-    const r = indexedDB.open(IDB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(NEGOZIO);
-    r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); r.onblocked = () => ko(new Error('archivio bloccato'));
-  });
+  if (!dbp) {
+    try { if (indexedDB.databases) indexedDB.databases().catch(() => {}); } catch (e) { /* sveglia l'archivio di WebKit */ }
+    dbp = conTempo(new Promise((ok, ko) => {
+      const r = indexedDB.open(IDB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(NEGOZIO);
+      r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); r.onblocked = () => ko(new Error('archivio bloccato'));
+    }), IDB_MAX_MS, 'apertura archivio');
+    dbp.catch(e => { dbp = null; if (!idbLento) { idbLento = true; diag('archivio', { errore: String(e && e.message || e) }); } });
+  }
   return dbp;
 }
 async function idb(valore) {
   const d = await db();
-  return new Promise((ok, ko) => {
+  return conTempo(new Promise((ok, ko) => {
     const tx = d.transaction(NEGOZIO, valore === undefined ? 'readonly' : 'readwrite'), st = tx.objectStore(NEGOZIO);
     const r = valore === undefined ? st.get(UID) : st.put(valore, UID);
     tx.oncomplete = () => ok(r.result); tx.onerror = () => ko(tx.error); tx.onabort = () => ko(tx.error);
-  });
+  }), IDB_MAX_MS, 'archivio');
 }
 let localeT = 0, inviaT = 0, riprovaT = 0, inviando = false, statoOra = '';
 async function salvaLocale() {
@@ -1270,7 +1283,11 @@ async function avvia() {
     stilo_touch: STILO_TOUCH, coalesced: typeof PointerEvent !== 'undefined' && 'getCoalescedEvents' in PointerEvent.prototype, tocchi: navigator.maxTouchPoints, rete: navigator.onLine });
   registraOperaio();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* */ }
-  const [, pdf] = await Promise.allSettled([caricaAppunti(), apriPdf('or')]);
+  // se qualcosa resta appeso, nel registro resta scritto dove (prima finiva tutto su «Apro il PDF…» senza tracce)
+  const fasi = { appunti: 'in corso', pdf: 'in corso', pagina: 'attesa' };
+  const sentinella = setTimeout(() => { if (!pronto || fasi.pagina !== 'fatta') diag('bloccato', { ...fasi, secondi: 12 }); }, 12000);
+  const [, pdf] = await Promise.allSettled([caricaAppunti().finally(() => { fasi.appunti = 'fatta'; }),
+                                            apriPdf('or').finally(() => { fasi.pdf = 'fatta'; })]);
   if (pdf.status === 'rejected') { erroreApertura(pdf.reason); return; }
   docs.or = pdf.value;
   const u = D.ultima || {};
@@ -1279,7 +1296,9 @@ async function avvia() {
   else v = 'or';
   ver = v; npag = docs[v].numPages;
   pagina = -1; pronto = true;
+  fasi.pagina = 'in corso';
   await vaiA(Math.max(0, Math.min(npag - 1, +u.pagina || 0)), true);
+  fasi.pagina = 'fatta'; clearTimeout(sentinella);
   nascondiMessaggio();
   chiediPagina();
   if (!SOLO) fRipristina();               // la lettura cronometrata è del Mac, non del foglio sull'iPad

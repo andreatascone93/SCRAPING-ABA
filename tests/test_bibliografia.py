@@ -193,6 +193,7 @@ class Pagina(unittest.TestCase):
         self.assertIn(f'href="/studio/{self.uid}/bibliografia"', h)
         h = self.c.get(f"/studio/{self.uid}/bibliografia").text
         self.assertIn("bibliografia.js", h)
+        self.assertIn('id="b-leggi"', h)            # non parte da sola: c'è il tasto
         self.assertIn("Effects of RIRD", h)
 
     def test_da_crossref_con_stato_e_aggiunta(self):
@@ -204,6 +205,10 @@ class Pagina(unittest.TestCase):
         d = self.c.get(f"/api/bibliografia/{self.uid}").json()
         self.assertTrue(d["pronta"])
         self.assertEqual(d["fonte"], "crossref")
+        # come le altre operazioni dell'agente: nel riquadro delle attività, con il collegamento alla pagina
+        v0 = next(x for x in attivita.elenco(n=5) if x["tipo"] == "bibliografia")
+        self.assertEqual((v0["stato"], v0["messaggio"], v0["link"]),
+                         ("fatto", "Bibliografia pronta: 4 articoli citati", f"/studio/{self.uid}/bibliografia"))
         def v(inizio):
             return next(x for x in d["voci"] if x["titolo"].startswith(inizio))
         ahearn, dsm, cassella, rapp = v("Assessing"), v("Diagnostic"), v("Response"), v("Stereotypy")
@@ -235,6 +240,8 @@ class Pagina(unittest.TestCase):
         self.assertEqual(a["topic"], "Stereotipie")
         self.assertTrue(a["da_procurare"])
         self.assertEqual(d["conta"]["mancano"], 1)
+        v1 = next(x for x in attivita.elenco(n=5) if x["tipo"] == "bibliografia_aggiungi")
+        self.assertEqual(v1["messaggio"], "In libreria: 1 senza PDF")
 
     def test_dal_pdf_quando_crossref_non_ha_niente(self):
         pagine = [{"n": 1, "testo": "Introduzione " * 300}, {"n": 2, "testo": BIBLIO_PDF}]
