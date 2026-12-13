@@ -490,18 +490,17 @@ body.studio-body { overflow: hidden; touch-action: manipulation; overscroll-beha
 /* ---------- asterischi ---------- */
 .asterisco-svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .asterisco-svg .a-bordo { stroke: var(--inchiostro, #17151c); stroke-width: 5.4; }
-.asterisco-svg .a-pastello { stroke: var(--cielo, #a9d4ff); stroke-width: 3; }
+.asterisco-svg .a-pastello { stroke: var(--c-ast, var(--cielo, #a9d4ff)); stroke-width: 3; }
 .reader .tb.ast { width: 44px; }
 .reader .tb.ast svg { width: 28px; height: 28px; }
 .reader .tb.ast[aria-pressed=true] { background: var(--cielo-tenue, #e6f2ff); }
 .reader .pw { z-index: 2; }
 .reader #c-pag { mix-blend-mode: multiply; }           /* l'evidenziatore pastello non sbiadisce il testo */
 .reader .asterischi { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
-.reader .asterisco { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; padding: 3px; border: 0; background: none; cursor: pointer;
+.reader .asterisco { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 3px; border: 0; background: none; cursor: pointer;
   pointer-events: auto; touch-action: none; transition: transform .2s; -webkit-tap-highlight-color: transparent; }
-.reader .asterisco::before { content: ""; position: absolute; inset: -6px; }           /* bersaglio più comodo per il dito */
+.reader .asterisco::before { content: ""; position: absolute; inset: -8px; }           /* bersaglio più comodo per il dito */
 .reader .asterisco.attivo { transform: scale(1.22) rotate(12deg); }
-.reader .asterisco.attivo .a-pastello { stroke: #7fbaf5; }
 
 /* ---------- post-it ---------- */
 .reader .postit-strato { position: absolute; inset: 0; pointer-events: none; }

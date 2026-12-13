@@ -430,6 +430,7 @@ function posizionaPostit(m = misure()) {
     const n = nodi.get(id) || creaNodo(id), sx = v.x < dim.w / 2, ap = id === aperto, el = n.el;
     n.ast.style.left = (v.x / dim.w * 100) + '%'; n.ast.style.top = (v.y / dim.h * 100) + '%';
     n.ast.classList.toggle('attivo', ap);
+    n.ast.style.setProperty('--c-ast', v.c); el.querySelector('.pi-ast').style.setProperty('--c-ast', v.c);
     el.style.setProperty('--c', v.c);
     el.classList.toggle('aperto', ap); el.classList.toggle('sx', sx); el.classList.toggle('dx', !sx);
     el.classList.toggle('basso', ap && m.basso > 0);
