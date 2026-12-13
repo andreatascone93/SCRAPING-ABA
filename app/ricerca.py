@@ -62,6 +62,8 @@ class Risultato:
     eric_id: str = ""
     is_oa: bool = False
     in_libreria: str = ""                         # cartella se già presente
+    citazioni: int | None = None                  # quante volte è citato (OpenAlex)
+    tipi: list = field(default_factory=list)      # tipo di pubblicazione dichiarato (es. "Review")
 
     def chiave(self) -> str:
         return self.doi.lower() if self.doi else "t:" + normalizza(self.title)
@@ -145,10 +147,13 @@ def cerca_pubmed(q: str, anni: tuple[int, int], n: int, solo_aba: bool) -> list[
                 autori.append({"name": au.findtext("CollectiveName")})
         anno = a.findtext("Journal/JournalIssue/PubDate/Year") or (a.findtext("Journal/JournalIssue/PubDate/MedlineDate") or "")[:4]
         ids_art = {i.get("IdType"): (i.text or "") for i in art.findall("PubmedData/ArticleIdList/ArticleId")}
+        tipi = [t.text for t in a.findall("PublicationTypeList/PublicationType")
+                if t.text in ("Review", "Systematic Review", "Meta-Analysis", "Comparative Study",
+                              "Randomized Controlled Trial", "Clinical Trial")]
         res = Risultato(
             title=titolo.rstrip("."), authors=autori, year=int(anno) if anno.isdigit() else None,
             journal=_rivista(a.findtext("Journal/Title") or ""), doi=_doi(ids_art.get("doi")), abstract=abstract,
-            fonti=["PubMed"], pmcid=ids_art.get("pmc", ""),
+            fonti=["PubMed"], pmcid=ids_art.get("pmc", ""), tipi=tipi,
         )
         out.append(res)
     return out
@@ -165,7 +170,7 @@ def _abstract_openalex(inv: dict | None) -> str:
 
 
 def cerca_openalex(q: str, anni: tuple[int, int], n: int, solo_aba: bool) -> list[Risultato]:
-    filtri = [f"from_publication_date:{anni[0]}-01-01", f"to_publication_date:{anni[1]}-12-31", "type:article"]
+    filtri = [f"from_publication_date:{anni[0]}-01-01", f"to_publication_date:{anni[1]}-12-31", "type:article|review"]
     if solo_aba:
         filtri.append("primary_location.source.issn:" + "|".join(ISSN_ABA))
     params = {"search": q, "filter": ",".join(filtri), "per-page": min(n, 200)}
@@ -202,6 +207,7 @@ def cerca_openalex(q: str, anni: tuple[int, int], n: int, solo_aba: bool) -> lis
             abstract=_abstract_openalex(w.get("abstract_inverted_index")),
             fonti=["OpenAlex"], pdf_urls=pdfs, pmcid=pmcid if pmcid.upper().startswith("PMC") else "",
             is_oa=bool((w.get("open_access") or {}).get("is_oa")) and bool(pdfs or pmcid),
+            citazioni=w.get("cited_by_count"), tipi=["Review"] if w.get("type") == "review" else [],
         ))
     return out
 
@@ -327,6 +333,9 @@ def _unisci(a: Risultato, b: Risultato) -> Risultato:
     a.fonti = sorted(set(a.fonti) | set(b.fonti), key=FONTI.index)
     a.pdf_urls += [u for u in b.pdf_urls if u not in a.pdf_urls]
     a.is_oa = a.is_oa or b.is_oa
+    if b.citazioni is not None and (a.citazioni is None or b.citazioni > a.citazioni):
+        a.citazioni = b.citazioni
+    a.tipi += [t for t in b.tipi if t not in a.tipi]
     return a
 
 
@@ -455,6 +464,27 @@ def oa_per_doi(dois: list[str]) -> set[str]:
             continue
         time.sleep(0.3)
     return liberi
+
+
+def citazioni_per_doi(dois: list[str]) -> dict[str, int]:
+    """Quante citazioni ha ogni DOI secondo OpenAlex (a gruppi di 50). I DOI che non conosce mancano."""
+    out: dict[str, int] = {}
+    chiave = impostazioni.leggi().get("openalex_api_key", "").strip()
+    for i in range(0, len(dois), 50):
+        params = {"filter": "doi:" + "|".join(dois[i:i + 50]), "per-page": 50, "select": "doi,cited_by_count"}
+        if chiave:
+            params["api_key"] = chiave
+        try:
+            r = S.get("https://api.openalex.org/works", params=params, timeout=TIMEOUT)
+            if r.status_code != 200:
+                continue
+            for w in r.json().get("results", []):
+                if w.get("doi") and w.get("cited_by_count") is not None:
+                    out[_doi(w["doi"])] = int(w["cited_by_count"])
+        except (requests.RequestException, ValueError):
+            continue
+        time.sleep(0.3)
+    return out
 
 
 def pdf_openalex(doi: str) -> list[str]:

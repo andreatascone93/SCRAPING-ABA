@@ -2,18 +2,70 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Novità dalle riviste · Postilla{% endblock %}
 {% block contenuto %}
+<link rel="stylesheet" href="/static/ricerca.css?v=1">
 <div class="pagina">
   <div class="intestazione">
     <div class="titoli">
       <div class="sopratitolo">Report giornaliero{% if ultima %} · ultimo controllo {{ ultima }}{% endif %}</div>
       <h1>Novità dalle riviste</h1>
     </div>
-    <a class="btn" href="/impostazioni#riviste">{{ icon('ingranaggio') }}Riviste seguite</a>
+    {% if not tema %}<a class="btn" href="/impostazioni#riviste">{{ icon('ingranaggio') }}Riviste seguite</a>{% endif %}
     <button class="btn primario" id="ora">{{ icon('aggiorna') }}Controlla adesso</button>
   </div>
+
+  <nav class="pannelli" aria-label="Pannelli">
+    <a href="/report" class="{{ 'attivo' if not tema }}">{{ icon('giornale') }}Tutte le riviste</a>
+    {% for t in temi %}<a href="/report/tema/{{ t.id }}" class="tema-pannello {{ 'attivo' if tema and tema.id == t.id }}">{{ t.nome }}{% if t.nuovi and not (tema and tema.id == t.id) %}<span class="nuovi" title="Articoli nuovi">{{ t.nuovi }}</span>{% endif %}</a>{% endfor %}
+    <button type="button" class="nuovo-tema" id="nuovo-tema">{{ icon('piu') }}Segui un tema</button>
+  </nav>
   <div class="avanzamento nascosto" id="av"></div>
 
-  {% if not elenco %}
+  {% if tema %}
+  <section class="tema-testa">
+    <div class="titoli">
+      <div class="sopratitolo">Tema che segui · {{ tema.articoli|length }} articoli{% if tema.ultimo %} · ultimo controllo {{ tema.ultimo[8:10] }}/{{ tema.ultimo[5:7] }} alle {{ tema.ultimo[11:16] }}{% endif %}</div>
+      <h2>{{ tema.nome }}</h2>
+      {% if tema.descrizione %}<p class="muto" style="margin:0">{{ tema.descrizione }}</p>{% endif %}
+      <div class="tema-parole"><div class="etichetta" style="margin-bottom:6px">Parole chiave che riconosco <span class="muto piccolo" style="font-weight:400">· modificale e salva</span></div>
+        <div class="editor-tag" id="parole-tema"></div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <a class="btn" href="/cerca?tema={{ tema.id }}">{{ icon('scintilla') }}Panoramica completa</a>
+      <button class="btn" id="salva-parole">{{ icon('spunta') }}Salva le parole chiave</button>
+      <button class="btn leggero" id="smetti">Smetti di seguirlo</button>
+    </div>
+  </section>
+  {% if not tema.articoli %}
+    {% call vuoto('giornale', 'Ancora nessun articolo', 'Ogni sera cerco le uscite nuove su questo tema, nelle tue riviste e in tutta la letteratura. Puoi farlo subito con “Controlla adesso”.') %}{% endcall %}
+  {% endif %}
+  {% for giorno_t, arts in gruppi_tema.items() %}
+  <h3 class="gruppo-data">{{ 'Trovati il ' ~ giorno_t[8:10] ~ '/' ~ giorno_t[5:7] ~ '/' ~ giorno_t[:4] }} <span class="muto piccolo">{{ arts|length }}</span></h3>
+  {% for a in arts %}
+  <article class="novita {{ 'nuova' if a.nuovo }}">
+    <h3>{{ a.title }}</h3>
+    <div class="autori">{{ autori_breve(a.authors, 5) or 'Autori non indicati' }}{% if a.year %} · {{ a.year }}{% endif %}{% if a.journal %} · <span class="rivista">{{ a.journal }}</span>{% endif %}</div>
+    {% if a.sintesi_it %}<p class="in-breve">{{ icon('scintilla') }}<span>{{ a.sintesi_it }}</span></p>{% endif %}
+    <div class="riga-badge">
+      {% if a.nuovo %}<span class="badge b-nuovo">Nuovo</span>{% endif %}
+      {% if a.interessi %}<span class="badge stella">★ Nei tuoi interessi</span>{% endif %}
+      <span class="badge b-neutro">{{ 'Dalle tue riviste' if a.fonte == 'riviste' else 'Dalla letteratura' }}</span>
+      {% for p in a.parole[:3] %}<span class="chip" style="--h:215">{{ p }}</span>{% endfor %}
+      {% if a.pdf_libero %}<span class="badge b-oa">{{ icon('aperto') }}PDF libero</span>{% elif a.pmcid %}<span class="badge b-procurare">Gratis su PubMed Central</span>{% endif %}
+    </div>
+    {% if a.abstract %}<p class="riassunto" onclick="this.classList.toggle('aperto')" title="Clicca per leggere tutto">{{ a.abstract }}</p>{% endif %}
+    <div class="azioni-novita">
+      {% if a.in_libreria %}
+        <span class="badge b-pdf">{{ icon('spunta') }}Nella tua libreria</span>
+      {% else %}
+        <button class="btn piccolo primario" data-chiave="{{ a.chiave }}" onclick="aggiungiTema(this)">{{ icon('piu') }}Aggiungi alla libreria</button>
+      {% endif %}
+      {% if a.doi %}<a class="btn piccolo leggero" href="https://doi.org/{{ a.doi }}" target="_blank" rel="noopener">{{ icon('esterno') }}Apri</a>{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+  {% endfor %}
+
+  {% elif not elenco %}
     {% call vuoto('giornale', 'Ancora nessun report', 'Ogni sera controllo le riviste che segui e ti preparo qui le novità. Puoi anche farlo subito con “Controlla adesso”.') %}{% endcall %}
   {% else %}
   <div class="report-layout">
@@ -72,6 +124,7 @@
 {% block script %}
 <script>
 const GIORNO = {{ giorno|tojson }};
+const TEMA = {{ ({"id": tema.id, "parole": tema.parole} if tema else None)|tojson }};
 async function aggiungi(btn) {
   const box = btn.closest(".azioni-novita");
   const topic = "";  // va in «Da classificare»: le raccolte le decidono i tag, che mette Claude
@@ -85,7 +138,86 @@ async function aggiungi(btn) {
     btn.outerHTML = `<span class="badge ${cl}">${esc(t)}</span>`;
   } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Aggiungi alla libreria"; }
 }
+// ---------- pannelli tematici ----------
+async function aggiungiTema(btn) {
+  const box = btn.closest(".azioni-novita");
+  btn.disabled = true; btn.textContent = "Aggiungo…";
+  try {
+    const { lavoro } = await api(`/api/temi/${TEMA.id}/aggiungi`, { chiave: btn.dataset.chiave });
+    const div = document.createElement("div"); div.className = "avanzamento nascosto"; div.style.flex = "1"; box.appendChild(div);
+    const [e] = await seguiLavoro(lavoro, div, { indeterminato: true });
+    const testi = { "scaricato": ["b-pdf", "Aggiunto con PDF"], "da procurare": ["b-procurare", "Aggiunto, PDF da procurare"], "già in libreria": ["b-neutro", "Già in libreria"] };
+    const [cl, t] = testi[e.stato] || ["b-neutro", e.cartella];
+    btn.outerHTML = `<span class="badge ${cl}">${esc(t)}</span>`;
+  } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Aggiungi alla libreria"; }
+}
+if (TEMA) {
+  const ed = editorTag(document.getElementById("parole-tema"), TEMA.parole, [], () => {});
+  document.querySelectorAll("#parole-tema .chip").forEach(c => c.style.setProperty("--h", 215));
+  document.getElementById("salva-parole").onclick = async () => {
+    try { await api(`/api/temi/${TEMA.id}`, { parole: ed.valori() }); toast("Parole chiave salvate: valgono dal prossimo controllo"); }
+    catch (e) { toast(e.message); }
+  };
+  document.getElementById("smetti").onclick = async e => {
+    if (e.target.dataset.sicuro !== "1") { e.target.dataset.sicuro = "1"; e.target.textContent = "Premi di nuovo per confermare"; return; }
+    await api(`/api/temi/${TEMA.id}/togli`, {}); location.href = "/report";
+  };
+}
+
+// «Segui un tema»: scrivi cosa ti interessa, Claude propone nome e parole chiave
+document.getElementById("nuovo-tema").onclick = () => {
+  const d = document.createElement("dialog");
+  d.className = "dialogo dialogo-tema";
+  d.innerHTML = `<form method="dialog"><h3>Segui un tema</h3>
+    <p class="muto" style="margin:6px 0 12px">Scrivi con parole tue l'argomento su cui vuoi restare aggiornato. Claude ti propone un nome e le parole chiave per riconoscere le uscite nuove.</p>
+    <textarea id="dt-testo" placeholder="Es. interventi per le stereotipie vocali nei bambini con autismo, soprattutto RIRD e arricchimento ambientale"></textarea>
+    <div id="dt-proposta" class="nascosto" style="margin-top:14px">
+      <div class="campo"><label>Nome del tema</label><input type="text" id="dt-nome"></div>
+      <div class="etichetta" style="margin:12px 0 6px">Parole chiave (in inglese)</div><div class="editor-tag" id="dt-parole"></div>
+    </div>
+    <div class="avanzamento nascosto" id="dt-av" style="margin-top:12px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+      <button class="btn leggero" value="annulla" type="submit">Annulla</button>
+      <button class="btn primario" type="button" id="dt-vai">{{ icon('scintilla') }}Proponi le parole chiave</button></div></form>`;
+  document.body.appendChild(d); d.showModal();
+  d.addEventListener("close", () => d.remove());
+  let analisi = null, ed = null;
+  const vai = d.querySelector("#dt-vai");
+  vai.onclick = async () => {
+    vai.disabled = true;
+    try {
+      if (!analisi) {
+        const testo = d.querySelector("#dt-testo").value.trim();
+        if (!testo) { toast("Scrivi prima il tema"); vai.disabled = false; return; }
+        const { lavoro } = await api("/api/agente/analizza", { testo });
+        analisi = await seguiLavoro(lavoro, d.querySelector("#dt-av"), { indeterminato: true });
+        analisi.descrizione = testo;
+        d.querySelector("#dt-nome").value = analisi.tema;
+        d.querySelector("#dt-proposta").classList.remove("nascosto");
+        ed = editorTag(d.querySelector("#dt-parole"), analisi.parole, [], () => {});
+        vai.innerHTML = `{{ icon('piu') }}Segui questo tema`;
+      } else {
+        const { tema, lavoro } = await api("/api/temi", { nome: d.querySelector("#dt-nome").value, parole: ed.valori(),
+          ricerche: analisi.ricerche.map(r => r.q), descrizione: analisi.descrizione });
+        await seguiLavoro(lavoro, d.querySelector("#dt-av")).catch(() => {});
+        location.href = "/report/tema/" + tema.id;
+      }
+    } catch (e) { toast(e.message); }
+    vai.disabled = false;
+  };
+};
+
 document.getElementById("ora").onclick = async e => {
+  if (TEMA) {
+    e.target.disabled = true;
+    try {
+      const { lavoro } = await api(`/api/temi/${TEMA.id}/controlla`, {});
+      const r = await seguiLavoro(lavoro, document.getElementById("av"));
+      toast(r.nuovi ? `${r.nuovi} articoli nuovi` : "Nessun articolo nuovo");
+      setTimeout(() => location.reload(), 900);
+    } catch (err) { toast(err.message); e.target.disabled = false; }
+    return;
+  }
   e.target.disabled = true;
   try {
     const { lavoro } = await api("/api/report/esegui", {});

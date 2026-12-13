@@ -1,0 +1,71 @@
+/* Nuova ricerca con l'agente e pannelli tematici di «Novità dalle riviste» (stile del tema Postilla) */
+
+.modo-ricerca { margin: 0 0 18px; }
+.agente-box textarea { width: 100%; min-height: 110px; resize: vertical; font: inherit; font-size: 16px; line-height: 1.5;
+  padding: 14px 16px; margin-top: 8px; border: var(--spesso, 2px) solid var(--inchiostro, var(--bordo)); border-radius: 12px;
+  background: #fff; color: var(--testo); }
+.agente-box textarea:focus { outline: none; box-shadow: var(--ombra-piccola, none); background: var(--limone-tenue, #fff); }
+.esempi { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.esempi .chip { cursor: pointer; font: inherit; font-size: 13px; }
+.opzioni { margin-top: 16px; }
+.opzioni summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--testo-2); }
+.riga-vai { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+
+.recenti { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 22px 0 0; }
+.recenti .etichetta { margin-right: 4px; }
+
+.capito, .panoramica, .monitora { margin-top: 22px; }
+.capito .etichetta, .panoramica .etichetta, .monitora .etichetta { display: flex; gap: 6px; align-items: center;
+  text-transform: uppercase; letter-spacing: .04em; font-size: 12px; font-weight: 800; }
+.capito .etichetta svg.ico, .panoramica .etichetta svg.ico, .monitora .etichetta svg.ico { width: 16px; height: 16px; }
+.capito h2 { font-family: var(--font-titoli); font-size: 26px; font-weight: 800; margin: 4px 0 8px; }
+.capito p { margin: 0 0 8px; font-size: 15.5px; }
+.aspetti { margin: 6px 0 0; padding-left: 20px; columns: 2 260px; font-size: 14.5px; color: var(--testo-2); }
+.capito { background: var(--cielo-tenue, var(--superficie)); }
+
+.panoramica { background: var(--limone-tenue, var(--superficie)); }
+.testo-panoramica { font-size: 15.5px; line-height: 1.6; margin: 6px 0 12px; max-width: 78ch; }
+.testo-panoramica h3 { font-family: var(--font-titoli); font-size: 19px; font-weight: 800; margin: 20px 0 6px; }
+.testo-panoramica p { margin: 0 0 8px; }
+.rimando { display: inline-block; min-width: 1.6em; padding: 0 5px; text-align: center; font-weight: 800; font-size: 12.5px;
+  border: 1.5px solid var(--inchiostro, var(--bordo)); border-radius: 6px; background: #fff; color: var(--inchiostro, var(--accento));
+  text-decoration: none; line-height: 1.45; }
+.rimando:hover { background: var(--lilla, var(--accento-tenue)); }
+
+.monitora { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; background: var(--menta-tenue, var(--superficie)); }
+.monitora-testo { flex: 1; min-width: 280px; }
+.monitora h3 { font-family: var(--font-titoli); font-size: 21px; font-weight: 800; margin: 6px 0 4px; }
+.monitora h3 [contenteditable] { border-bottom: 2px dashed var(--inchiostro, var(--bordo)); outline: none; padding: 0 2px; }
+.monitora h3 [contenteditable]:focus { background: #fff; }
+.monitora p { margin: 0 0 8px; font-size: 14px; }
+.monitora.seguito { justify-content: space-between; }
+
+.liste-ricerca { display: flex; flex-wrap: wrap; margin: 0 0 16px; max-width: 100%; }
+.spiega-lista { margin: -4px 0 12px; }
+.badge.numero { background: var(--inchiostro, var(--testo)) !important; color: #fff !important; min-width: 26px; justify-content: center; }
+.scheda.fuori-tema { opacity: .72; }
+.scheda.lampeggia { animation: lampeggia 1.5s ease; }
+@keyframes lampeggia { 0%, 60% { background: var(--limone, #ffe57f); } 100% { background: inherit; } }
+.barra-aggiungi { position: sticky; bottom: 16px; margin-top: 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; z-index: 2; }
+
+/* ---------- Novità dalle riviste: pannelli tematici ---------- */
+.pannelli { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 22px; }
+.pannelli a, .pannelli button { display: inline-flex; gap: 8px; align-items: center; padding: 8px 14px; border-radius: 12px;
+  border: var(--spesso, 2px) solid var(--inchiostro, var(--bordo)); background: #fff; color: var(--inchiostro, var(--testo));
+  font: inherit; font-weight: 700; font-size: 14px; text-decoration: none; cursor: pointer; }
+.pannelli a:hover, .pannelli button:hover { box-shadow: var(--ombra-piccola, none); transform: translate(-1px, -1px); }
+.pannelli a.attivo { background: var(--limone, var(--accento-tenue)); box-shadow: var(--ombra-piccola, none); }
+.pannelli .tema-pannello { background: var(--menta-tenue, #fff); }
+.pannelli .nuovi { background: var(--rosa, #ffb3c8); border: 1.5px solid var(--inchiostro, var(--bordo)); border-radius: 999px;
+  font-size: 11.5px; padding: 0 7px; font-weight: 800; }
+.pannelli .nuovo-tema { border-style: dashed; background: transparent; }
+.tema-testa { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 18px; }
+.tema-testa .titoli { flex: 1; min-width: 260px; }
+.tema-testa h2 { font-family: var(--font-titoli); font-size: 26px; font-weight: 800; margin: 0 0 6px; }
+.tema-parole { margin: 10px 0 0; }
+.novita.nuova { background: var(--limone-tenue, var(--superficie)); }
+.badge.b-nuovo { background: var(--rosa, #ffb3c8) !important; }
+.gruppo-data { font-family: var(--font-titoli); font-size: 18px; font-weight: 800; margin: 26px 0 10px; }
+dialog.dialogo.dialogo-tema { width: min(640px, 92vw); }
+dialog.dialogo-tema textarea { width: 100%; min-height: 110px; font: inherit; padding: 12px; border-radius: 10px;
+  border: var(--sottile, 1px) solid var(--inchiostro, var(--bordo)); resize: vertical; }

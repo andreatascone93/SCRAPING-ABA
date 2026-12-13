@@ -48,6 +48,8 @@ import riviste  # noqa: E402
 import raccoglitore  # noqa: E402
 import scaricatore  # noqa: E402
 import tag as tg  # noqa: E402
+import agente  # noqa: E402
+import temi  # noqa: E402
 
 logging.getLogger("pypdf").setLevel(logging.ERROR)
 
@@ -467,10 +469,35 @@ def importa_pagina(request: Request):
 
 
 @app.get("/cerca", response_class=HTMLResponse)
-def cerca_pagina(request: Request, tag: str = ""):
+def cerca_pagina(request: Request, tag: str = "", tema: str = ""):
     voce = tg.indice().get(tg._chiave(tag)) if tag else None
+    t = temi.leggi(tema) if tema else None
     return pagina(request, "cerca.html", attivo="cerca", fonti=ricerca.FONTI, anno=date.today().year,
-                  tag_ricerca=voce["nome"] if voce else "", q_iniziale=(voce["parole"] or [""])[0] if voce else "")
+                  tag_ricerca=voce["nome"] if voce else "", q_iniziale=(voce["parole"] or [""])[0] if voce else "",
+                  recenti=agente.recenti(), liste={**agente.LISTE, **agente.LISTE_CALCOLATE},
+                  tema_iniziale={k: t[k] for k in ("id", "nome", "parole", "ricerche", "descrizione")} if t else None,
+                  temi_seguiti={normalizza_nome(x["nome"]): x["id"] for x in temi.elenco()})
+
+
+def normalizza_nome(s: str) -> str:
+    return importa.normalizza(s or "")
+
+
+@app.get("/report/tema/{tid}", response_class=HTMLResponse)
+def report_tema(request: Request, tid: str):
+    t = temi.leggi(tid)
+    if not t:
+        return RedirectResponse("/report", status_code=303)
+    t = temi.con_stato(t)
+    temi.segna_visto(tid)
+    scelti = tg.interessi()["tag"]
+    for a in t["articoli"]:
+        a["interessi"] = tg.corrisponde_testo(f"{a['title']} {a.get('abstract') or ''}", scelti)
+    gruppi: dict[str, list] = {}
+    for a in t["articoli"]:
+        gruppi.setdefault((a.get("trovato") or "")[:10], []).append(a)
+    return pagina(request, "report.html", attivo="report", elenco=report.elenco_report(), r=None, giorno="",
+                  gruppi={}, ultima=None, temi=temi.elenco(), tema=t, gruppi_tema=gruppi)
 
 
 @app.get("/report", response_class=HTMLResponse)
@@ -490,7 +517,7 @@ def report_pagina(request: Request, giorno: str = ""):
             gruppi.setdefault(a["rivista"], []).append(a)
     ultima = report.ultima_riuscita()
     return pagina(request, "report.html", attivo="report", elenco=elenco, r=r, giorno=giorno, gruppi=gruppi,
-                  ultima=ultima.strftime("%d/%m/%Y alle %H:%M") if ultima else None)
+                  temi=temi.elenco(), tema=None, ultima=ultima.strftime("%d/%m/%Y alle %H:%M") if ultima else None)
 
 
 @app.get("/impostazioni", response_class=HTMLResponse)
@@ -717,6 +744,133 @@ async def aggiungi_da_report(request: Request):
 
     def esegui(avanzamento=None):
         esiti = ricerca.aggiungi_risultati([ris], topic, d.get("tags", []), "Report " + d["giorno"], avanzamento=avanzamento)
+        tg.dopo_aggiunta()
+        return esiti
+    return {"lavoro": lavoro(esegui)}
+
+
+# --------------------------------------------------------------------------- #
+# Nuova ricerca con l'agente e temi monitorati
+# --------------------------------------------------------------------------- #
+
+def _per_pagina(dati: list[dict]) -> list[dict]:
+    """Aggiunge ai risultati salvati lo stato di adesso: in libreria, da studiare, nei miei interessi."""
+    scelti = tg.interessi()["tag"]
+    titoli = ricerca.titoli_libreria()
+    out = []
+    for d in dati:
+        cart = (lib.esiste_duplicato(d.get("doi"), None) if d.get("doi") else "") or \
+            titoli.get(importa.normalizza(d.get("title") or ""), "")
+        out.append({**d, "in_libreria": cart, "autori": autori_breve(d.get("authors") or []), **_in_libreria(cart),
+                    "interessi": tg.corrisponde_testo(f"{d.get('title', '')} {d.get('abstract', '')}", scelti)})
+    return out
+
+
+def _risposta_agente(salvata: dict, risultati: list) -> dict:
+    RICERCHE[salvata["id"]] = risultati
+    seguito = next((t["id"] for t in temi.elenco()
+                    if importa.normalizza(t["nome"]) == importa.normalizza(salvata["analisi"]["tema"])), None)
+    return {**salvata, "risultati": _per_pagina(salvata["risultati"]), "tema_seguito": seguito,
+            "interessi": tg.descrizione(tg.interessi()["tag"])}
+
+
+@app.post("/api/agente/analizza")
+async def agente_analizza(request: Request):
+    d = await request.json()
+    testo = str(d.get("testo") or "").strip()
+    if not testo:
+        return JSONResponse({"errore": "Scrivi prima cosa cerchi."}, status_code=400)
+
+    def esegui(avanzamento):
+        avanzamento(0.2, "Claude legge la tua richiesta…")
+        return agente.analizza(testo)
+    return {"lavoro": lavoro(esegui)}
+
+
+@app.post("/api/agente/cerca")
+async def agente_cerca(request: Request):
+    d = await request.json()
+    testo = str(d.get("testo") or "").strip()
+    analisi = d.get("analisi") if isinstance(d.get("analisi"), dict) else None
+    if analisi is not None:
+        ric = [{"q": str(r.get("q") if isinstance(r, dict) else r), "scopo": (r.get("scopo") if isinstance(r, dict) else None) or "generale"}
+               for r in analisi.get("ricerche") or []]
+        ric = [r for r in ric if r["q"].strip()]
+        if not ric:
+            return JSONResponse({"errore": "Serve almeno una parola chiave."}, status_code=400)
+        analisi = {"tema": str(analisi.get("tema") or ric[0]["q"])[:60], "comprensione": str(analisi.get("comprensione") or ""),
+                   "aspetti": [str(x) for x in analisi.get("aspetti") or []][:6], "ricerche": ric,
+                   "parole": [str(x) for x in analisi.get("parole") or []][:8] or [r["q"] for r in ric[:5]]}
+    elif not testo:
+        return JSONResponse({"errore": "Scrivi prima cosa cerchi."}, status_code=400)
+    anni = (int(d.get("anno_da") or 1960), int(d.get("anno_a") or date.today().year))
+
+    def esegui(avanzamento):
+        salvata, risultati = agente.esegui(testo, analisi, anni, int(d.get("n") or 25), d.get("fonti") or ricerca.FONTI,
+                                           bool(d.get("solo_aba")), avanzamento=avanzamento)
+        return _risposta_agente(salvata, risultati)
+    return {"lavoro": lavoro(esegui)}
+
+
+@app.get("/api/agente/ricerca/{rid}")
+def agente_ricerca(rid: str):
+    salvata = agente.leggi(rid)
+    if not salvata:
+        raise HTTPException(404, "Questa ricerca non c'è più.")
+    return _risposta_agente(salvata, agente.risultati_da_salvata(salvata))
+
+
+@app.post("/api/temi")
+async def temi_crea(request: Request):
+    d = await request.json()
+    try:
+        t = temi.crea(str(d.get("nome") or ""), d.get("parole") or [], d.get("ricerche") or [],
+                      str(d.get("descrizione") or ""), str(d.get("da_ricerca") or ""))
+    except temi.NonSiPuo as e:
+        return JSONResponse({"errore": str(e)}, status_code=400)
+    # primo giro subito: le uscite recenti del tema, così il pannello non è vuoto
+    return {"tema": {k: v for k, v in t.items() if k not in ("articoli", "visti")},
+            "lavoro": lavoro(lambda avanzamento: temi.cerca_letteratura(t["id"], primo_giro=True, avanzamento=avanzamento))}
+
+
+@app.post("/api/temi/{tid}")
+async def temi_modifica(tid: str, request: Request):
+    d = await request.json()
+    try:
+        t = temi.modifica(tid, d.get("nome"), d.get("parole"), d.get("ricerche"))
+    except temi.NonSiPuo as e:
+        return JSONResponse({"errore": str(e)}, status_code=400)
+    return {"ok": True, "parole": t["parole"], "ricerche": t["ricerche"], "nome": t["nome"]}
+
+
+@app.post("/api/temi/{tid}/togli")
+def temi_togli(tid: str):
+    temi.togli(tid)
+    return {"ok": True}
+
+
+@app.post("/api/temi/{tid}/controlla")
+def temi_controlla(tid: str):
+    if not temi.leggi(tid):
+        raise HTTPException(404)
+    return {"lavoro": lavoro(lambda avanzamento: {"nuovi": temi.cerca_letteratura(tid, avanzamento=avanzamento)})}
+
+
+@app.post("/api/temi/{tid}/aggiungi")
+async def temi_aggiungi(tid: str, request: Request):
+    d = await request.json()
+    t = temi.leggi(tid)
+    art = next((a for a in (t or {}).get("articoli", []) if temi._chiave(a) == d.get("chiave")), None)
+    if not art:
+        raise HTTPException(404)
+    ris = ricerca.Risultato(title=art["title"], authors=art["authors"], year=art.get("year"), journal=art["journal"],
+                            doi=art["doi"], abstract=art.get("abstract", ""), fonti=["Tema: " + t["nome"]],
+                            pmcid=art.get("pmcid") or "", pdf_urls=art.get("pdf_urls") or [],
+                            eric_id=art.get("eric_id") or "", is_oa=bool(art.get("pdf_libero")))
+    topic = lib.crea_topic(lib.TOPIC_DEFAULT)
+
+    def esegui(avanzamento=None):
+        esiti = ricerca.aggiungi_risultati([ris], topic, [], "Tema " + t["nome"], avanzamento=avanzamento)
         tg.dopo_aggiunta()
         return esiti
     return {"lavoro": lavoro(esegui)}

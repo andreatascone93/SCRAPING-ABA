@@ -257,6 +257,14 @@ def esegui(notifiche: bool = True) -> dict:
         except Exception:
             log.exception("Controllo open access non riuscito")
 
+    # pannelli tematici: le uscite di oggi delle riviste seguite + una ricerca in tutta la letteratura
+    try:
+        import temi
+        report_temi = temi.aggiorna_tutti(nuovi, log=log)
+    except Exception:
+        log.exception("Temi monitorati non aggiornati")
+        report_temi = {}
+
     report = {
         "data": inizio.date().isoformat(),
         "generato": datetime.now().isoformat(timespec="seconds"),
@@ -264,6 +272,7 @@ def esegui(notifiche: bool = True) -> dict:
         "riviste_controllate": len(elenco),
         "articoli": sorted(nuovi, key=lambda a: (a["rivista"], not a["interessi"], -(len(a["topic_affini"])), a["title"])),
         "errori": errori,
+        "temi": report_temi,
     }
     try:
         report["sintesi"] = riassunto_ia(nuovi)
@@ -289,6 +298,8 @@ def esegui(notifiche: bool = True) -> dict:
         testo = (f"{len(nuovi)} articoli nuovi" + (f", ★ {n_int} nei tuoi interessi" if n_int else "")
                  + (f", {affini} affini alle tue raccolte" if affini else "")
                  if nuovi else "Nessun articolo nuovo oggi")
+        if n_temi := sum(report_temi.values()):
+            testo += f" · {n_temi} nei temi che segui"
         if n_pdf := len(report["pdf_trovati"]):
             testo += f" · {n_pdf} PDF trovati per articoli da procurare"
         notifica("Postilla – Report del giorno", testo)
