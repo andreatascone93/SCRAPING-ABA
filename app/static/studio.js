@@ -9,12 +9,6 @@ const OPZ_PDF = { standardFontDataUrl: '/static/pdfjs/standard_fonts/', wasmUrl:
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const R = $('#studio');
 const UID = R.dataset.uid, HA_IT = R.dataset.haIt === '1';
-// Taccuino sganciato (iPad come secondo schermo del Mac, Sidecar):
-// - SOLO: questa finestra, sull'iPad, mostra solo il foglio degli appunti e segue la pagina del PDF letto sul Mac;
-// - sganciato: la finestra del Mac mostra solo il PDF, perché il foglio è sull'iPad.
-const SOLO = new URLSearchParams(location.search).get('solo') === 'foglio';
-let sganciato = false;
-if (SOLO) R.classList.add('solo-foglio');
 const VERSIONI = { or: R.dataset.vOr || '', it: R.dataset.vIt || '' };
 const FW = 600, FSEG = 780;             // foglio: larghezza logica e altezza di un "pezzo" (Allunga ne aggiunge uno)
 const PEN = ['#1d1d1f', '#1f4fbf', '#c62828', '#1b7a4a'];
@@ -34,10 +28,8 @@ const stage = $('#stage'), pw = $('#pw'), boxPdf = $('#pdf'), sheet = $('#sheet'
 const P = Object.assign({ tool: 'pen', col: { pen: 0, hl: 0 }, size: { pen: 1, hl: 1 }, dito: false, sw: 0, affianca: false, foglio: false },
   (() => { try { return JSON.parse(localStorage.getItem(PREF) || '{}') || {}; } catch (e) { return {}; } })());
 const salvaPref = () => {
-  if (SOLO) return;                       // il taccuino sull'iPad non cambia le preferenze del Mac (stesso archivio)
   try { localStorage.setItem(PREF, JSON.stringify(P)); } catch (e) { /* niente spazio: pazienza */ }
 };
-if (SOLO) Object.assign(P, { foglio: true, affianca: false });
 if (P.tool === 'ast') P.tool = 'pen';             // l'asterisco vale per un tocco solo
 
 /* ---------- stato ---------- */
@@ -148,28 +140,14 @@ function mostra(sf) {
   if (vivo && vivo.sf === sf) { c.setTransform(sf.k * sf.d, 0, 0, sf.k * sf.d, 0, 0); tratto(c, vivo.s, vivo.prev); }
 }
 const pianifica = sf => { if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; mostra(sf); }); };
-// Sul Mac il trackpad e il mouse sfogliano e spostano la pagina; scrive la Pencil (anche via Sidecar),
+// Sul Mac il trackpad e il mouse sfogliano e spostano la pagina; scrive la Pencil,
 // oppure anche il mouse se è attivo «scrive anche il dito».
-const puoScrivere = e => e.pointerType === 'pen' || (P.tool === 'ast' && e.pointerType === 'mouse' && e.button === 0) || (e.pointerType === 'mouse' && e.button === 0 && (pennaMacOra() || P.dito))
+const puoScrivere = e => e.pointerType === 'pen' || (P.tool === 'ast' && e.pointerType === 'mouse' && e.button === 0) || (e.pointerType === 'mouse' && e.button === 0 && P.dito)
   || (e.pointerType === 'touch' && P.dito && tocchi.size <= 1);
 // Sull'iPad la Pencil arriva in modo affidabile dagli eventi "touch" (touchType 'stylus', con la forza):
 // gli eventi "pointer" della Pencil a volte si perdono (per esempio con Scribble attivo) e il tratto resta a metà.
 const STILO_TOUCH = typeof Touch !== 'undefined' && 'touchType' in Touch.prototype;
-// Sul Mac (anche con l'iPad come schermo, Sidecar) la Pencil arriva come un mouse senza pressione:
-// la finestra dell'app la legge dagli eventi del Mac e la consegna qui con window.__penna().
-// Con Sidecar i valori sono bassi e stretti (circa 0,04-0,1): li riporto su tutta la scala rispetto
-// alla pressione più forte vista finora, così premere piano e premere forte si vedono davvero.
-let pennaMac = null, pennaMax = 0.09, pennaMacVicina = false;
-window.__penna = (p, tx, ty, tipo) => {
-  ultimaPenna = performance.now();
-  if (tipo === 24) { pennaMacVicina = tx > 0; return; }               // la Pencil si avvicina (1) o si allontana (0)
-  if (p > pennaMax) pennaMax = Math.min(1, p);
-  pennaMac = { p: Math.max(0.12, Math.min(1, Math.pow(p / pennaMax, 1.4))), t: performance.now(), grezza: p };
-  if (tipo === 2 && vivo && vivo.tipo === 'mouse') termina(vivo.id);   // la penna si è alzata: chiudo il tratto
-};
-const pennaMacOra = () => pennaMacVicina || (pennaMac && performance.now() - pennaMac.t < 250);
-const pressione = e => e.pointerType === 'pen' ? Math.max(0.12, Math.min(1, e.pressure || 0.5))
-  : (e.pointerType === 'mouse' && pennaMac && performance.now() - pennaMac.t < 250) ? pennaMac.p : 0.5;
+const pressione = e => e.pointerType === 'pen' ? Math.max(0.12, Math.min(1, e.pressure || 0.5)) : 0.5;
 function coord(sf, x, y, pr) {
   const r = sf.el.getBoundingClientRect();
   return [Math.round((x - r.left) / sf.k * 10) / 10, Math.round((y - r.top) / sf.k * 10) / 10, Math.round(pr * 100) / 100];
@@ -211,7 +189,7 @@ function termina(id) {
     const { sf, s } = vivo, key = sf.chiave(); vivo = null;
     if (s.p.length) { imposta(key, tratti(key).concat([s])); azione({ key, add: [s], via: [] }); }
     disegnaBase(sf); segni();
-    if (nTratti++ < 6) { const pr = s.p.map(q => q[2]); diag('tratto', { via: id.slice(0, 2), punti: s.p.length, dove: key, pmin: Math.min(...pr), pmax: Math.max(...pr), mac: pennaMac ? pennaMac.grezza : null, macmax: pennaMax }); }
+    if (nTratti++ < 6) { const pr = s.p.map(q => q[2]); diag('tratto', { via: id.slice(0, 2), punti: s.p.length, dove: key, pmin: Math.min(...pr), pmax: Math.max(...pr) }); }
   } else if (gomma && gomma.id === id) {
     if (gomma.via.length) azione({ key: gomma.key, add: [], via: gomma.via });
     gomma = null;
@@ -325,7 +303,7 @@ const nodi = new Map();                                  // id -> { ast, el, cv,
 const SVG_AST = () => $('.tb.ast svg').outerHTML;
 const postitDi = n => Object.entries(D.postit || {}).filter(([, v]) => !v.via && v.pagina === n).sort((a, b) => a[1].y - b[1].y);
 const quantiPostit = () => Object.values(D.postit || {}).filter(v => !v.via).length;
-const inVerticale = () => !SOLO && stage.clientWidth < stage.clientHeight;
+const inVerticale = () => stage.clientWidth < stage.clientHeight;
 const altezzaBasso = H => Math.round(Math.max(180, Math.min(H * 0.7, (P.pb || 1 / 3) * H)));
 const pannelloBasso = () => !!aperto && inVerticale();
 function nuovoAsterisco(q) {
@@ -422,7 +400,7 @@ function eliminaPostit(id) {
   avviso('Post-it eliminato', 6000, ['Annulla', () => { D.postit[id] = Object.assign({}, prima, { t: Date.now() }); cambiato('n|' + id); apriPostit(id); segni(); }]);
 }
 function posizionaPostit(m = misure()) {
-  if (SOLO || pagina < 0) return;
+  if (pagina < 0) return;
   const lista = postitDi(pagina), qui = new Set(lista.map(([id]) => id));
   for (const [id, n] of nodi) if (!qui.has(id)) { n.ast.remove(); n.el.remove(); nodi.delete(id); }
   if (aperto && !qui.has(aperto)) aperto = null;
@@ -465,9 +443,9 @@ function posizionaPostit(m = misure()) {
 /* ---------- impaginazione: pagina, ingrandimento, foglio ---------- */
 let animT = 0;
 function senzaAnimazione() { R.classList.add('trascina'); clearTimeout(animT); animT = setTimeout(() => R.classList.remove('trascina'), 140); }
-function larghezzaFoglio(W) { if (SOLO) return W; const def = W < 700 ? 0.88 : 0.44; return Math.min(W * 0.94, Math.max(Math.min(300, W * 0.9), (P.sw || def) * W)); }
+function larghezzaFoglio(W) { const def = W < 700 ? 0.88 : 0.44; return Math.min(W * 0.94, Math.max(Math.min(300, W * 0.9), (P.sw || def) * W)); }
 function misure() {
-  const W = stage.clientWidth, H = stage.clientHeight, pad = W < 700 ? 10 : 22, fw = larghezzaFoglio(W), aperto = SOLO || (!!P.foglio && !sganciato);
+  const W = stage.clientWidth, H = stage.clientHeight, pad = W < 700 ? 10 : 22, fw = larghezzaFoglio(W), aperto = !!P.foglio;
   const spazio = aperto && P.affianca ? W - fw : W;
   const s0 = Math.max(0.05, Math.min((spazio - pad * 2) / dim.w, (H - pad * 2) / dim.h));
   const basso = pannelloBasso() ? altezzaBasso(H) : 0;   // iPad in verticale: il post-it aperto copre l'ultimo terzo
@@ -708,8 +686,6 @@ function segni() {
   $('#ling-d').hidden = !tratti('s:' + pagina).length;
 }
 function ricordaUltima() {
-  if (SOLO) return;                       // la pagina la decide il Mac
-  segnalaPagina();
   focusPagina();
   const u = D.ultima;
   if (u && u.pagina === pagina && u.versione === ver) return;
@@ -746,7 +722,6 @@ $('#allunga').onclick = () => {
   shb.scrollTo({ top: paper.offsetHeight, behavior: 'smooth' });
 };
 function foglio(aperto) {
-  if (SOLO) return;
   P.foglio = aperto; salvaPref();
   $('#foglio').setAttribute('aria-pressed', String(aperto)); sheet.inert = !aperto;
   impagina();
@@ -1296,25 +1271,6 @@ $('#f-velo').addEventListener('pointerdown', e => e.stopPropagation());
 function registraOperaio() {
   if (!window.__sulMac && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* WebView del Mac: niente copie senza rete */ });
 }
-// Il Mac dice al taccuino sull'iPad quale pagina sta leggendo (e viceversa il Mac sa se il foglio è sganciato).
-function segnalaPagina() {
-  const api = window.pywebview && window.pywebview.api;
-  if (api && api.pagina_mac && pagina >= 0) api.pagina_mac(UID, pagina).catch(() => { /* */ });
-}
-window.__segui = n => { if (SOLO && pronto && n !== pagina) vaiA(n); };
-function chiediPagina() {                 // il foglio sull'iPad parte dalla pagina che il Mac sta leggendo
-  const api = window.pywebview && window.pywebview.api;
-  if (!SOLO || !pronto || !api || !api.pagina_attuale) return;
-  api.pagina_attuale().then(r => { if (r && r.uid === UID) window.__segui(+r.pagina || 0); }).catch(() => { /* */ });
-}
-window.addEventListener('pywebviewready', chiediPagina);
-window.__sganciato = si => {
-  if (SOLO || si === sganciato) return;
-  sganciato = si; R.classList.toggle('sganciato', si);
-  if (!si) aggiornaDalMac();              // riagganciato: prendo quello che ho scritto sull'iPad
-  if (pronto) impagina();
-  if (si) segnalaPagina();
-};
 async function avvia() {
   disegnaColori(); tocco();
   $('#dito').checked = !!P.dito;
@@ -1342,21 +1298,18 @@ async function avvia() {
   await vaiA(Math.max(0, Math.min(npag - 1, +u.pagina || 0)), true);
   fasi.pagina = 'fatta'; clearTimeout(sentinella);
   nascondiMessaggio();
-  chiediPagina();
-  if (!SOLO) {                            // la lettura cronometrata è del Mac, non del foglio sull'iPad
-    fRipristina();
-    fCopertura().then(() => {
-      if (new URLSearchParams(location.search).get('completa') !== '1' || !daCompletare() || (F && F.stato !== 'finita')) return;
-      vaiA(COP.mancanti[0]);
-      avviso(`${leManca(COP.mancanti)}. Tocca «Completa lettura» quando inizi.`, 7000, ['Completa lettura', avviaLettura]);
-    });
-  }
+  fRipristina();
+  fCopertura().then(() => {
+    if (new URLSearchParams(location.search).get('completa') !== '1' || !daCompletare() || (F && F.stato !== 'finita')) return;
+    vaiA(COP.mancanti[0]);
+    avviso(`${leManca(COP.mancanti)}. Tocca «Completa lettura» quando inizi.`, 7000, ['Completa lettura', avviaLettura]);
+  });
   if (HA_IT && !docs[altra(ver)]) {            // l'altra versione, in sottofondo: così il tasto IT/EN è immediato
     const a = altra(ver);
     apriPdf(a, { zitto: true }).then(doc => { if (!docs[a]) docs[a] = doc; rendiPresto(); }).catch(() => { /* la apro quando serve */ });
   }
   try {
-    if (!SOLO && !localStorage.getItem('aba-studio-visto')) {
+    if (!localStorage.getItem('aba-studio-visto')) {
       localStorage.setItem('aba-studio-visto', '1');
       setTimeout(() => avviso('Scrivi con la Pencil (o col mouse). Il foglio degli appunti si apre con la linguetta a destra.', 6000), 500);
     }
