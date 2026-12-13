@@ -166,6 +166,38 @@ class Lettura(unittest.TestCase):
         self.c.put("/api/lettura", json=self.sessione(d, lingua="fr", sid=f"l-{ms(d)}-zz"))
         self.assertIsNone(lettura.tutte()[f"l-{ms(d)}-zz"]["lingua"])
 
+    def test_completa_lettura(self):
+        self.assertEqual(lettura.intervalli([4, 5, 6, 9]), "pagine 5–7 e 10")
+        self.assertEqual(lettura.intervalli([2]), "pagina 3")
+        d = datetime(2026, 12, 10, 9)
+        # prima lettura: pagine 1-4 di 10, bibliografia dalla 9 (ultima utile = indice 7)
+        self.c.put("/api/lettura", json=self.sessione(d, finito=False, pagina_max=3, npag=10, ultima_utile=7, sid=f"l-{ms(d)}-p1"))
+        c = self.c.get(f"/api/lettura/copertura/{self.uid}").json()
+        self.assertEqual(c["mancanti"], [4, 5, 6, 7])
+        self.assertFalse(c["completo"])
+        dc = lettura.da_completare()
+        self.assertEqual(len(dc), 1)
+        self.assertEqual(dc[0]["testo_mancanti"], "pagine 5–8")
+        self.assertEqual(dc[0]["perc"], 50)
+        r = self.c.get("/studio/dati")
+        self.assertIn("Da completare", r.text)
+        self.assertIn(f"/studio/{self.uid}?completa=1", r.text)
+        self.assertIn("Ti mancano le pagine 5–8", r.text)
+        # completamento: legge solo le pagine 5-8 (salta la bibliografia)
+        d2 = d + timedelta(days=1)
+        self.c.put("/api/lettura", json=self.sessione(d2, finito=True, pagina_inizio=4, pagina_max=7, npag=10, ultima_utile=7,
+                                                      pagine_viste=[4, 5, 6, 7], completa=True, sid=f"l-{ms(d2)}-p2"))
+        c = self.c.get(f"/api/lettura/copertura/{self.uid}").json()
+        self.assertTrue(c["completo"])
+        self.assertEqual(lettura.da_completare(), [])
+        r = self.c.get("/studio/dati")
+        self.assertNotIn("Da completare", r.text)
+        self.assertIn("poi completato", r.text)
+        # anche senza «finito», le pagine sommate bastano
+        self.assertTrue(lettura.copertura(self.uid, [dict(lettura.tutte()[f"l-{ms(d)}-p1"]),
+                                                     dict(lettura.tutte()[f"l-{ms(d2)}-p2"], finito=False)])["completo"])
+        self.assertEqual(self.c.get("/api/lettura/copertura/sconosciuto").status_code, 404)
+
     def test_pagine(self):
         r = self.c.get("/studio/dati")
         self.assertEqual(r.status_code, 200)

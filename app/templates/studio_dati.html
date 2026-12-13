@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}I tuoi dati di lettura · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/studio.css?v=7">
+<link rel="stylesheet" href="/static/studio.css?v=12">
 <link rel="stylesheet" href="/static/tema.css?v=5">
 <div class="pagina dl">
   <div class="intestazione">
@@ -57,6 +57,25 @@
   </section>
 
   <div class="dl-griglia">
+    {% if r.da_completare %}
+    <section class="dl-card largo" aria-labelledby="t-comp">
+      <div class="dl-testa">
+        <div><h2 id="t-comp">Da completare</h2>
+          <p>Articoli che hai letto solo in parte. «Completa lettura» apre l'articolo alla prima pagina che ti manca: leggi quelle e l'articolo risulta letto per intero. La bibliografia non serve.</p></div>
+      </div>
+      <div class="dl-letture">
+        {% for x in r.da_completare %}
+        <div class="dl-lettura dl-comp">
+          <div class="cosa"><b>{{ x.titolo }}</b>
+            <span>{{ 'Ti manca la' if x.mancanti|length == 1 else 'Ti mancano le' }} {{ x.testo_mancanti }} · letto il {{ x.perc }}% · ultima volta {{ giorno_breve(x.quando) }}</span>
+            <span class="barra-pag" aria-hidden="true">{% for n in range(x.ultima + 1) %}<i class="{{ 'ok' if n in x.lette }}"></i>{% endfor %}</span></div>
+          <a class="btn primario" href="/studio/{{ x.uid }}?completa=1">{{ icon('play') }}Completa lettura</a>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
     <section class="dl-card largo" aria-labelledby="t-freq">
       <div class="dl-testa">
         <div><h2 id="t-freq">Quanto leggi, settimana per settimana</h2>
@@ -193,7 +212,7 @@
         <a class="dl-lettura" href="/studio/{{ s.uid }}">
           <div class="cosa"><b>{{ s.titolo }}</b>
             <span>{{ giorno_breve(s.quando) }} · in {{ 'italiano' if s.lingua == 'it' else 'inglese' }}{% if s.versione == 'it' %} (ITA_){% endif %} ·
-              {% if s.finito %}finito{% else %}fino a pagina {{ s.pagina_max + 1 }} di {{ s.npag }}{% endif %}</span></div>
+              {% if s.completa %}completamento · {% endif %}{% if s.finito %}finito{% elif s.uid in r.completi %}fino a pagina {{ s.pagina_max + 1 }} di {{ s.npag }}, poi completato{% else %}fino a pagina {{ s.pagina_max + 1 }} di {{ s.npag }}{% endif %}</span></div>
           <div class="dati">
             <span><b>{{ tempo(s.lettura) }}</b>lettura</span>
             <span><b>{{ numero(s.ppm) }}</b>parole/min</span>

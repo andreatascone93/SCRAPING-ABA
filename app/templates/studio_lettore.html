@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ a.titolo }} · Studio</title>
 <link rel="stylesheet" href="/static/style.css?v=11">
-<link rel="stylesheet" href="/static/studio.css?v=11">
+<link rel="stylesheet" href="/static/studio.css?v=12">
 <link rel="stylesheet" href="/static/tema.css?v=5">
 <style>@media (max-width: 1100px) { #bibliografia span { display: none; } }</style>
 <script>
@@ -47,7 +47,7 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
     </div>
     {% endif %}
     <div class="focus" id="focus">
-      <button type="button" class="fbtn" id="f-avvia" title="Misura il tempo di lettura, le pause e le parole al minuto"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8Z"/></svg>Avvia lettura</button>
+      <button type="button" class="fbtn" id="f-avvia" title="Misura il tempo di lettura, le pause e le parole al minuto"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8Z"/></svg><span id="f-avvia-t">Avvia lettura</span></button>
       <div class="fcrono" id="f-crono" hidden role="timer" aria-label="Tempo di lettura"><span class="pall" aria-hidden="true"></span><span id="f-tempo">0:00</span>
         <button type="button" id="f-pausa" aria-label="Pausa" title="Pausa (conta come interruzione)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
         <button type="button" id="f-fine" aria-label="Termina la lettura" title="Termina la lettura"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
@@ -126,6 +126,6 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
 try { fetch('/api/studio/registro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', keepalive: true,
   body: JSON.stringify({ evento: 'pagina', uid: document.getElementById('studio').dataset.uid, operaio: !!(navigator.serviceWorker && navigator.serviceWorker.controller), mac: !!window.__sulMac }) }).catch(() => {}); } catch (e) { /* */ }
 </script>
-<script type="module" src="/static/studio.js?v=15"></script>
+<script type="module" src="/static/studio.js?v=16"></script>
 </body>
 </html>

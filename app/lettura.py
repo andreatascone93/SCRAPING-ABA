@@ -11,7 +11,13 @@ Una sessione:
      "inizio": <ms>, "fine": <ms>|null, "stato": "lettura"|"pausa"|"finita",
      "pause": [{"da": <ms>, "a": <ms>|null, "motivo": "pausa"|"uscita"}],
      "pagina_inizio": 0, "pagina_max": 7, "npag": 12, "finito": true,
-     "parole": 5230, "parole_doc": 7400, "lingua": "en"|"it"|null, "chiusa": "io"|"automatico"}
+     "parole": 5230, "parole_doc": 7400, "lingua": "en"|"it"|null, "chiusa": "io"|"automatico",
+     "pagine_viste": [0, 1, 2], "ultima_utile": 9, "completa": false}
+
+`pagine_viste` sono le pagine aperte durante la lettura (le sessioni vecchie non ce l'hanno: vale
+l'intervallo da pagina_inizio a pagina_max). `ultima_utile` è l'ultima pagina col testo dell'articolo,
+prima della bibliografia: per dire che un articolo è letto per intero bastano le pagine fino a lì.
+`completa` segna una lettura avviata con «Completa lettura», per le pagine che mancavano.
 
 `parole` sono le parole delle pagine lette (da quella d'inizio alla più avanzata), senza la
 bibliografia, contate dal lettore sul PDF che si stava leggendo: originale o italiano.
@@ -104,6 +110,9 @@ def controlla(s) -> dict:
         "parole": _intero(s.get("parole"), "parole", 0, 10**7, nullo=True),
         "parole_doc": _intero(s.get("parole_doc"), "parole", 0, 10**7, nullo=True),
         "lingua": s.get("lingua") if s.get("lingua") in LINGUE else None,
+        "pagine_viste": sorted({_intero(x, "pagina", 0, 5000) for x in (s.get("pagine_viste") or [])[:5000]}) or None,
+        "ultima_utile": _intero(s.get("ultima_utile"), "pagina", 0, 5000, nullo=True),
+        "completa": bool(s.get("completa")),
         "chiusa": "automatico" if s.get("chiusa") == "automatico" else "io",
     }
 
@@ -129,6 +138,67 @@ def salva(corpo) -> dict:
             tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
             tmp.replace(f)
         return d.get(s["id"]) or s
+
+
+# --------------------------------------------------------------------------- #
+# Pagine lette di ogni articolo: cosa manca per finirlo
+# --------------------------------------------------------------------------- #
+
+def pagine_di(s: dict) -> set:
+    if s.get("pagine_viste"):
+        return set(s["pagine_viste"])
+    return set(range(s.get("pagina_inizio") or 0, (s.get("pagina_max") or 0) + 1))
+
+
+def intervalli(pagine) -> str:
+    """[4, 5, 6, 9] -> 'pagine 5–7 e 10' (numerate da 1)."""
+    pagine = sorted(pagine)
+    if not pagine:
+        return ""
+    pezzi, da = [], pagine[0]
+    for a, b in zip(pagine, pagine[1:] + [None]):
+        if b != a + 1:
+            pezzi.append(f"{da + 1}" if da == a else f"{da + 1}–{a + 1}")
+            da = b
+    testo = pezzi[0] if len(pezzi) == 1 else ", ".join(pezzi[:-1]) + " e " + pezzi[-1]
+    return ("pagina " if len(pagine) == 1 else "pagine ") + testo
+
+
+def copertura(uid: str, sessioni: list | None = None) -> dict:
+    """Pagine lette di un articolo, sommando tutte le letture finite, e pagine che mancano."""
+    if sessioni is None:
+        sessioni = [s for s in tutte().values() if s.get("uid") == uid and s.get("stato") == "finita"]
+    sessioni = [s for s in sessioni if s.get("uid") == uid]
+    if not sessioni:
+        return {"uid": uid, "letture": 0, "npag": 0, "lette": [], "mancanti": [], "completo": False}
+    npag = max(s.get("npag") or 0 for s in sessioni)
+    utili = [s["ultima_utile"] for s in sessioni if s.get("ultima_utile") is not None]
+    ultima = min(min(utili) if utili else npag - 1, npag - 1)
+    lette = set().union(*(pagine_di(s) for s in sessioni))
+    mancanti = sorted(set(range(0, ultima + 1)) - lette)
+    completo = any(s.get("finito") for s in sessioni) or not mancanti
+    if completo:
+        mancanti = []
+    return {"uid": uid, "letture": len(sessioni), "npag": npag, "ultima": ultima, "lette": sorted(lette),
+            "mancanti": mancanti, "completo": completo, "testo_mancanti": intervalli(mancanti),
+            "ultima_volta": max(s["inizio"] for s in sessioni)}
+
+
+def da_completare() -> list:
+    """Gli articoli letti a metà, dal più recente."""
+    per_uid: dict = {}
+    for s in tutte().values():
+        if s.get("stato") == "finita" and misure(s)["lettura"] >= 30:
+            per_uid.setdefault(s["uid"], []).append(s)
+    out = []
+    for uid, ss in per_uid.items():
+        c = copertura(uid, ss)
+        a = lib.articolo(uid)
+        if c["completo"] or not a:
+            continue
+        out.append({**c, "titolo": a.get("title") or "Senza titolo", "quando": _giorno(c["ultima_volta"]),
+                    "perc": round(len([p for p in c["lette"] if p <= c["ultima"]]) / (c["ultima"] + 1) * 100)})
+    return sorted(out, key=lambda x: -x["ultima_volta"])
 
 
 # --------------------------------------------------------------------------- #
@@ -318,6 +388,8 @@ def riepilogo(oggi: date | None = None, settimane: int = 12, lingua: str | None 
         "ore_totali": sum(r["lettura"] for r in righe) / 3600,
         "parole_totali": sum(r["parole"] or 0 for r in righe),
         "sessioni": list(reversed(righe[-15:])),
+        "da_completare": [x for x in da_completare() if not lingua or any(r["uid"] == x["uid"] for r in righe)],
+        "completi": {uid for uid in {r["uid"] for r in righe} if copertura(uid)["completo"]},
     }
 
 
