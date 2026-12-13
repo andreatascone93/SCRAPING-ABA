@@ -13,6 +13,18 @@ function menuLaterale() {
   const chiuso = document.documentElement.classList.toggle("menu-chiuso");
   try { localStorage.setItem("menuChiuso", chiuso ? "1" : "0"); } catch (e) {}
 }</script>
+<script>
+/* Sul Mac (finestra dell'app, 127.0.0.1) niente service worker: serve solo all'iPad per studiare senza rete.
+   Nella finestra del Mac si inceppava e lasciava il lettore fermo su «Apro il PDF…»: qui lo tolgo, con le sue copie. */
+window.__sulMac = ['127.0.0.1', 'localhost'].includes(location.hostname);
+if (window.__sulMac && 'serviceWorker' in navigator) {
+  const comandava = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.getRegistrations().then(rr => Promise.all(rr.map(r => r.unregister()))).then(() => {
+    if (window.caches) caches.keys().then(kk => kk.forEach(k => { if (k.startsWith('aba-')) caches.delete(k); })).catch(() => {});
+    try { if (comandava && !sessionStorage.getItem('sw-tolto')) { sessionStorage.setItem('sw-tolto', '1'); location.reload(); } } catch (e) { /* */ }
+  }).catch(() => {});
+}
+</script>
 <link rel="icon" href="/static/icona.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icona_1024.png">

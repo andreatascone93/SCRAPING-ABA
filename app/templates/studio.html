@@ -178,7 +178,7 @@
     $$('.st-box').forEach(c => { const b = c.querySelector('.st-qui'); if (b) b.hidden = !qui.has(c.dataset.uid); });
     const bq = $('[data-f="qui"]'); if (bq && qui.size) { bq.hidden = false; $('#n-qui').textContent = qui.size; }
   }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  if (!window.__sulMac && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
   // Sull'iPad, in Safari e non ancora sulla schermata Home: spiega come aggiungerla
   const iPad = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (iPad && navigator.standalone === false) $('#st-installa').classList.remove('nascosto');
