@@ -56,13 +56,15 @@ def scegli_schermo(nomi: list[str]) -> int | None:
     return None
 
 
-def percorso_taccuino(pagina: str) -> str:
-    """Da quale pagina parte il tasto → cosa aprire sull'iPad.
-    Da un articolo (scheda, lettura, Studio) apre quell'articolo nello Studio; altrimenti lo scaffale."""
-    m = re.match(r"^/(?:articolo|lettura|studio)/([A-Za-z0-9_-]+)", pagina or "")
-    if m and m.group(1) not in ("miniatura",):
-        return f"/studio/{m.group(1)}"
-    return "/studio"
+def uid_da(pagina: str) -> str | None:
+    """L'articolo aperto nello Studio del Mac (/studio/<uid>), se c'è."""
+    m = re.match(r"^/studio/([A-Za-z0-9_-]+)/?$", pagina or "")
+    return m.group(1) if m and m.group(1) != "miniatura" else None
+
+
+def percorso_taccuino(uid: str) -> str:
+    """Sull'iPad va solo il foglio degli appunti di quell'articolo: il PDF resta sul Mac."""
+    return f"/studio/{uid}?solo=foglio"
 
 
 def _sul_main(fn, attesa: float = 3.0):
@@ -96,6 +98,33 @@ def _finestra_aperta() -> bool:
     return _finestra is not None and _finestra in webview.windows
 
 
+_segue = {"uid": None, "pagina": 0}   # l'articolo e la pagina che il Mac sta leggendo
+_uid_taccuino = None                 # l'articolo del foglio aperto sull'iPad
+
+
+def _js(finestra, codice: str) -> None:
+    try:
+        finestra.run_js(codice)
+    except Exception as x:   # noqa: BLE001
+        registra("errore", dove="js", errore=str(x))
+
+
+def _al_mac(codice: str) -> None:
+    """Esegue `codice` nelle finestre dell'app sul Mac (tutte tranne il taccuino)."""
+    import webview
+    for w in list(webview.windows):
+        if w is not _finestra:
+            _js(w, codice)
+
+
+def _quando_chiuso() -> None:
+    global _finestra, _uid_taccuino
+    _finestra = None
+    _uid_taccuino = None
+    registra("chiuso")
+    _al_mac("window.__sganciato&&window.__sganciato(false)")   # il foglio torna accanto al PDF
+
+
 class Ponte:
     """I comandi che le pagine dell'app chiamano con window.pywebview.api.*"""
 
@@ -112,34 +141,56 @@ class Ponte:
         return {"collegato": i is not None, "nome": nomi[i] if i is not None else "",
                 "aperto": _finestra_aperta(), "qui": self.ruolo}
 
-    def apri_su_ipad(self, pagina: str = "/studio") -> dict:
-        global _finestra
+    def pagina_mac(self, uid: str, pagina: int) -> dict:
+        """Lo Studio sul Mac ha cambiato pagina (o articolo): il foglio sull'iPad lo segue."""
+        global _uid_taccuino
+        if self.ruolo != "mac":
+            return {"ok": False}
+        _segue.update(uid=uid, pagina=int(pagina))
+        if not _finestra_aperta():
+            return {"ok": True, "sganciato": False}
+        if uid != _uid_taccuino:
+            _uid_taccuino = uid
+            _finestra.load_url(self.base_url + percorso_taccuino(uid))
+        else:
+            _js(_finestra, f"window.__segui&&window.__segui({int(pagina)})")
+        return {"ok": True, "sganciato": True}
+
+    def pagina_attuale(self) -> dict:
+        """Il foglio sull'iPad, appena pronto, chiede quale pagina sta leggendo il Mac."""
+        return dict(_segue)
+
+    def apri_su_ipad(self, pagina: str = "") -> dict:
+        global _finestra, _uid_taccuino
         import webview
+        uid = uid_da(pagina) or _segue["uid"]
+        if not uid:
+            return {"ok": False, "messaggio": "Apri prima un articolo nello Studio: sull'iPad va il suo foglio degli appunti."}
         nomi = nomi_schermi()
         i = scegli_schermo(nomi)
         if i is None:
             return {"ok": False, "messaggio": "Non vedo l'iPad come schermo del Mac. "
                     "Collegalo da Centro di Controllo → Duplica schermo → il tuo iPad (come schermo separato)."}
-        url = self.base_url + percorso_taccuino(pagina)
+        url = self.base_url + percorso_taccuino(uid)
+        _uid_taccuino = uid
         if _finestra_aperta():
             _finestra.load_url(url)
             _sul_main(lambda: _finestra.native.makeKeyAndOrderFront_(None))
             registra("riapri", url=url)
-            return {"ok": True, "messaggio": "Aperto sull'iPad"}
-        schermi = webview.screens
-        s = schermi[i] if i < len(schermi) else None
-        kw = {"screen": s, "width": int(s.width), "height": int(s.height)} if s else {}
-        _finestra = webview.create_window(TITOLO, url, background_color="#f6f5f2", text_select=False,
-                                          frameless=True, easy_drag=False, js_api=Ponte("ipad", self.base_url), **kw)
-        _finestra.events.closed += lambda: registra("chiuso")
-        registra("apri", url=url, schermo=nomi[i], schermi=nomi)
-        return {"ok": True, "messaggio": "Aperto sull'iPad"}
+        else:
+            schermi = webview.screens
+            s = schermi[i] if i < len(schermi) else None
+            kw = {"screen": s, "width": int(s.width), "height": int(s.height)} if s else {}
+            _finestra = webview.create_window(TITOLO, url, background_color="#f6f5f2", text_select=False,
+                                              frameless=True, easy_drag=False, js_api=Ponte("ipad", self.base_url), **kw)
+            _finestra.events.closed += _quando_chiuso
+            registra("apri", url=url, schermo=nomi[i], schermi=nomi)
+        _al_mac("window.__sganciato&&window.__sganciato(true)")
+        return {"ok": True, "messaggio": "Il foglio degli appunti è sull'iPad"}
 
     def chiudi_ipad(self) -> dict:
-        global _finestra
         f = _finestra
         if f is not None:
-            _finestra = None
             registra("chiudi", da=self.ruolo)
             threading.Thread(target=f.destroy, daemon=True).start()
         return {"ok": True}
