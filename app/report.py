@@ -284,6 +284,13 @@ def esegui(notifiche: bool = True) -> dict:
         log.exception("Nuovo tentativo sui PDF mancanti non riuscito")
         report["pdf_trovati"] = []
     percorso = salva_report(report)
+    # Divulgazione: il primo report della settimana prepara i tre post per Instagram
+    divulga = None
+    try:
+        import divulgazione
+        divulga = divulgazione.prepara_se_serve(log=log)
+    except Exception:
+        log.exception("Post per Instagram non preparati")
 
     tutto_ko = elenco and len(errori) == len(elenco)
     with _db() as con:
@@ -302,6 +309,8 @@ def esegui(notifiche: bool = True) -> dict:
             testo += f" · {n_temi} nei temi che segui"
         if n_pdf := len(report["pdf_trovati"]):
             testo += f" · {n_pdf} PDF trovati per articoli da procurare"
+        if divulga and divulga.get("post"):
+            testo += " · post per Instagram della settimana pronti"
         notifica("Postilla – Report del giorno", testo)
     log.info("Report scritto in %s (%d nuovi, %d errori)", percorso, len(nuovi), len(errori))
     return {"percorso": str(percorso), "nuovi": len(nuovi), "errori": errori, "riviste": len(elenco)}

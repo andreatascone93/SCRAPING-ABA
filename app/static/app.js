@@ -74,7 +74,7 @@ function seguiLavoro(id, box, { indeterminato = false, suggerimento = "" } = {})
 // Attività dell'agente: indicatore nella barra laterale e avvisi quando un lavoro finisce
 // ---------------------------------------------------------------------------
 const ATTIVITA = { timer: null, avviata: false, attivi: 0 };
-const TIPI_AVVISO = ["riassunto", "traduzione", "traduzione_pdf", "scheda", "domanda", "bibliografia", "bibliografia_aggiungi"];
+const TIPI_AVVISO = ["riassunto", "traduzione", "traduzione_pdf", "scheda", "domanda", "bibliografia", "bibliografia_aggiungi", "divulgazione"];
 
 function notificati() {
   try { return JSON.parse(localStorage.getItem("aba_notificati") || "[]"); } catch (e) { return []; }

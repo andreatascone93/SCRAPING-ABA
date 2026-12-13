@@ -1,0 +1,218 @@
+"""Divulgazione: tre caroselli a settimana per Instagram (motore simulato, niente rete).
+
+Si lancia con:  ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest tests.test_divulgazione
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from unittest import mock
+
+os.environ["ABA_MOTORE_SIMULATO"] = "1"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "test"))
+
+import accesso  # noqa: E402
+import attivita  # noqa: E402
+import divulgazione as dv  # noqa: E402
+import impostazioni  # noqa: E402
+import libreria as lib  # noqa: E402
+import liste  # noqa: E402
+import motori  # noqa: E402
+import report  # noqa: E402
+import studio  # noqa: E402
+from aiuti import fai_pdf  # noqa: E402
+
+try:
+    import httpx  # noqa: F401
+    from fastapi.testclient import TestClient
+    import server
+except ImportError:  # pragma: no cover
+    TestClient = None
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 100
+
+
+@unittest.skipIf(TestClient is None, "serve httpx")
+class Divulgazione(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.radice = Path(self.tmp.name)
+        (self.radice / "Libreria").mkdir()
+        self.patch = [
+            mock.patch.object(impostazioni, "FILE", self.radice / "impostazioni.json"),
+            mock.patch.object(motori, "LOG", self.radice / "logs"),
+            mock.patch.object(attivita, "LOG", self.radice / "logs"),
+            mock.patch.object(attivita, "FILE", self.radice / "logs" / "attivita_ia.jsonl"),
+            mock.patch.object(lib, "LIBRERIA", self.radice / "Libreria"),
+            mock.patch.object(lib, "DB_PATH", self.radice / "dati" / "catalogo.db"),
+            mock.patch.object(report, "REPORT_DIR", self.radice / "Report"),
+            mock.patch.object(accesso, "trova_tailscale", lambda: None),
+            mock.patch.object(studio.shutil, "which", lambda nome: None),
+            mock.patch.dict(os.environ, {"ABA_SIMULATO_ATTESA": "0"}),
+        ]
+        for p in self.patch:
+            p.start()
+        impostazioni.salva({"report_attivo": False, "divulgazione_profilo": "aba.semplice"})
+        lib.allinea_catalogo()
+        pdf = self.radice / "a.pdf"
+        pdf.write_bytes(fai_pdf(["Vocal stereotypy"] + ["response interruption reduced vocal stereotypy " * 6] * 3))
+        c = lib.aggiungi_articolo(pdf, {"title": "Vocal stereotypy and RIRD", "year": 2024, "journal": "JABA",
+                                        "authors": ["Anna Rossi", "Bea Verdi"], "doi": "10.1/letto"})
+        self.uid = lib.leggi_meta(c)["id"]
+        self.letti = mock.patch.object(liste, "letti", lambda: [{**lib.articolo(self.uid), "finito": True}])
+        self.letti.start()
+        # report di ieri con tre novità (una senza abstract: non si usa)
+        (self.radice / "Report").mkdir()
+        ieri = (date.today() - timedelta(days=1)).isoformat()
+        art = [{"doi": f"10.2/n{i}", "title": f"Novità {i}", "authors": [{"given": "C", "family": f"Autore{i}"}],
+                "year": 2026, "rivista": "Behavior Analysis in Practice", "abstract": f"Abstract della novità {i}.",
+                "interessi": i == 2} for i in range(3)]
+        art.append({"doi": "10.2/vuoto", "title": "Senza abstract", "authors": [], "year": 2026, "rivista": "JABA", "abstract": ""})
+        (self.radice / "Report" / f"{ieri}.json").write_text(json.dumps({"data": ieri, "articoli": art}), encoding="utf-8")
+        self.c = TestClient(server.app)
+
+    def tearDown(self):
+        self.letti.stop()
+        for p in self.patch:
+            p.stop()
+        self.tmp.cleanup()
+
+    def aspetta(self, jid):
+        for _ in range(200):
+            s = self.c.get(f"/api/lavori/{jid}").json()
+            if s["stato"] != "in corso":
+                return s
+            time.sleep(0.05)
+        self.fail("lavoro non finito")
+
+    def prepara(self):
+        r = self.c.post("/api/divulgazione/prepara", json={})
+        s = self.aspetta(r.json()["lavoro"])
+        self.assertEqual(s["stato"], "fatto", s)
+        return dv.leggi(dv.settimana_di())
+
+    def test_candidati(self):
+        c = dv.candidati()
+        self.assertEqual(c[0]["fonte"], "letto")
+        self.assertEqual(c[1]["doi"], "10.2/n2")           # nei miei interessi: prima delle altre novità
+        self.assertNotIn("10.2/vuoto", [x["doi"] for x in c])
+        self.assertEqual(len(c), 4)
+
+    def test_prepara_e_pagina(self):
+        s = self.prepara()
+        self.assertEqual(len(s["post"]), 3)
+        p = s["post"][0]
+        self.assertEqual(p["stato"], "bozza")
+        self.assertTrue(p["gancio"] and len(p["slide"]) == 4 and p["didascalia"])
+        self.assertEqual(p["hashtag"], ["ABA", "autismo", "behavioranalysis"])     # senza # e senza doppioni
+        self.assertEqual(len({x["colore"] for x in s["post"]}), 3)
+        self.assertIn("letto", [x["articolo"]["fonte"] for x in s["post"]])
+        self.assertEqual(len(s["candidati"]), 1)
+        html = self.c.get("/divulgazione").text
+        self.assertIn("Divulgazione", html)
+        self.assertIn("Letto da te", html)
+        self.assertIn("divulgazione.js", html)
+        self.assertIn('"profilo": "aba.semplice"', html)
+        # nel registro dell'agente
+        self.assertTrue(any(v["tipo"] == "divulgazione" and v["stato"] == "fatto" for v in attivita.elenco(n=10)))
+
+    def test_testo_completo_per_gli_articoli_letti(self):
+        s = self.prepara()
+        letto = next(x for x in s["post"] if x["articolo"]["fonte"] == "letto")
+        nov = next(x for x in s["post"] if x["articolo"]["fonte"] == "novita")
+        self.assertEqual(letto["basato_su"], "testo completo")
+        self.assertEqual(nov["basato_su"], "solo abstract")
+
+    def test_modifica_e_stato(self):
+        s = self.prepara()
+        pid = s["post"][0]["id"]
+        r = self.c.post(f"/api/divulgazione/{s['id']}/{pid}", json={
+            "gancio": "  Nuovo   titolo ", "hashtag": "#uno, due #tre", "colore": "rosa",
+            "slide": [{"titolo": "A", "testo": "B"}, {"titolo": "", "testo": ""}]})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("#uno #due #tre", r.json()["da_copiare"])
+        self.assertIn("Fonte:", r.json()["da_copiare"])
+        p = dv.leggi(s["id"])["post"][0]
+        self.assertEqual((p["gancio"], p["colore"], len(p["slide"])), ("Nuovo titolo", "rosa", 1))
+        r = self.c.post(f"/api/divulgazione/{s['id']}/{pid}", json={"stato": "approvato"})
+        self.assertEqual(r.json()["stato"], "approvato")
+        self.assertEqual(self.c.post(f"/api/divulgazione/{s['id']}/{pid}", json={"stato": "boh"}).status_code, 400)
+        self.assertEqual(self.c.post(f"/api/divulgazione/{s['id']}/{pid}", json={"slide": []}).status_code, 400)
+        # rifare la settimana tiene i post approvati
+        r = self.c.post("/api/divulgazione/prepara", json={})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        dopo = dv.leggi(s["id"])["post"]
+        self.assertEqual(dopo[0]["id"], pid)
+        self.assertEqual(dopo[0]["gancio"], "Nuovo titolo")
+
+    def test_cambia_articolo_rifai_e_togli(self):
+        s = self.prepara()
+        pid = s["post"][1]["id"]
+        vecchio = s["post"][1]["articolo"]["titolo"]
+        nuovo = s["candidati"][0]["titolo"]
+        r = self.c.post(f"/api/divulgazione/{s['id']}/{pid}/rifai", json={"candidato": 0})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        s2 = dv.leggi(s["id"])
+        self.assertEqual(s2["post"][1]["id"], pid)
+        self.assertEqual(s2["post"][1]["articolo"]["titolo"], nuovo)
+        self.assertEqual(s2["candidati"][0]["titolo"], vecchio)        # torna tra quelli da scegliere
+        r = self.c.post(f"/api/divulgazione/{s['id']}/{pid}/rifai", json={})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        self.assertEqual(dv.leggi(s["id"])["post"][1]["articolo"]["titolo"], nuovo)
+        self.assertEqual(self.c.post(f"/api/divulgazione/{s['id']}/{pid}/togli").status_code, 200)
+        self.assertEqual(len(dv.leggi(s["id"])["post"]), 2)
+        self.assertEqual(self.c.post(f"/api/divulgazione/{s['id']}/nessuno/rifai", json={}).status_code, 400)
+
+    def test_immagini_sul_mac(self):
+        s = self.prepara()
+        pid = s["post"][0]["id"]
+        files = [("slide", (f"slide-{i}.png", PNG, "image/png")) for i in range(3)]
+        r = self.c.post(f"/api/divulgazione/{s['id']}/{pid}/immagini", files=files)
+        self.assertEqual(r.status_code, 200, r.text)
+        dest = Path(r.json()["cartella"])
+        self.assertEqual(dest.parent, self.radice / "Divulgazione" / s["id"])
+        self.assertEqual(sorted(x.name for x in dest.iterdir()),
+                         ["didascalia.txt", "slide-01.png", "slide-02.png", "slide-03.png"])
+        r = self.c.post(f"/api/divulgazione/{s['id']}/{pid}/immagini", files=[("slide", ("x.png", b"GIF89a", "image/png"))])
+        self.assertEqual(r.status_code, 400)
+
+    def test_settimana_automatica_col_report(self):
+        self.assertIsNotNone(dv.prepara_se_serve())
+        self.assertIsNone(dv.prepara_se_serve())          # già fatta questa settimana
+        impostazioni.salva({"divulgazione_auto": False})
+        self.assertFalse(dv.preferenze()["auto"])
+
+    def test_niente_da_raccontare(self):
+        self.letti.stop()
+        with mock.patch.object(liste, "letti", lambda: []):
+            for f in (self.radice / "Report").glob("*.json"):
+                f.unlink()
+            r = self.c.post("/api/divulgazione/prepara", json={})
+            s = self.aspetta(r.json()["lavoro"])
+        self.letti.start()
+        self.assertEqual(s["stato"], "errore")
+        self.assertTrue(s["messaggio"].startswith("Non ho articoli"), s["messaggio"])
+
+    def test_non_ripete_articoli_gia_usati(self):
+        s = self.prepara()
+        usati = {x["articolo"]["titolo"] for x in s["post"]}
+        prossima = dv.settimana_di(date.today() + timedelta(days=7))
+        c = dv.candidati(escludi=dv._gia_usati(tranne=prossima))
+        self.assertFalse(usati & {x["titolo"] for x in c})
+
+    def test_preferenze(self):
+        r = self.c.post("/api/divulgazione/preferenze", json={"profilo": "@mio profilo!", "pubblico": "", "auto": True})
+        self.assertEqual(r.json()["profilo"], "mioprofilo")
+        self.assertEqual(r.json()["pubblico"], dv.PUBBLICO_PREDEFINITO)
+
+
+if __name__ == "__main__":
+    unittest.main()

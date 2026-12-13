@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, vuoto %}
+{% block titolo %}Divulgazione · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/divulgazione.css?v=1">
+<div class="pagina divulga">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">Instagram · settimana {{ etichetta }}{% if not corrente %} (archivio){% endif %}</div>
+      <h1>Divulgazione</h1>
+      <div class="sottotitolo">Tre caroselli a settimana dagli articoli che hai letto e dalle novità delle riviste. Claude li scrive, tu li rivedi, li approvi e li pubblichi dal telefono.</div>
+    </div>
+    {% if settimane|length > 1 %}
+    <select class="d-settimana" aria-label="Settimana" onchange="location.href='/divulgazione?s=' + this.value">
+      {% for x in settimane %}<option value="{{ x.id }}" {{ 'selected' if x.id == sid }}>{{ x.etichetta }}{% if x.n %} · {{ x.approvati }}/{{ x.n }} approvati{% endif %}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <button class="btn" type="button" onclick="document.getElementById('d-pref').toggleAttribute('open')">{{ icon('ingranaggio') }}Profilo e pubblico</button>
+    {% if post %}
+    <button class="btn" type="button" id="d-prepara" data-rifai="1" title="Riscrive le bozze; i post approvati restano">{{ icon('aggiorna') }}Rifai le bozze</button>
+    {% else %}
+    <button class="btn primario" type="button" id="d-prepara">{{ icon('scintilla') }}Prepara i post della settimana</button>
+    {% endif %}
+  </div>
+
+  <details class="riquadro d-pref" id="d-pref" {{ 'open' if not pref.profilo and not post }}>
+    <summary>{{ icon('ingranaggio') }}Profilo e pubblico</summary>
+    <div class="d-pref-campi">
+      <label>Il tuo profilo Instagram<span class="d-chiocciola"><b>@</b><input type="text" id="p-profilo" value="{{ pref.profilo }}" placeholder="nomeprofilo" autocomplete="off" autocapitalize="off"></span>
+        <small>Compare in basso su ogni slide.</small></label>
+      <label>A chi parli<input type="text" id="p-pubblico" value="{{ pref.pubblico }}">
+        <small>Claude adatta il linguaggio a queste persone.</small></label>
+      <label class="spunta"><input type="checkbox" id="p-auto" {{ 'checked' if pref.auto }}><span>Ogni lunedì sera, col report delle riviste, preparami i tre post</span></label>
+    </div>
+    <button class="btn piccolo primario" type="button" id="p-salva">{{ icon('spunta') }}Salva</button>
+  </details>
+
+  <div class="avanzamento {{ 'nascosto' if not lavoro_in_corso }}" id="d-av"></div>
+
+  {% if settimana and settimana.errori %}
+  <div class="avviso giallo">{{ icon('attenzione') }}<div><b>Alcuni post non sono riusciti</b>{% for e in settimana.errori %}<br>{{ e }}{% endfor %}</div></div>
+  {% endif %}
+
+  {% if not post %}
+    {% call vuoto('megafono', 'Ancora nessun post per questa settimana', 'Claude sceglie tre articoli tra quelli che hai finito di leggere nello Studio e le novità delle ultime due settimane, poi scrive slide e didascalie in italiano. Ci vogliono un paio di minuti.') %}{% endcall %}
+  {% endif %}
+
+  {% for p in post %}
+  <section class="riquadro d-post" data-pid="{{ p.id }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
+    <div class="d-testa">
+      <span class="d-numero">{{ loop.index }}</span>
+      <div class="d-titoli">
+        <div class="d-etichette">
+          {% if p.articolo.fonte == 'letto' %}<span class="badge b-pdf">{{ icon('letto') }}Letto da te</span>
+          {% else %}<span class="badge b-oa">{{ icon('giornale') }}Novità{% if p.articolo.rivista %} · {{ p.articolo.rivista }}{% endif %}</span>{% endif %}
+          <span class="badge d-stato" data-stato="{{ p.stato }}">{{ {'bozza': 'Da rivedere', 'approvato': 'Approvato', 'pubblicato': 'Pubblicato'}[p.stato] }}</span>
+          {% if p.basato_su == 'solo abstract' %}<span class="badge b-neutro" title="Claude ha letto solo l'abstract: controlla bene i dettagli">Scritto dall'abstract</span>{% endif %}
+        </div>
+        <h2>{% if p.articolo.uid %}<a href="/articolo/{{ p.articolo.uid }}">{{ p.articolo.titolo }}</a>{% elif p.articolo.doi %}<a href="https://doi.org/{{ p.articolo.doi }}" target="_blank" rel="noopener">{{ p.articolo.titolo }}</a>{% else %}{{ p.articolo.titolo }}{% endif %}</h2>
+        {% if p.perche %}<div class="muto piccolo">Perché questo: {{ p.perche }}</div>{% endif %}
+      </div>
+    </div>
+
+    <div class="d-carosello" aria-label="Anteprima delle slide"></div>
+
+    <div class="d-corpo">
+      <div class="d-editor">
+        <div class="d-colori" role="radiogroup" aria-label="Colore del carosello">
+          {% for c in colori %}<button type="button" class="d-colore {{ 'acceso' if c == p.colore }}" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
+        </div>
+        <label class="d-campo">Copertina<input type="text" data-campo="gancio" value="{{ p.gancio }}"></label>
+        <label class="d-campo">Sottotitolo<input type="text" data-campo="sottotitolo" value="{{ p.sottotitolo }}"></label>
+        <div class="d-slide-elenco"></div>
+        <button type="button" class="btn piccolo leggero d-aggiungi">{{ icon('piu') }}Aggiungi una slide</button>
+        <label class="d-campo">In pratica<textarea data-campo="in_pratica" rows="2">{{ p.in_pratica }}</textarea></label>
+      </div>
+      <div class="d-didascalia">
+        <label class="d-campo">Didascalia<textarea data-campo="didascalia" rows="9">{{ p.didascalia }}</textarea></label>
+        <label class="d-campo">Hashtag<input type="text" data-campo="hashtag" value="{% for h in p.hashtag %}#{{ h }}{{ ' ' if not loop.last }}{% endfor %}"></label>
+        <div class="d-fonte"><b>Fonte</b> (va in fondo alla didascalia e sull'ultima slide)<br>{{ p.citazione }}{% if p.articolo.doi %} <a href="https://doi.org/{{ p.articolo.doi }}" target="_blank" rel="noopener">doi.org/{{ p.articolo.doi }}</a>{% endif %}</div>
+      </div>
+    </div>
+
+    <div class="d-azioni">
+      {% if p.stato == 'bozza' %}
+      <button type="button" class="btn primario" data-azione="approva">{{ icon('spunta') }}Approva</button>
+      {% elif p.stato == 'approvato' %}
+      <button type="button" class="btn primario" data-azione="pubblicato">{{ icon('spunta') }}Segna come pubblicato</button>
+      <button type="button" class="btn leggero" data-azione="bozza">Torna a bozza</button>
+      {% else %}
+      <button type="button" class="btn leggero" data-azione="approva">Segna come non pubblicato</button>
+      {% endif %}
+      <button type="button" class="btn" data-azione="immagini">{{ icon('scarica') }}Immagini</button>
+      <button type="button" class="btn" data-azione="copia">{{ icon('copia') }}Copia didascalia</button>
+      <span class="d-spazio"></span>
+      <details class="d-altro">
+        <summary class="btn leggero">{{ icon('scintilla') }}Claude</summary>
+        <div class="d-menu">
+          <button type="button" data-azione="rifai">Riscrivi questo post</button>
+          {% if candidati %}
+          <label>Usa un altro articolo
+            <select data-azione="cambia"><option value="">Scegli…</option>
+              {% for c in candidati %}<option value="{{ loop.index0 }}">{{ '📖 ' if c.fonte == 'letto' }}{{ c.titolo[:90] }}{% if c.rivista %} · {{ c.rivista }}{% endif %}</option>{% endfor %}
+            </select></label>
+          {% endif %}
+          <button type="button" data-azione="togli" class="rosso">Togli questo post</button>
+        </div>
+      </details>
+    </div>
+    <div class="avanzamento nascosto d-av-post"></div>
+    <div class="d-esporta nascosto"></div>
+    <textarea class="nascosto d-da-copiare" aria-hidden="true">{{ p.da_copiare }}</textarea>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+window.DIVULGA = {{ {"sid": sid, "post": post, "profilo": pref.profilo, "lavoro": lavoro_in_corso}|tojson }};
+</script>
+<script src="/static/divulgazione.js?v=1"></script>
+{% endblock %}
