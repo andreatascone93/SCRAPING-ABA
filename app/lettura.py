@@ -11,10 +11,12 @@ Una sessione:
      "inizio": <ms>, "fine": <ms>|null, "stato": "lettura"|"pausa"|"finita",
      "pause": [{"da": <ms>, "a": <ms>|null, "motivo": "pausa"|"uscita"}],
      "pagina_inizio": 0, "pagina_max": 7, "npag": 12, "finito": true,
-     "parole": 5230, "parole_doc": 7400, "chiusa": "io"|"automatico"}
+     "parole": 5230, "parole_doc": 7400, "lingua": "en"|"it"|null, "chiusa": "io"|"automatico"}
 
 `parole` sono le parole delle pagine lette (da quella d'inizio alla più avanzata), senza la
 bibliografia, contate dal lettore sul PDF che si stava leggendo: originale o italiano.
+`lingua` la riconosce il lettore dal testo (parole frequenti inglesi o italiane); per le sessioni
+che non ce l'hanno vale la versione: italiano se "it", altrimenti inglese.
 """
 
 from __future__ import annotations
@@ -33,6 +35,8 @@ MAX_SESSIONI = 20000
 MIN_SECONDI_VELOCITA = 120        # sotto i 2 minuti di lettura la velocità non è affidabile
 MAX_PPM = 900                     # oltre: sfogliato, non letto
 _scrittura = threading.Lock()
+LINGUE = {"en": "inglese", "it": "italiano"}
+MEDIA_MOBILE = 5                  # la linea della velocità è la media delle ultime 5 letture
 
 FASCE = [("notte", 0, 6, "di notte"), ("mattina", 6, 12, "di mattina"), ("pomeriggio", 12, 18, "di pomeriggio"),
          ("sera", 18, 24, "di sera")]
@@ -99,6 +103,7 @@ def controlla(s) -> dict:
         "finito": bool(s.get("finito")),
         "parole": _intero(s.get("parole"), "parole", 0, 10**7, nullo=True),
         "parole_doc": _intero(s.get("parole_doc"), "parole", 0, 10**7, nullo=True),
+        "lingua": s.get("lingua") if s.get("lingua") in LINGUE else None,
         "chiusa": "automatico" if s.get("chiusa") == "automatico" else "io",
     }
 
@@ -170,9 +175,66 @@ def _settimana_etichetta(lun: date) -> str:
     return f"{lun.day} {MESI_BREVI[lun.month - 1]}"
 
 
-def riepilogo(oggi: date | None = None, settimane: int = 12) -> dict:
-    """Tutto quello che mostra la pagina «I tuoi dati di lettura»."""
+def lingua_di(s: dict) -> str:
+    return s.get("lingua") or ("it" if s.get("versione") == "it" else "en")
+
+
+def _lingue(righe: list) -> dict:
+    """Inglese e italiano a confronto: velocità all'inizio e adesso, e la serie per il grafico."""
+    out = {}
+    for lg, nome in LINGUE.items():
+        dentro = [r for r in righe if r["lingua"] == lg]
+        con = [r for r in dentro if r["ppm"]]
+        k = min(MEDIA_MOBILE, len(con) // 2) if len(con) >= 4 else 0
+        inizio, adesso = (_media([r["ppm"] for r in con[:k]]), _media([r["ppm"] for r in con[-k:]])) if k else (None, None)
+        serie = []
+        for i, r in enumerate(con):
+            fin = con[max(0, i - MEDIA_MOBILE + 1): i + 1]
+            serie.append({"ppm": r["ppm"], "media": round(_media([x["ppm"] for x in fin])), "quando": r["quando"],
+                          "titolo": r["titolo"], "ms": r["inizio"]})
+        out[lg] = {"nome": nome, "n": len(dentro), "con_ppm": len(con), "ppm": _media([r["ppm"] for r in con[-MEDIA_MOBILE:]]),
+                   "inizio": inizio, "adesso": adesso, "guadagno": (adesso - inizio) if k else None, "k": k,
+                   "ore": sum(r["lettura"] for r in dentro) / 3600,
+                   "interruzioni": _media([r["interruzioni"] for r in dentro[-20:]]),
+                   "focus": _media([r["focus"] for r in dentro[-20:]]), "serie": serie}
+    en, it = out["en"], out["it"]
+    confronto = None
+    if en["ppm"] and it["ppm"]:
+        confronto = {"rapporto": en["ppm"] / it["ppm"]}
+        if en["k"] and it["k"]:
+            confronto["rapporto_inizio"] = en["inizio"] / it["inizio"]
+            confronto["rapporto_adesso"] = en["adesso"] / it["adesso"]
+    return {"per": out, "confronto": confronto}
+
+
+def _grafico(lingue: dict, scelte: list) -> dict | None:
+    """Coordinate (0-1000 in orizzontale per il tempo, 0-1 in verticale) per il grafico della velocità."""
+    punti = [p for lg in scelte for p in lingue["per"][lg]["serie"][-60:]]
+    if len(punti) < 2:
+        return None
+    t0, t1 = min(p["ms"] for p in punti), max(p["ms"] for p in punti)
+    alto = max(max(p["ppm"] for p in punti) * 1.12, 300)
+    span = max(1, t1 - t0)
+    serie = []
+    for lg in scelte:
+        pts = [{**p, "x": (p["ms"] - t0) / span * 1000, "y": p["ppm"] / alto, "ym": p["media"] / alto}
+               for p in lingue["per"][lg]["serie"][-60:]]
+        if pts:
+            serie.append({"lingua": lg, "nome": LINGUE[lg], "punti": pts})
+    giorni = (t1 - t0) / 86400000
+    tacche = []
+    passi = 4 if giorni > 3 else 1
+    for i in range(passi + 1):
+        d = _giorno(t0 + span * i / passi)
+        tacche.append({"x": i / passi * 100, "testo": f"{d.day} {MESI_BREVI[d.month - 1]}"})
+    return {"serie": serie, "alto": alto, "tacche": tacche}
+
+
+def riepilogo(oggi: date | None = None, settimane: int = 12, lingua: str | None = None) -> dict:
+    """Tutto quello che mostra la pagina «I tuoi dati di lettura». Con `lingua` ("en" o "it") conta
+    solo le letture in quella lingua; il confronto tra le lingue usa sempre tutte le letture."""
     oggi = oggi or date.today()
+    lingua = lingua if lingua in LINGUE else None
     sessioni = sorted((s for s in tutte().values() if s.get("stato") == "finita"), key=lambda s: s["inizio"])
     titoli: dict = {}
 
@@ -187,7 +249,11 @@ def riepilogo(oggi: date | None = None, settimane: int = 12) -> dict:
         m = misure(s)
         if m["lettura"] < 30:              # avviata per sbaglio
             continue
-        righe.append({**s, **m, "quando": _giorno(s["inizio"]), "titolo": titolo(s["uid"])})
+        righe.append({**s, **m, "quando": _giorno(s["inizio"]), "titolo": titolo(s["uid"]), "lingua": lingua_di(s)})
+    lingue = _lingue(righe)
+    tutte_righe = righe
+    if lingua:
+        righe = [r for r in righe if r["lingua"] == lingua]
 
     # settimane, da lunedì a domenica
     lun_oggi = _lunedi(oggi)
@@ -230,7 +296,8 @@ def riepilogo(oggi: date | None = None, settimane: int = 12) -> dict:
     questa = sett[-1]
     punti_ppm = [{"ppm": r["ppm"], "titolo": r["titolo"], "quando": r["quando"], "versione": r["versione"]} for r in con_ppm[-30:]]
     return {
-        "n": len(righe),
+        "n": len(righe), "n_tutte": len(tutte_righe), "lingua": lingua, "lingue": lingue,
+        "grafico": _grafico(lingue, [lingua] if lingua else ["en", "it"]),
         "questa": questa,
         "settimane": sett,
         "max_minuti": max([w["minuti"] for w in sett] + [1]),

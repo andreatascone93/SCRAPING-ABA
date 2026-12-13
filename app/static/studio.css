@@ -349,3 +349,38 @@ body.studio-body { overflow: hidden; touch-action: manipulation; overscroll-beha
   .int-chip { color: hsl(var(--h) 45% 78%); border-color: hsl(var(--h) 30% 40%); }
   .int-chip[aria-pressed=true] { background: hsl(var(--h) 30% 24%); }
 }
+
+/* Dati di lettura per lingua: inglese (blu, punto tondo) e italiano (arancio, punto quadrato) */
+:root { --lg-en: #2a6fdb; --lg-it: #e8692e; }
+.lg { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--lg-en); vertical-align: middle; }
+.lg.it { border-radius: 2px; background: var(--lg-it); }
+.dl-lingue { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin: -6px 0 18px; }
+.dl-lingue .st-seg a { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 13px; border-radius: 9px; font-weight: 500; color: var(--testo-2); white-space: nowrap; }
+.dl-lingue .st-seg a.on { background: var(--superficie); color: var(--testo); box-shadow: var(--ombra); font-weight: 650; }
+.dl-filtro { font-size: 13px; color: var(--testo-2); }
+.dl-confronto { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 640px) { .dl-confronto { grid-template-columns: minmax(0, 1fr); } }
+.dl-lingua { border-radius: 16px; padding: 14px 16px 6px; background: var(--superficie-2); border-top: 4px solid var(--lg-en); }
+.dl-lingua.it { border-top-color: var(--lg-it); }
+.dl-lingua .nome { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; }
+.dl-lingua .num { display: block; font-size: 30px; font-weight: 650; letter-spacing: -.5px; font-variant-numeric: tabular-nums; line-height: 1.25; margin-top: 4px; }
+.dl-lingua .num small { font-size: 14px; font-weight: 500; color: var(--testo-2); letter-spacing: 0; }
+.dl-lingua .sub { display: block; font-size: 13px; color: var(--testo-2); margin-bottom: 8px; }
+.dl-lingua .dl-elenco li { padding: 7px 0; }
+
+.dl-linea { margin-right: 96px; margin-bottom: 30px; }
+.dl-linea polyline.en { stroke: var(--lg-en); opacity: 1; stroke-width: 2.5; }
+.dl-linea polyline.it { stroke: var(--lg-it); opacity: 1; stroke-width: 2.5; }
+.dl-linea .pt, .dl-linea .pt.it { width: 9px; height: 9px; margin: 0 0 -4.5px -4.5px; opacity: .55; box-shadow: 0 0 0 2px var(--superficie); }
+.dl-linea .pt.en { background: var(--lg-en); border-radius: 50%; }
+.dl-linea .pt.it { background: var(--lg-it); border-radius: 2px; }
+.dl-linea .pt:hover, .dl-linea .pt:focus { opacity: 1; }
+.dl-linea .fine { position: absolute; left: 100%; margin-left: 10px; transform: translateY(50%); font-size: 12.5px; font-weight: 650; white-space: nowrap; color: var(--testo); }
+.dl-linea .fine::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: var(--lg-en); }
+.dl-linea .fine.it::before { border-radius: 2px; background: var(--lg-it); }
+.dl-linea .asse-x { position: absolute; left: 0; right: 0; bottom: -24px; height: 16px; }
+.dl-linea .asse-x span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--testo-3); white-space: nowrap; }
+.dl-linea .asse-x span:first-child { transform: none; }
+.dl-linea .asse-x span:last-child { transform: translateX(-100%); }
+.leg.en i { background: var(--lg-en); box-shadow: none; }
+.leg.it i { background: var(--lg-it); box-shadow: none; border-radius: 2px; }

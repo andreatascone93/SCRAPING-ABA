@@ -2,8 +2,8 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}I tuoi dati di lettura · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/studio.css?v=6">
-<link rel="stylesheet" href="/static/tema.css?v=4">
+<link rel="stylesheet" href="/static/studio.css?v=7">
+<link rel="stylesheet" href="/static/tema.css?v=5">
 <div class="pagina dl">
   <div class="intestazione">
     <div class="titoli">
@@ -13,7 +13,20 @@
     </div>
   </div>
 
-  {% if not r.n %}
+  {% if r.n_tutte %}
+  <div class="dl-lingue" role="group" aria-label="Lingua">
+    <span class="st-seg">
+      <a href="/studio/dati" class="{{ 'on' if not r.lingua }}" aria-current="{{ 'page' if not r.lingua else 'false' }}">Tutte le lingue<span class="n">{{ r.n_tutte }}</span></a>
+      <a href="/studio/dati?lingua=en" class="{{ 'on' if r.lingua == 'en' }}" aria-current="{{ 'page' if r.lingua == 'en' else 'false' }}"><i class="lg en" aria-hidden="true"></i>Inglese<span class="n">{{ r.lingue.per.en.n }}</span></a>
+      <a href="/studio/dati?lingua=it" class="{{ 'on' if r.lingua == 'it' }}" aria-current="{{ 'page' if r.lingua == 'it' else 'false' }}"><i class="lg it" aria-hidden="true"></i>Italiano<span class="n">{{ r.lingue.per.it.n }}</span></a>
+    </span>
+    {% if r.lingua %}<span class="dl-filtro">Tutti i numeri qui sotto contano solo le letture in {{ r.lingue.per[r.lingua].nome }}.</span>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if not r.n and r.n_tutte %}
+  <p class="dl-vuota">Ancora nessuna lettura misurata in {{ r.lingue.per[r.lingua].nome }}. <a href="/studio/dati">Vedi tutte le lingue</a></p>
+  {% elif not r.n %}
   {% call vuoto('studio', 'Ancora nessuna lettura misurata', 'Apri un articolo nello Studio e tocca <b>Avvia lettura</b> in alto. Puoi mettere in pausa quando vuoi; alla fine tocca <b>Termina</b> e ritrovi qui i tuoi dati.') %}
   <div style="margin-top:16px"><a class="btn primario" href="/studio">{{ icon('studio') }}Vai allo Studio</a></div>
   {% endcall %}
@@ -70,30 +83,67 @@
       <p class="dl-nota">Il numero sopra la barra è quanti articoli hai finito quella settimana.</p>
     </section>
 
-    <section class="dl-card largo" aria-labelledby="t-vel">
+    {% set L = r.lingue.per %}{% set C = r.lingue.confronto %}
+    {% if not r.lingua %}
+    <section class="dl-card largo" aria-labelledby="t-lingue">
       <div class="dl-testa">
-        <div><h2 id="t-vel">Parole al minuto, lettura dopo lettura</h2>
-          <p>Contate sulle pagine che hai letto, senza la bibliografia. Valgono solo le letture di almeno 2 minuti.</p></div>
-        <div class="dl-mini">
-          <div><b>{{ numero(r.ppm_versione.or) }}</b><span>in originale</span></div>
-          <div><b>{{ numero(r.ppm_versione.it) }}</b><span>in italiano</span></div>
-        </div>
+        <div><h2 id="t-lingue">Inglese e italiano a confronto</h2>
+          <p>La lingua la riconosco dal testo del PDF che stai leggendo: l'originale di solito è in inglese, la versione ITA_ in italiano.</p></div>
       </div>
-      {% if r.punti_ppm|length >= 2 %}
-      {% set n = r.punti_ppm|length %}{% set M = r.max_ppm * 1.1 %}
-      <div class="dl-linea" role="img" aria-label="Parole al minuto nelle ultime {{ n }} letture">
-        <div class="griglia-y" aria-hidden="true">
-          {% for f in [1, 0.5, 0] %}<span style="bottom:{{ f * 100 }}%"><i>{{ (M * f)|round|int }}</i></span>{% endfor %}
+      <div class="dl-confronto">
+        {% for lg in ['en', 'it'] %}{% set x = L[lg] %}
+        <div class="dl-lingua {{ lg }}">
+          <div class="nome"><i class="lg {{ lg }}" aria-hidden="true"></i>{{ x.nome|capitalize }}</div>
+          <b class="num">{{ numero(x.ppm) }}<small> parole/min, media delle ultime 5</small></b>
+          <span class="sub">{% if x.guadagno is not none %}{% set g = x.guadagno|round|int %}
+            <span class="trend {{ 'su' if g > 0 else 'giu' if g < 0 }}">{{ '+' if g > 0 }}{{ numero(g) }}</span> dalle prime {{ x.k }} letture alle ultime {{ x.k }}
+            {% elif x.con_ppm %}servono almeno 4 letture per vedere se acceleri{% else %}ancora nessuna lettura misurata{% endif %}</span>
+          <ul class="dl-elenco">
+            <li><span>Letture</span><b>{{ x.n }}</b></li>
+            <li><span>Ore di lettura</span><b>{{ numero(x.ore, 1) }}</b></li>
+            <li><span>Interruzioni a lettura</span><b>{{ numero(x.interruzioni, 1) }}</b></li>
+            <li><span>Focus</span><b>{{ (x.focus * 100)|round|int ~ '%' if x.focus is not none else '–' }}</b></li>
+          </ul>
         </div>
-        <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
-          <polyline points="{% for p in r.punti_ppm %}{{ (loop.index0 / (n - 1) * 1000)|round(1) }},{{ (200 - p.ppm / M * 200)|round(1) }} {% endfor %}"/>
-        </svg>
-        {% for p in r.punti_ppm %}
-        <span class="pt {{ 'it' if p.versione == 'it' }}" tabindex="0" style="left:{{ loop.index0 / (n - 1) * 100 }}%;bottom:{{ p.ppm / M * 100 }}%"
-              data-tip="{{ numero(p.ppm) }} parole/min · {{ 'italiano' if p.versione == 'it' else 'originale' }}|{{ p.titolo|truncate(70) }} · {{ giorno_breve(p.quando) }}"></span>
         {% endfor %}
       </div>
-      <p class="dl-nota"><span class="leg"><i></i>originale</span><span class="leg it"><i></i>italiano</span> Un adulto legge di solito tra 200 e 300 parole al minuto; gli articoli scientifici vanno più piano, ed è giusto così.</p>
+      {% if C %}
+      <p class="dl-consiglio">{{ icon('stella') }}<span>In inglese leggi al <b>{{ (C.rapporto * 100)|round|int }}%</b> della tua velocità in italiano{% if C.rapporto < 1 %}: lo stesso articolo ti prende circa il {{ ((1 / C.rapporto - 1) * 100)|round|int }}% di tempo in più{% endif %}.
+        {% if C.rapporto_inizio is defined %}{% set d = ((C.rapporto_adesso - C.rapporto_inizio) * 100)|round|int %}
+        {% if d > 0 %}All'inizio eri al {{ (C.rapporto_inizio * 100)|round|int }}%: la distanza si sta accorciando.{% elif d < 0 %}All'inizio eri al {{ (C.rapporto_inizio * 100)|round|int }}%.{% else %}Da quando misuri il rapporto è stabile.{% endif %}{% endif %}</span></p>
+      {% else %}
+      <p class="dl-nota">Il confronto compare quando hai letture misurate in tutte e due le lingue.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="dl-card largo" aria-labelledby="t-vel">
+      <div class="dl-testa">
+        <div><h2 id="t-vel">La tua velocità nel tempo{% if r.lingua %}, in {{ L[r.lingua].nome }}{% endif %}</h2>
+          <p>Ogni punto è una lettura; la linea è la media delle ultime 5 (il numero a destra è il valore di oggi), così vedi la tendenza e non gli alti e bassi. Parole contate senza la bibliografia, solo letture di almeno 2 minuti.</p></div>
+      </div>
+      {% set G = r.grafico %}
+      {% if G %}
+      <div class="dl-linea" role="img" aria-label="Parole al minuto nel tempo{% for x in G.serie %}, {{ x.nome }} da {{ x.punti[0].media }} a {{ x.punti[-1].media }}{% endfor %}">
+        <div class="griglia-y" aria-hidden="true">
+          {% for f in [1, 0.5, 0] %}<span style="bottom:{{ f * 100 }}%"><i>{{ (G.alto * f)|round|int }}</i></span>{% endfor %}
+        </div>
+        <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+          {% for x in G.serie %}{% if x.punti|length > 1 %}
+          <polyline class="{{ x.lingua }}" points="{% for p in x.punti %}{{ p.x|round(1) }},{{ (200 - p.ym * 200)|round(1) }} {% endfor %}"/>
+          {% endif %}{% endfor %}
+        </svg>
+        {% for x in G.serie %}
+        {% for p in x.punti %}
+        <span class="pt {{ x.lingua }}" tabindex="0" style="left:{{ p.x / 10 }}%;bottom:{{ p.y * 100 }}%"
+              data-tip="{{ numero(p.ppm) }} parole/min in {{ x.nome }}|{{ p.titolo|truncate(70) }} · {{ giorno_breve(p.quando) }} · media {{ p.media }}"></span>
+        {% endfor %}
+        {% set u = x.punti[-1] %}
+        <span class="fine {{ x.lingua }}" style="bottom:{{ u.ym * 100 }}%">{{ x.nome|capitalize }} {{ u.media }}</span>
+        {% endfor %}
+        <div class="asse-x" aria-hidden="true">{% for t in G.tacche %}<span style="left:{{ t.x }}%">{{ t.testo }}</span>{% endfor %}</div>
+      </div>
+      <p class="dl-nota">{% for x in G.serie %}<span class="leg {{ x.lingua }}"><i></i>{{ x.nome }}</span>{% endfor %} Un adulto legge di solito tra 200 e 300 parole al minuto nella sua lingua; gli articoli scientifici vanno più piano, ed è giusto così.</p>
       {% else %}
       <p class="dl-vuota">Dopo due letture di almeno 2 minuti qui vedi come cambia la tua velocità.</p>
       {% endif %}
@@ -142,7 +192,7 @@
         {% for s in r.sessioni %}
         <a class="dl-lettura" href="/studio/{{ s.uid }}">
           <div class="cosa"><b>{{ s.titolo }}</b>
-            <span>{{ giorno_breve(s.quando) }} · {{ 'in italiano' if s.versione == 'it' else 'in originale' }} ·
+            <span>{{ giorno_breve(s.quando) }} · in {{ 'italiano' if s.lingua == 'it' else 'inglese' }}{% if s.versione == 'it' %} (ITA_){% endif %} ·
               {% if s.finito %}finito{% else %}fino a pagina {{ s.pagina_max + 1 }} di {{ s.npag }}{% endif %}</span></div>
           <div class="dati">
             <span><b>{{ tempo(s.lettura) }}</b>lettura</span>

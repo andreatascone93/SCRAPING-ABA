@@ -880,15 +880,19 @@ const num = n => n == null ? '–' : Number(n).toLocaleString('it-IT');
 // Le parole del PDF, pagina per pagina, senza la bibliografia (da «References» o «Bibliografia» in poi).
 const RE_BIB = /^(references|reference list|bibliography|literature cited|works cited|riferimenti( bibliografici)?|bibliografia)\s*:?$/i;
 const RE_PAROLA = /\p{L}[\p{L}\p{N}'’-]*/gu;
+// La lingua del testo: conto le parole più frequenti dell'inglese e dell'italiano.
+const SPIA_EN = new Set('the of and to in is that for with was were are this by from as be have which'.split(' '));
+const SPIA_IT = new Set('il di che la per con del della non sono una gli le dei delle nel nella questo come anche più'.split(' '));
 function contaParole(v) {
   if (!docs[v]) return Promise.resolve(null);
   if (!contate[v]) contate[v] = (async () => {
-    const doc = docs[v], n = doc.numPages, pp = [];
+    const doc = docs[v], n = doc.numPages, pp = [], spie = { n: 0, en: 0, it: 0 };
     let bib = null;
     for (let i = 0; i < n; i++) {
       const tc = await (await doc.getPage(i + 1)).getTextContent();
       let parole = 0;
       for (const it of tc.items) {
+        if (spie.n < 4000) for (const w of ((it.str || '').toLowerCase().match(RE_PAROLA) || [])) { spie.n++; if (SPIA_EN.has(w)) spie.en++; else if (SPIA_IT.has(w)) spie.it++; }
         const t = (it.str || '').trim();
         if (!t) continue;
         if (bib === null && i >= Math.floor(n * 0.4) && RE_BIB.test(t)) { bib = i; break; }
@@ -898,7 +902,8 @@ function contaParole(v) {
       if (bib !== null) { while (pp.length < n) pp.push(0); break; }
       if (i % 3 === 2) await new Promise(r => setTimeout(r, 0));          // non bloccare la pagina
     }
-    return { pp, tot: pp.reduce((a, b) => a + b, 0), bib };
+    const lingua = spie.en + spie.it < 20 ? null : spie.en > spie.it * 1.5 ? 'en' : spie.it > spie.en * 1.5 ? 'it' : null;
+    return { pp, tot: pp.reduce((a, b) => a + b, 0), bib, lingua };
   })().catch(() => null);
   return contate[v];
 }
@@ -976,6 +981,7 @@ async function chiudiSessione(automatico) {
   F.versione = v;
   const c = await contaParole(v);
   if (c && c.tot) { F.parole = c.pp.slice(F.pagina_inizio, F.pagina_max + 1).reduce((a, b) => a + b, 0); F.parole_doc = c.tot; }
+  F.lingua = (c && c.lingua) || (v === 'it' ? 'it' : 'en');
   fCambiato(true);
 }
 async function terminaLettura() {
@@ -986,7 +992,7 @@ async function terminaLettura() {
   const s = F, m = fMisure(s);
   diag('lettura', { fase: 'fine', lettura_s: Math.round(m.lettura), pause: m.interruzioni, parole: s.parole, ppm: m.ppm });
   const pagine = s.pagina_max - s.pagina_inizio + 1;
-  fVelo(`<div class="sopra">Lettura finita · ${s.versione === 'it' ? 'in italiano' : 'in originale'}</div>
+  fVelo(`<div class="sopra">Lettura finita · in ${s.lingua === 'it' ? 'italiano' : 'inglese'}</div>
     <h2>${durataUmana(m.lettura)} di lettura</h2>
     <div class="fdati">
       <div><b>${m.ppm ? num(m.ppm) : '–'}</b><span>parole al minuto</span></div>

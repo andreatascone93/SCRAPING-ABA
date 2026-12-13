@@ -130,6 +130,42 @@ class Lettura(unittest.TestCase):
         self.assertEqual(r["ppm_versione"]["it"], 200)
         self.assertEqual({f["nome"] for f in r["fasce"]}, {"mattina", "sera"})
 
+    def test_per_lingua(self):
+        oggi = date(2026, 12, 12)
+        d0 = datetime(2026, 11, 1, 9)
+        # inglese: da 150 a 210 parole al minuto; italiano fisso a 250 (vecchie sessioni senza lingua: vale la versione)
+        for i in range(10):
+            d = d0 + timedelta(days=i * 3)
+            self.c.put("/api/lettura", json=self.sessione(d, minuti=20, parole=(150 + i * 6) * 20, lingua="en", sid=f"l-{ms(d)}-e{i}"))
+            d2 = d + timedelta(hours=10)
+            self.c.put("/api/lettura", json=self.sessione(d2, minuti=20, parole=250 * 20, versione="it", sid=f"l-{ms(d2)}-i{i}"))
+        r = lettura.riepilogo(oggi)
+        en, it = r["lingue"]["per"]["en"], r["lingue"]["per"]["it"]
+        self.assertEqual((en["n"], it["n"]), (10, 10))
+        self.assertEqual(en["k"], 5)
+        self.assertEqual(en["inizio"], 162)                     # media di 150..174
+        self.assertEqual(en["adesso"], 192)                     # media di 180..204
+        self.assertEqual(en["guadagno"], 30)
+        self.assertEqual(it["guadagno"], 0)
+        self.assertLess(r["lingue"]["confronto"]["rapporto_inizio"], r["lingue"]["confronto"]["rapporto_adesso"])
+        self.assertEqual(len(r["grafico"]["serie"]), 2)
+        solo = lettura.riepilogo(oggi, lingua="en")
+        self.assertEqual(solo["n"], 10)
+        self.assertEqual(solo["n_tutte"], 20)
+        self.assertEqual([x["lingua"] for x in solo["grafico"]["serie"]], ["en"])
+        # pagine
+        r = self.c.get("/studio/dati")
+        self.assertIn("Inglese e italiano a confronto", r.text)
+        self.assertIn("la distanza si sta accorciando", r.text)
+        r = self.c.get("/studio/dati?lingua=it")
+        self.assertIn("solo le letture in italiano", r.text)
+        self.assertNotIn("Inglese e italiano a confronto", r.text)
+        self.assertEqual(self.c.get("/studio/dati?lingua=xx").status_code, 200)
+        # lingua non valida in una sessione: ignorata
+        d = datetime(2026, 12, 1, 9)
+        self.c.put("/api/lettura", json=self.sessione(d, lingua="fr", sid=f"l-{ms(d)}-zz"))
+        self.assertIsNone(lettura.tutte()[f"l-{ms(d)}-zz"]["lingua"])
+
     def test_pagine(self):
         r = self.c.get("/studio/dati")
         self.assertEqual(r.status_code, 200)
