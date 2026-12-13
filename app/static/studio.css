@@ -384,3 +384,96 @@ body.studio-body { overflow: hidden; touch-action: manipulation; overscroll-beha
 .dl-linea .asse-x span:last-child { transform: translateX(-100%); }
 .leg.en i { background: var(--lg-en); box-shadow: none; }
 .leg.it i { background: var(--lg-it); box-shadow: none; border-radius: 2px; }
+
+/* ---------------------------------------------------------------- Mazzetto: PDF + materiale dell'agente
+   Le carte stanno a ventaglio sulla copertina. Quella davanti ha --i 0; le altre spuntano a destra, ognuna con
+   il suo nome scritto in verticale sul bordo, come le linguette di un raccoglitore. */
+.tess { position: absolute; inset: 0; display: block; background: #fff; border: 2px solid var(--inchiostro, #17151c); border-radius: 6px;
+  padding: 10px 24px 10px 10px; overflow: hidden; color: var(--inchiostro, #17151c); text-align: left; }
+.tess::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 19px; background: var(--fondo-t, #efe9ff);
+  border-left: 2px solid var(--inchiostro, #17151c); }
+.tess .te { position: absolute; top: 8px; right: 1px; width: 15px; writing-mode: vertical-rl; font-size: 10px; line-height: 15px;
+  font-weight: 800; text-transform: uppercase; letter-spacing: .7px; white-space: nowrap; }
+.tess .ts { display: block; font-weight: 800; font-size: 11.5px; line-height: 1.25; margin-bottom: 6px;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tess .tt { display: block; font-size: 8.5px; line-height: 1.45; color: #4a4752; }
+.tess .tt::first-line { font-weight: 600; }
+.t-riassunto { --fondo-t: var(--lilla, #cdbcff); }
+.t-scheda    { --fondo-t: var(--menta, #a6e8c8); }
+.t-procedura { --fondo-t: var(--cielo, #a9d4ff); }
+.t-risposte  { --fondo-t: var(--limone, #ffe57f); }
+.tess.t-riassunto { background: var(--lilla-tenue, #efe9ff); }
+.tess.t-scheda    { background: var(--menta-tenue, #e3f8ee); }
+.tess.t-procedura { background: var(--cielo-tenue, #e6f2ff); }
+.tess.t-risposte  { background: var(--limone-tenue, #fff8d9); }
+
+.st-card .top.mazzo { position: relative; padding: 0; --passo: 30%; }
+.st-card .top.mazzo[data-n="3"] { --passo: 19%; }
+.st-card .top.mazzo[data-n="4"] { --passo: 13%; }
+.mazzo .carta { position: absolute; top: 16px; left: calc(5% + var(--i) * var(--passo)); width: 50%; aspect-ratio: 612 / 792;
+  z-index: calc(10 - var(--i)); transform: rotate(calc(var(--i) * 1.6deg)); transform-origin: 50% 100%;
+  transition: left .22s ease, transform .22s ease; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mazzo .carta .st-copertina { width: 100%; height: 100%; aspect-ratio: auto; }
+.mazzo .carta .et { position: absolute; top: 0; right: 0; bottom: 0; width: 19px; background: #fff; border: 2px solid var(--inchiostro, #17151c);
+  border-radius: 0 6px 6px 0; writing-mode: vertical-rl; font-size: 10px; line-height: 15px; font-weight: 800; letter-spacing: .7px;
+  padding-top: 8px; color: var(--inchiostro, #17151c); }
+.mazzo .carta.scelta { transform: translateY(-3px); }
+.mazzo .carta.scelta .tess, .mazzo .carta.scelta .st-copertina { box-shadow: 3px 3px 0 var(--inchiostro, #17151c); }
+.mazzo .carta:not(.scelta):hover { transform: rotate(calc(var(--i) * 1.6deg)) translateY(-6px); }
+.mazzo .altri { position: absolute; right: 8px; bottom: 8px; z-index: 20; font-size: 11px; font-weight: 800; background: #fff;
+  border: 2px solid var(--inchiostro, #17151c); border-radius: 99px; padding: 1px 7px; }
+.badge.b-m-riassunto { background: var(--lilla, #cdbcff); }
+.badge.b-m-scheda { background: var(--menta, #a6e8c8); }
+
+/* ---------------------------------------------------------------- Mini-mazzetto sopra il lettore e il materiale aperto
+   Carte piccole affiancate, ognuna col suo nome in basso: un tocco la apre. */
+.mini-mazzo { display: flex; align-items: flex-start; }
+.mini-mazzo { gap: 7px; }
+.mini-mazzo a { position: relative; display: block; width: 56px; height: 72px; border-radius: 6px; text-decoration: none;
+  transform: rotate(-1.5deg); transition: transform .15s; -webkit-tap-highlight-color: transparent; }
+.mini-mazzo a:nth-child(even) { transform: rotate(1.5deg); }
+.mini-mazzo a:hover, .mini-mazzo a:focus-visible { transform: translateY(-3px); }
+.mini-mazzo a .tess { padding: 5px 5px 18px; border-width: 1.5px; border-radius: 6px; }
+.mini-mazzo a .tess::before { display: none; }
+.mini-mazzo a .tess .te { writing-mode: horizontal-tb; width: auto; left: 0; right: 0; top: auto; bottom: 0; text-align: center; text-transform: none;
+  letter-spacing: 0; font-size: 9.5px; line-height: 16px; background: var(--fondo-t); border-top: 1.5px solid var(--inchiostro, #17151c); }
+.mini-mazzo a .tess .tt { font-size: 3.6px; line-height: 1.45; }
+.mini-mazzo a .st-copertina { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 6px; border-width: 1.5px; }
+.mini-mazzo a .st-copertina .cv { padding: 10% 9%; }
+.mini-mazzo a .st-copertina .cv .t1, .mini-mazzo a .st-copertina .cv .t2 { height: 2px; }
+.mini-mazzo a .st-copertina .cv .t3 { height: 1px; margin-top: 2px; }
+.mini-mazzo a .st-copertina .cv .a { height: 6px; margin: 3px 6%; background: repeating-linear-gradient(#bdbdbd 0 1px, transparent 1px 2px); }
+.mini-mazzo a .st-copertina .cv .c { background: repeating-linear-gradient(#d0d0d0 0 1px, transparent 1px 2px) 0 0 / 47% 100% no-repeat,
+  repeating-linear-gradient(#d0d0d0 0 1px, transparent 1px 2px) 100% 0 / 47% 100% no-repeat; }
+.mini-mazzo a .et { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; text-align: center; font-size: 9.5px; line-height: 16px; font-weight: 800;
+  background: #fff; border: 1.5px solid var(--inchiostro, #17151c); border-radius: 0 0 6px 6px; color: var(--inchiostro, #17151c); }
+.mini-mazzo a .tess .te { font-weight: 800; color: var(--inchiostro, #17151c); }
+
+/* nel lettore: in alto a sinistra, sopra il PDF */
+.reader .mini-mazzo { position: absolute; top: 12px; left: 12px; z-index: 6; padding: 7px; background: rgba(255, 255, 255, .9);
+  border: 2px solid var(--inchiostro, #17151c); border-radius: 12px; box-shadow: 2px 2px 0 var(--inchiostro, #17151c); }
+.reader.immersivo .mini-mazzo { opacity: .55; }
+.reader.immersivo .mini-mazzo:hover { opacity: 1; }
+
+/* ---------------------------------------------------------------- Materiale dell'agente aperto nello Studio */
+.reader.materiale { grid-template-rows: auto minmax(0, 1fr); }
+.reader.materiale .sbtn { text-decoration: none; color: var(--inchiostro, #17151c); }
+.mat-stage { touch-action: auto; }
+.mat-scroll { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 96px 20px 60px;
+  -webkit-user-select: text; user-select: text; }
+.mat-foglio { max-width: 780px; margin: 0 auto; background: #fff; border: 2.5px solid var(--inchiostro, #17151c); border-radius: 14px;
+  box-shadow: 5px 5px 0 var(--inchiostro, #17151c); padding: 0 clamp(20px, 5vw, 56px) 34px; overflow: hidden; }
+.mat-testa { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 calc(-1 * clamp(20px, 5vw, 56px)) 22px;
+  padding: 12px clamp(20px, 5vw, 56px); background: var(--fondo-t, #efe9ff); border-bottom: 2.5px solid var(--inchiostro, #17151c); }
+.mat-tipo { font-weight: 800; text-transform: uppercase; letter-spacing: .8px; font-size: 13px; }
+.mat-chi { font-size: 13px; color: #4a4752; }
+.mat-testa .mat-chi { margin-left: auto; }
+.mat-tit { font-family: var(--font-titoli); font-size: clamp(22px, 2.6vw, 29px); line-height: 1.2; font-weight: 800; margin: 0 0 6px; }
+.mat-fonte { color: #4a4752; margin: 0 0 6px; font-size: 14px; }
+.mat-foglio .documento { font-size: 17px; line-height: 1.7; }
+.mat-qa { border-top: 2px dashed var(--inchiostro, #17151c); margin-top: 26px; padding-top: 6px; }
+.mat-qa h2 { font-family: var(--font-titoli); font-size: 19px; font-weight: 800; margin: 14px 0 0; }
+.mat-qa .documento { margin-top: 10px; }
+.mat-nota { margin: 30px 0 0; font-size: 13px; color: #4a4752; border-top: 1.5px solid #ddd; padding-top: 12px; }
+@media (max-width: 700px) { .mat-scroll { padding-top: 92px; padding-left: 10px; padding-right: 10px; } .reader.materiale .sbtn span { display: none; } }
+.st-box > .st-segno { z-index: 30; }

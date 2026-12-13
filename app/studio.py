@@ -43,9 +43,11 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
+import ia
 import lettura
 import liste
 import libreria as lib
+import scheda as sk
 import tag as tg
 import motori
 
@@ -229,6 +231,105 @@ def ha_appunti(a: dict) -> bool:
 
 
 # --------------------------------------------------------------------------- #
+# Il materiale dell'agente accanto al PDF (il «mazzetto»): riassunto, schede procedura, risposte salvate
+# --------------------------------------------------------------------------- #
+
+RE_MATERIALE = re.compile(r"^(riassunto|risposte|scheda-\d{1,2}|nota-[0-9a-f]{1,16})$")
+
+
+def _anteprima(testo_md: str, n: int = 260) -> str:
+    """Un pezzetto di testo semplice, per le righe che si vedono sulla tesserina."""
+    tutte = (testo_md or "").splitlines()
+    i = 0                                   # titolo, riga dell'articolo e «Generato da»: li dice già la tesserina
+    while i < len(tutte) and (not tutte[i].strip() or tutte[i].startswith(("# ", "**", "*", "> "))):
+        i += 1
+    righe = []
+    for r in tutte[i:]:
+        r = r.strip()
+        if not r or r.startswith(("# ", "> ", "---", "|")):
+            continue
+        r = re.sub(r"^#{2,6}\s*|^[-*+]\s+|^\d+[.)]\s+", "", r)
+        r = re.sub(r"[*_`]+|\[([^\]]*)\]\([^)]*\)", lambda m: m.group(1) or "", r)
+        righe.append(r)
+        if sum(len(x) for x in righe) > n:
+            break
+    t = " ".join(righe)
+    return t[:n].rstrip() + ("…" if len(t) > n else "")
+
+
+def _e_procedura(nota: dict) -> bool:
+    return (nota.get("domanda") or "").strip() == ia.PRESET["procedura"]
+
+
+def materiali(a: dict) -> list[dict]:
+    """Il materiale scritto dall'agente per questo articolo, nell'ordine del mazzetto (il PDF escluso).
+
+    Ogni voce: {"chiave", "tipo": riassunto|scheda|procedura|risposte, "nome", "breve" (sulla linguetta), "sotto", "anteprima"}.
+    La vecchia traduzione in testo (traduzione.md) non c'è: nello Studio la traduzione è il PDF in italiano."""
+    cartella = cartella_articolo(a)
+    out: list[dict] = []
+    meta = None
+    f = cartella / "riassunto.md"
+    if f.exists():
+        meta = lib.leggi_meta(cartella)
+        info = meta.get("riassunto") or {}
+        try:
+            corpo = f.read_text(encoding="utf-8")
+        except OSError:
+            corpo = ""
+        out.append({"chiave": "riassunto", "tipo": "riassunto", "nome": "Riassunto", "breve": "Riassunto",
+                    "sotto": "", "anteprima": _anteprima(corpo), "lunghezza": info.get("lunghezza") or ""})
+    for i, fs in enumerate(sk.file_schede(cartella), 1):
+        try:
+            _, corpo = sk.leggi_file(fs.read_text(encoding="utf-8"))
+        except OSError:
+            continue
+        tit = re.search(r"^# (.+)$", corpo, re.MULTILINE)
+        out.append({"chiave": f"scheda-{i}", "tipo": "scheda", "nome": "Scheda procedura", "breve": "Scheda",
+                    "sotto": tit.group(1).strip() if tit else "", "anteprima": _anteprima(corpo[corpo.find("## "):] if "## " in corpo else corpo)})
+    if meta is None and (cartella / lib.META_FILE).exists():
+        meta = lib.leggi_meta(cartella)
+    note = [n for n in (meta or {}).get("note") or [] if isinstance(n, dict) and n.get("id")]
+    for n in note:
+        if _e_procedura(n):
+            out.append({"chiave": f"nota-{n['id']}", "tipo": "procedura", "nome": "Procedura passo passo", "breve": "Procedura",
+                        "sotto": "", "anteprima": _anteprima(n.get("risposta") or "")})
+    altre = [n for n in note if not _e_procedura(n)]
+    if altre:
+        out.append({"chiave": "risposte", "tipo": "risposte", "nome": "Domande all'IA", "breve": "Domande",
+                    "sotto": f"{len(altre)} {'risposta salvata' if len(altre) == 1 else 'risposte salvate'}",
+                    "anteprima": _anteprima(altre[-1].get("domanda", "") + ". " + (altre[-1].get("risposta") or ""))})
+    return out
+
+
+def contenuto_materiale(a: dict, chiave: str) -> dict | None:
+    """Il testo (markdown) di una voce del mazzetto, con le sue informazioni. None se non c'è."""
+    if not RE_MATERIALE.match(chiave or ""):
+        return None
+    voce = next((m for m in materiali(a) if m["chiave"] == chiave), None)
+    if not voce:
+        return None
+    cartella = cartella_articolo(a)
+    meta = lib.leggi_meta(cartella)
+    if voce["tipo"] == "riassunto":
+        info = meta.get("riassunto") or {}
+        return {**voce, "md": (cartella / "riassunto.md").read_text(encoding="utf-8"), "motore": info.get("motore"),
+                "creato": info.get("creato"), "togli_intestazione": True}
+    if voce["tipo"] == "scheda":
+        fs = sk.file_schede(cartella)[int(chiave.split("-")[1]) - 1]
+        _, corpo = sk.leggi_file(fs.read_text(encoding="utf-8"))
+        info = meta.get("scheda_procedura") or {}
+        return {**voce, "md": corpo[corpo.find("## "):] if "## " in corpo else corpo, "motore": info.get("motore"),
+                "creato": info.get("creato"), "n": int(chiave.split("-")[1])}
+    note = [n for n in meta.get("note") or [] if isinstance(n, dict) and n.get("id")]
+    if voce["tipo"] == "procedura":
+        n = next(n for n in note if f"nota-{n['id']}" == chiave)
+        return {**voce, "md": n.get("risposta") or "", "motore": n.get("motore"), "creato": n.get("data")}
+    altre = [n for n in note if not _e_procedura(n)]
+    return {**voce, "domande": list(reversed(altre)), "md": ""}
+
+
+# --------------------------------------------------------------------------- #
 # Articoli aperti di recente ("Continua da dove eri")
 # --------------------------------------------------------------------------- #
 
@@ -385,7 +486,8 @@ def crea_router(pagina, templates) -> APIRouter:
             return "Senza argomento"
         articoli = [{**_info(a), "da_studiare": bool(a.get("da_studiare")), "letto": letti.get(a["uid"]),
                      "tags": tg.ordina(a["tags"], idx), "gruppo": gruppo(a["tags"]),
-                     "interessi": tg.corrisponde(a["tags"], scelti)}
+                     "interessi": tg.corrisponde(a["tags"], scelti),
+                     "materiali": materiali(a)}
                     for a in lib.cerca_articoli(topic=raccolta or None, tags=[tag] if tag else None)
                     if not a.get("da_procurare")]
         per_uid = {x["uid"]: x for x in articoli}
@@ -434,7 +536,18 @@ def crea_router(pagina, templates) -> APIRouter:
         if not a or not lib.trova_pdf(cartella_articolo(a)):
             return RedirectResponse("/studio")
         segna_recente(uid)
-        return templates.TemplateResponse(request, "studio_lettore.html", {"a": _info(a)})
+        return templates.TemplateResponse(request, "studio_lettore.html", {"a": _info(a), "materiali": materiali(a)})
+
+    @r.get("/studio/{uid}/m/{chiave}", response_class=HTMLResponse)
+    def materiale(request: Request, uid: str, chiave: str):
+        a = lib.articolo(uid)
+        if not a or not lib.trova_pdf(cartella_articolo(a)):
+            return RedirectResponse("/studio")
+        m = contenuto_materiale(a, chiave)
+        if not m:
+            return RedirectResponse(f"/studio/{uid}")
+        return templates.TemplateResponse(request, "studio_materiale.html",
+                                          {"a": _info(a), "m": m, "materiali": materiali(a)})
 
     @r.get("/studio/miniatura/{uid}.png")
     async def miniatura_png(uid: str):

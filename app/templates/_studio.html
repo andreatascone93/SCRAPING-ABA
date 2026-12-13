@@ -1,0 +1,20 @@
+{# Pezzi comuni dello Studio: copertina del PDF, tesserina del materiale dell'agente, mini-mazzetto #}
+{% macro copertina(x) -%}
+<div class="st-copertina"><div class="cv" aria-hidden="true"><i class="t1"></i><i class="t2"></i><i class="t3"></i><i class="a"></i><i class="c"></i></div>
+  <img src="/studio/miniatura/{{ x.uid }}.png" alt="" loading="lazy" onerror="this.remove()"></div>
+{%- endmacro %}
+
+{% macro tesserina(m, piccola=false) -%}
+<span class="tess t-{{ m.tipo }}"><span class="te">{{ m.breve }}</span>{% if not piccola %}<span class="ts">{{ m.sotto or m.nome }}</span>{% endif %}<span class="tt">{{ m.anteprima }}</span></span>
+{%- endmacro %}
+
+{# Le anteprime piccole dell'altro materiale, sopra quello aperto. `attuale`: "pdf" o la chiave aperta #}
+{% macro mini_mazzo(a, materiali, attuale) -%}
+{% if materiali %}
+<nav class="mini-mazzo" aria-label="Altro materiale di questo articolo">
+  {% set k = namespace(n=0) %}
+  {% if attuale != 'pdf' %}{% set k.n = k.n + 1 %}<a href="/studio/{{ a.uid }}" style="--k:{{ k.n }}" aria-label="Il PDF dell'articolo">{{ copertina(a) }}<span class="et">PDF</span></a>{% endif %}
+  {% for m in materiali if m.chiave != attuale %}{% set k.n = k.n + 1 %}<a href="/studio/{{ a.uid }}/m/{{ m.chiave }}" style="--k:{{ k.n }}" title="{{ m.nome }}{% if m.sotto %}: {{ m.sotto }}{% endif %}" aria-label="{{ m.nome }}{% if m.sotto %}: {{ m.sotto }}{% endif %}">{{ tesserina(m, true) }}</a>{% endfor %}
+</nav>
+{% endif %}
+{%- endmacro %}
