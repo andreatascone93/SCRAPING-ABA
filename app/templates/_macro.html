@@ -61,7 +61,7 @@
 <div class="scheda-box">{{ tasto_studiare(a, classe='sulla-scheda') }}
 <a class="scheda {{ 'ha-tasto' if not a.da_procurare }}" href="/articolo/{{ a.uid }}">
   <div class="riga-badge">{{ badge_stato(a) }}
-    {% if mostra_raccolta and a.topic %}<span class="chip raccolta" style="--h:{{ tinta(a.topic) }}">{{ a.topic }}</span>{% endif %}
+    {% if mostra_raccolta and a.topic and a.topic != 'Da classificare' %}<span class="chip raccolta" style="--h:{{ tinta(a.topic) }}">{{ a.topic }}</span>{% endif %}
   </div>
   <h3>{{ a.title or 'Senza titolo' }}</h3>
   <div class="autori">{{ autori_breve(a.authors) or 'Autori non indicati' }}</div>
@@ -71,7 +71,7 @@
     {% elif r.stato %}<div class="nota-pdf">Nessuna copia gratuita al {{ r.data[8:10] }}/{{ r.data[5:7] }}</div>
     {% else %}<div class="nota-pdf">PDF non ancora cercato</div>{% endif %}
   {% endif %}
-  {% if a.tags %}<div class="piede-scheda">{% for t in a.tags[:5] %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}</span>{% endfor %}{% if a.tags|length > 5 %}<span class="muto piccolo">+{{ a.tags|length - 5 }}</span>{% endif %}</div>{% endif %}
+  {% if a.tags %}<div class="piede-scheda">{% for t in (a.tags|ordina_tag)[:6] %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}</span>{% endfor %}{% if a.tags|length > 6 %}<span class="muto piccolo">+{{ a.tags|length - 6 }}</span>{% endif %}</div>{% endif %}
 </a></div>
 {%- endmacro %}
 

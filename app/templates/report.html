@@ -26,7 +26,7 @@
       {% if r %}
       <h2 style="font-family:var(--font-titoli);font-size:24px;font-weight:600;margin-bottom:6px">{{ data_lunga(r.data)|capitalize }}</h2>
       <p class="muto" style="margin:0 0 20px">
-        {% if r.articoli %}{{ r.articoli|length }} articoli nuovi da {{ gruppi|length }} riviste{% set affini = r.articoli|selectattr('topic_affini')|list %}{% if affini %}, <b style="color:var(--giallo)">{{ affini|length }} affini alle tue raccolte</b>{% endif %}.
+        {% if r.articoli %}{{ r.articoli|length }} articoli nuovi da {{ gruppi|length }} riviste{% set affini = r.articoli|selectattr('topic_affini')|list %}{% set nint = r.articoli|selectattr('interessi')|list|length %}{% if nint %}, <b style="color:var(--accento)">★ {{ nint }} nei tuoi interessi</b>{% endif %}{% if affini %}, <b style="color:var(--giallo)">{{ affini|length }} affini alle tue raccolte</b>{% endif %}.
         {% else %}Nessun articolo nuovo nelle {{ r.riviste_controllate }} riviste seguite.{% endif %}
         <span class="piccolo">(controllate {{ r.riviste_controllate }} riviste, novità dal {{ r.dal[8:10] }}/{{ r.dal[5:7] }})</span>
       </p>
@@ -46,6 +46,7 @@
           <div class="autori">{{ autori_breve(a.authors, 5) or 'Autori non indicati' }}{% if a.year %} · {{ a.year }}{% endif %}</div>
           {% if a.sintesi_it %}<p class="in-breve">{{ icon('scintilla') }}<span>{{ a.sintesi_it }}</span></p>{% endif %}
           <div class="riga-badge">
+            {% if a.interessi %}<span class="badge stella">★ Nei tuoi interessi</span>{% endif %}
             {% if a.topic_affini %}<span class="badge b-stella">{{ icon('stella') }}Affine a {{ a.topic_affini|join(', ') }}</span>{% endif %}
             {% if a.pdf_libero %}<span class="badge b-oa">{{ icon('aperto') }}PDF libero</span>{% elif a.pmcid %}<span class="badge b-procurare">Gratis su PubMed Central</span>{% else %}<span class="badge b-neutro">{{ icon('lucchetto') }}A pagamento</span>{% endif %}
           </div>
@@ -54,7 +55,6 @@
             {% if a.in_libreria %}
               <span class="badge b-pdf">{{ icon('spunta') }}Nella tua libreria</span>
             {% else %}
-              <select aria-label="Raccolta">{% for t in topics %}<option {{ 'selected' if a.topic_affini and t == a.topic_affini[0] }}>{{ t }}</option>{% endfor %}</select>
               <button class="btn piccolo primario" data-doi="{{ a.doi }}" onclick="aggiungi(this)">{{ icon('piu') }}Aggiungi alla libreria</button>
             {% endif %}
             <a class="btn piccolo leggero" href="https://doi.org/{{ a.doi }}" target="_blank" rel="noopener">{{ icon('esterno') }}Apri</a>
@@ -74,7 +74,7 @@
 const GIORNO = {{ giorno|tojson }};
 async function aggiungi(btn) {
   const box = btn.closest(".azioni-novita");
-  const topic = box.querySelector("select").value;
+  const topic = "";  // va in «Da classificare»: le raccolte le decidono i tag, che mette Claude
   btn.disabled = true; btn.textContent = "Aggiungo…";
   try {
     const { lavoro } = await api("/api/report/aggiungi", { giorno: GIORNO, doi: btn.dataset.doi, topic });
@@ -82,7 +82,6 @@ async function aggiungi(btn) {
     const [e] = await seguiLavoro(lavoro, div, { indeterminato: true });
     const testi = { "scaricato": ["b-pdf", "Aggiunto con PDF"], "da procurare": ["b-procurare", "Aggiunto, PDF da procurare"], "già in libreria": ["b-neutro", "Già in libreria"] };
     const [cl, t] = testi[e.stato] || ["b-neutro", e.cartella];
-    box.querySelector("select").remove();
     btn.outerHTML = `<span class="badge ${cl}">${esc(t)}</span>`;
   } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Aggiungi alla libreria"; }
 }

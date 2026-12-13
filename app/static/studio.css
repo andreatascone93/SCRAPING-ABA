@@ -324,3 +324,28 @@ body.studio-body { overflow: hidden; touch-action: manipulation; overscroll-beha
 .st-gtit:first-child { margin-top: 0; }
 .st-gtit .pallino { width: 11px; height: 11px; border-radius: 4px; }
 .st-gtit .n { font-family: var(--font); font-size: 13px; font-weight: 500; color: var(--testo-3); }
+
+/* «I miei interessi» */
+.st-seg button.st-int { color: var(--accento-forte); font-weight: 600; }
+.st-interessi { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -4px 0 20px; padding: 12px 14px;
+  background: var(--superficie); border: 1px solid color-mix(in srgb, var(--accento) 25%, var(--bordo)); border-radius: 14px; }
+.st-interessi .t { font-weight: 650; color: var(--accento-forte); margin-right: 4px; }
+.st-interessi .st-agg { border: 1px dashed color-mix(in srgb, var(--accento) 45%, transparent); background: none; color: var(--accento-forte);
+  border-radius: 99px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.st-interessi .int-nota { flex-basis: 100%; font-size: 12.5px; color: var(--testo-3); }
+.st-tag { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.st-tag .chip { font-size: 11px; padding: 2px 8px; }
+.st-dlg-int .int-testo { display: grid; gap: 8px; margin: 14px 0 6px; }
+.st-dlg-int textarea { width: 100%; resize: vertical; }
+.st-dlg-int .int-testo .btn { justify-self: start; }
+.st-dlg-int .int-famiglie { display: grid; gap: 14px; margin-top: 14px; max-height: 46vh; overflow: auto; }
+.st-dlg-int .int-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.int-chip { border: 1.5px solid transparent; cursor: pointer; font: inherit; font-size: 13px; background: transparent;
+  border-color: hsl(var(--h) 35% 70%); color: hsl(var(--h) 40% 35%); }
+.int-chip .n { opacity: .55; font-size: 11px; }
+.int-chip[aria-pressed=true] { background: hsl(var(--h) 45% 88%); border-color: hsl(var(--h) 45% 45%); font-weight: 600; }
+.int-chip[aria-pressed=true]::before { content: "✓ "; }
+@media (prefers-color-scheme: dark) {
+  .int-chip { color: hsl(var(--h) 45% 78%); border-color: hsl(var(--h) 30% 40%); }
+  .int-chip[aria-pressed=true] { background: hsl(var(--h) 30% 24%); }
+}

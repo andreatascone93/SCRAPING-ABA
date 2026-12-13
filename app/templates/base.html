@@ -39,11 +39,38 @@
     </nav>
     {% endif %}
 
-    <div class="sezione-titolo">Raccolte <button type="button" title="Nuova raccolta" onclick="nuovaRaccolta()">{{ icon('piu') }}</button></div>
-    <nav class="nav">
-      {% for t in topics %}
-      <a href="/libreria?raccolta={{ t|urlencode }}" class="{{ 'attivo' if attivo == 'r:' ~ t }}"><span class="pallino" style="--h:{{ tinta(t) }}"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t }}</span><span class="conta">{{ filtri.conteggi.get(t, 0) }}</span></a>
+    <div class="sezione-titolo">Raccolte <a href="/tag" title="Gestisci i tag e le raccolte" class="{{ 'attivo' if attivo == 'tag' }}">{{ icon('tag') }}</a></div>
+    <nav class="nav nav-raccolte">
+      {% for f in albero_tag if f.id != 'argomento' %}
+      {% set pieni = f.tag|selectattr('n')|list %}
+      {% if pieni %}
+      <details class="famiglia" data-famiglia="{{ f.id }}" open>
+        <summary><span class="pallino" style="--h:{{ f.tinta }}"></span>{{ f.nome }}</summary>
+        {% for t in pieni %}
+        <a href="/libreria?tag={{ t.nome|urlencode }}" class="sotto {{ 'attivo' if attivo == 't:' ~ t.nome }}"><span class="nome">{{ t.nome }}</span><span class="conta">{{ t.n }}</span></a>
+          {% for s in (t.sotto or []) if s.n %}
+          <a href="/libreria?tag={{ s.nome|urlencode }}" class="sotto2 {{ 'attivo' if attivo == 't:' ~ s.nome }}"><span class="nome">{{ s.nome }}</span><span class="conta">{{ s.n }}</span></a>
+          {% endfor %}
+        {% endfor %}
+      </details>
+      {% endif %}
       {% endfor %}
+      {% if altri_tag %}
+      <details class="famiglia" data-famiglia="altri">
+        <summary><span class="pallino" style="--h:0;opacity:.4"></span>Altri tag</summary>
+        {% for nome, n in altri_tag %}<a href="/libreria?tag={{ nome|urlencode }}" class="sotto {{ 'attivo' if attivo == 't:' ~ nome }}"><span class="nome">{{ nome }}</span><span class="conta">{{ n }}</span></a>{% endfor %}
+      </details>
+      {% endif %}
+      {% if not albero_tag|map(attribute='tag')|sum(start=[])|selectattr('n')|list %}
+      <a href="/tag" class="sotto muto">Ancora nessun tag: aprili qui</a>
+      {% endif %}
+      <details class="famiglia" data-famiglia="cartelle">
+        <summary>{{ icon('cartella') }}Cartelle sul Mac</summary>
+        {% for t in topics %}
+        <a href="/libreria?raccolta={{ t|urlencode }}" class="sotto {{ 'attivo' if attivo == 'r:' ~ t }}"><span class="nome">{{ t }}</span><span class="conta">{{ filtri.conteggi.get(t, 0) }}</span></a>
+        {% endfor %}
+        <button type="button" class="sotto nuova-cartella" onclick="nuovaRaccolta()">{{ icon('piu') }}Nuova cartella</button>
+      </details>
     </nav>
 
     <nav class="nav" style="margin-top:18px">
@@ -80,7 +107,8 @@
 <div class="consumi-dettagli nascosto" id="consumi-dettagli" role="dialog" aria-label="Consumi del tuo piano Claude"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="notifiche" aria-live="polite"></div>
-<script src="/static/app.js?v=12"></script>
+<script>window.TINTE_TAG = {{ tinte_tag|tojson }};</script>
+<script src="/static/app.js?v=13"></script>
 <script src="/static/sidecar.js?v=2"></script>
 <script>avviaAttivita({{ ia_in_corso|tojson }}); avviaConsumi({{ consumi|tojson }});</script>
 {% block script %}{% endblock %}

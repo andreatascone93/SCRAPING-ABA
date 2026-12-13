@@ -6,7 +6,7 @@
   <img src="/studio/miniatura/{{ x.uid }}.png" alt="" loading="lazy" onerror="this.remove()"></div>
 {%- endmacro %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/studio.css?v=5">
+<link rel="stylesheet" href="/static/studio.css?v=6">
 <div class="pagina">
   <div class="intestazione">
     <div class="titoli">
@@ -50,6 +50,8 @@
   </a>
   <div class="st-filtri">
     <div class="st-seg" role="group" aria-label="Mostra">
+      {% if interessi %}<button type="button" data-f="interessi" class="st-int" aria-pressed="false" title="Gli articoli che rientrano nei tuoi interessi di adesso">★ I miei interessi<span class="n">{{ articoli|selectattr('interessi')|list|length }}</span></button>
+      {% else %}<button type="button" class="st-int" onclick="apriInteressi()" title="Scegli su cosa stai lavorando adesso">★ Scegli i tuoi interessi</button>{% endif %}
       <button type="button" data-f="tutti" aria-pressed="true">Tutti<span class="n">{{ articoli|length }}</span></button>
       <button type="button" data-f="appunti" aria-pressed="false">Con appunti<span class="n">{{ articoli|selectattr('ha_appunti')|list|length }}</span></button>
       <button type="button" data-f="it" aria-pressed="false">In italiano<span class="n">{{ articoli|selectattr('ha_it')|list|length }}</span></button>
@@ -58,17 +60,27 @@
       <button type="button" data-f="qui" aria-pressed="false" hidden>Senza rete<span class="n" id="n-qui">0</span></button>
     </div>
     <div class="cerca">{{ icon('cerca') }}<input type="search" id="st-cerca" placeholder="Cerca per titolo, autore, rivista…" aria-label="Cerca tra i PDF"></div>
-    <select aria-label="Raccolta" onchange="location.href='/studio' + (this.value ? '?raccolta=' + encodeURIComponent(this.value) : '')">
+    <select aria-label="Raccolta" onchange="location.href='/studio' + (this.value ? '?tag=' + encodeURIComponent(this.value) : '')">
       <option value="">Tutte le raccolte</option>
-      {% for t in topics %}<option {{ 'selected' if t == raccolta }}>{{ t }}</option>{% endfor %}
+      {% for f in albero_tag %}{% set pieni = f.tag|selectattr('n')|list %}{% if pieni %}<optgroup label="{{ f.nome }}">{% for t in pieni %}<option {{ 'selected' if t.nome == tag_scelto }}>{{ t.nome }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}
     </select>
   </div>
+
+  {% if interessi %}
+  <div class="st-interessi">
+    <span class="t">★ I tuoi interessi adesso</span>
+    {% for t in interessi %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}<button type="button" onclick="togliInteresse({{ t|tojson|forceescape }})" aria-label="Togli {{ t }}">×</button></span>{% endfor %}
+    <button type="button" class="st-agg" onclick="apriInteressi()">+ Cambia</button>
+    <button type="button" class="st-agg" onclick="apriInteressi(true)">✎ Scrivilo a parole</button>
+    <div class="int-nota">{{ interessi_frase }}. Valgono anche per «Cerca nuovi articoli» e per il report delle 20:00: gli articoli che c'entrano vanno in cima, con la stellina.</div>
+  </div>
+  {% endif %}
 
   <div class="st-griglia" id="st-griglia">
     {% for x in articoli %}
     <div class="st-box" data-uid="{{ x.uid }}" data-appunti="{{ 1 if x.ha_appunti else 0 }}" data-it="{{ 1 if x.ha_it else 0 }}"
-         data-studiare="{{ 1 if x.da_studiare else 0 }}" data-letto="{{ x.letto.ultima if x.letto else 0 }}" data-raccolta="{{ x.raccolta }}" data-tinta="{{ tinta(x.raccolta) }}"
-         data-testo="{{ (x.titolo ~ ' ' ~ (x.autori|join(' ')) ~ ' ' ~ x.rivista ~ ' ' ~ (x.anno or ''))|lower }}">
+         data-studiare="{{ 1 if x.da_studiare else 0 }}" data-letto="{{ x.letto.ultima if x.letto else 0 }}" data-raccolta="{{ x.gruppo }}" data-tinta="{{ tinta(x.gruppo) }}" data-interessi="{{ 1 if x.interessi else 0 }}"
+         data-testo="{{ (x.titolo ~ ' ' ~ (x.autori|join(' ')) ~ ' ' ~ x.rivista ~ ' ' ~ (x.anno or '') ~ ' ' ~ (x.tags|join(' ')))|lower }}">
     <button type="button" class="tasto-studiare st-segno" data-studiare="{{ x.uid }}" aria-pressed="{{ 'true' if x.da_studiare else 'false' }}"
             title="{{ 'Togli da «Da studiare»' if x.da_studiare else 'Metti in «Da studiare»' }}">{{ icon('segnalibro') }}</button>
     <a class="st-card" href="/studio/{{ x.uid }}" data-uid="{{ x.uid }}">
@@ -82,6 +94,7 @@
           {% if x.ha_it %}<span class="badge b-neutro">Italiano</span>{% endif %}
           <span class="badge b-pdf st-qui" hidden>{{ icon('ipad') }}Anche senza rete</span>
         </div>
+        {% if x.tags %}<div class="st-tag">{% for t in x.tags[:4] %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}</span>{% endfor %}</div>{% endif %}
       </div>
     </a></div>
     {% endfor %}
@@ -106,14 +119,14 @@
     ordine.forEach(c => {
       const ok = (filtro === 'tutti' || (filtro === 'appunti' && c.dataset.appunti === '1') || (filtro === 'it' && c.dataset.it === '1')
                   || (filtro === 'studiare' && c.dataset.studiare === '1') || (filtro === 'letti' && +c.dataset.letto > 0)
-                  || (filtro === 'qui' && qui.has(c.dataset.uid)))
+                  || (filtro === 'qui' && qui.has(c.dataset.uid)) || (filtro === 'interessi' && c.dataset.interessi === '1'))
         && (!q || q.split(/\s+/).every(p => c.dataset.testo.includes(p)));
       c.hidden = !ok; if (ok) visibili++;
     });
     disponi();
     if ($('#st-nessuno')) $('#st-nessuno').hidden = visibili > 0 || !ordine.length;
   }
-  // «Da studiare»: divisi per raccolta, con un titolo per ognuna. «Letti»: dal più recente. Gli altri: ordine di sempre.
+  // «Da studiare»: divisi per argomento, con un titolo per ognuna. «Letti»: dal più recente. Gli altri: ordine di sempre.
   function disponi() {
     if (!griglia) return;
     griglia.querySelectorAll('.st-gtit').forEach(h => h.remove());
@@ -172,4 +185,5 @@
   window.addEventListener('online', controllaMac); window.addEventListener('offline', controllaMac);
 })();
 </script>
+{% include "_interessi.html" %}
 {% endblock %}

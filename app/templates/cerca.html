@@ -12,11 +12,11 @@
   <form class="riquadro" id="form">
     <div class="ricerca-grande" style="margin-bottom:18px">
       {{ icon('cerca') }}
-      <input type="search" id="q" placeholder="Cosa cerchi? Meglio in inglese, es. vocal stereotypy, intraverbal, PFA" required>
+      <input type="search" id="q" value="{{ q_iniziale }}" placeholder="Cosa cerchi? Meglio in inglese, es. vocal stereotypy, intraverbal, PFA" required>
     </div>
     <div class="griglia-campi">
-      <div class="campo"><label for="raccolta">Salva nella raccolta</label>
-        <select id="raccolta">{% for t in topics %}<option {{ 'selected' if t == request.query_params.get('raccolta') }}>{{ t }}</option>{% endfor %}<option value="__nuova__">+ Nuova raccolta…</option></select></div>
+      <div class="campo"><label for="raccolta">Salva nella cartella</label>
+        <select id="raccolta">{% for t in topics %}<option {{ 'selected' if t == request.query_params.get('raccolta') }}>{{ t }}</option>{% endfor %}<option value="__nuova__">+ Nuova cartella…</option></select></div>
       <div class="campo"><label>Anni</label>
         <div style="display:flex;gap:8px;align-items:center"><input type="number" id="anno_da" value="2000" min="1950" max="{{ anno }}"><span class="muto">–</span><input type="number" id="anno_a" value="{{ anno }}" min="1950" max="{{ anno }}"></div></div>
       <div class="campo"><label for="n">Risultati per fonte</label><input type="number" id="n" value="50" min="5" max="200" step="5"></div>
@@ -42,7 +42,7 @@ let RICERCA = null, TAG = null;
 const sel = document.getElementById("raccolta");
 sel.addEventListener("change", async e => {
   if (e.target.value !== "__nuova__") return;
-  const n = await chiedi("Nuova raccolta", "Nome della raccolta");
+  const n = await chiedi("Nuova cartella", "Nome della cartella");
   if (!n) { e.target.selectedIndex = 0; return; }
   e.target.insertBefore(new Option(n, n, true, true), e.target.lastElementChild);
 });
@@ -96,15 +96,16 @@ function mostra() {
   box.innerHTML = avvisi + `
     <div class="intestazione" style="margin:30px 0 16px"><div class="titoli">
       <h1 style="font-size:24px">${R.length} articoli per “${esc(RICERCA.q)}”</h1>
-      <div class="sottotitolo">${nOa} con PDF libero · ${R.filter(r => r.in_libreria).length} già in libreria${filtrati}</div></div>
+      <div class="sottotitolo">${nOa} con PDF libero · ${R.filter(r => r.in_libreria).length} già in libreria${filtrati}${RICERCA.interessi ? ` · <b style="color:var(--accento)">★ ${R.filter(r => r.interessi).length} nei tuoi interessi</b> (${esc(RICERCA.interessi)}), messi in cima` : ""}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${R.some(r => r.interessi) ? `<button class="btn piccolo" onclick="seleziona('interessi')">★ Solo i miei interessi</button>` : ""}
         <button class="btn piccolo" onclick="seleziona('oa')">Solo con PDF libero</button>
         <button class="btn piccolo" onclick="seleziona('tutti')">Tutti</button>
         <button class="btn piccolo leggero" onclick="seleziona('nessuno')">Nessuno</button></div></div>
     <div class="schede lista" id="schede">${R.map((r, i) => `
       <div class="scheda con-spunta ${r.in_libreria ? "" : "cliccabile"} ${r.in_libreria && r.ha_pdf ? "con-studiare" : ""}" data-i="${i}">
         ${r.in_libreria ? (r.ha_pdf ? tastoStudiare(r) : "") : `<label class="seleziona"><input type="checkbox" ${r.is_oa ? "checked" : ""} aria-label="Seleziona"></label>`}
-        <div class="riga-badge">${etichettaPdf(r)}${r.fonti.map(f => `<span class="badge b-neutro">${esc(f)}</span>`).join("")}</div>
+        <div class="riga-badge">${r.interessi ? '<span class="badge stella">★ Nei tuoi interessi</span>' : ""}${etichettaPdf(r)}${r.fonti.map(f => `<span class="badge b-neutro">${esc(f)}</span>`).join("")}</div>
         <h3>${esc(r.title)}</h3>
         <div class="autori">${esc(r.autori || "Autori non indicati")}</div>
         <div class="fonte">${r.year || ""}${r.year && r.journal ? " · " : ""}<span class="rivista">${esc(r.journal)}</span>
@@ -112,13 +113,13 @@ function mostra() {
         ${r.abstract ? `<details class="abstract" onclick="event.stopPropagation()"><summary>Leggi l'abstract</summary><p>${esc(r.abstract)}</p></details>` : ""}
       </div>`).join("")}</div>
     <div class="riquadro" style="position:sticky;bottom:16px;margin-top:20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1;min-width:240px"><div class="etichetta" style="margin-bottom:6px">Tag da assegnare</div><div class="editor-tag" id="tag-ric"></div>
+      <div style="flex:1;min-width:240px"><div class="etichetta" style="margin-bottom:6px">Tag da assegnare <span class="muto piccolo" style="text-transform:none;letter-spacing:0;font-weight:400">· gli altri li mette Claude da solo</span></div><div class="editor-tag" id="tag-ric"></div>
         <label class="spunta" style="margin-top:10px"><input type="checkbox" id="da-studiare"><span>Metti anche in <b>Da studiare</b> quelli di cui scarico il PDF</span></label></div>
       <div style="text-align:right"><div class="muto piccolo" id="conta-sel"></div>
         <button class="btn primario" id="aggiungi" style="margin-top:6px"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/></svg>Aggiungi alla libreria</button></div>
     </div>
     <div class="avanzamento nascosto" id="av2"></div><div id="esito"></div>`;
-  TAG = editorTag(document.getElementById("tag-ric"), [RICERCA.q], {{ filtri.tags|tojson }}, () => {});
+  TAG = editorTag(document.getElementById("tag-ric"), {{ ([tag_ricerca] if tag_ricerca else [])|tojson }}, {{ nomi_tag|tojson }}, () => {});
   document.querySelectorAll("#schede .scheda.cliccabile").forEach(s => s.addEventListener("click", e => {
     if (e.target.tagName === "INPUT" || e.target.closest("a,details")) return;
     const c = s.querySelector("input"); c.checked = !c.checked; aggiornaSel();
@@ -132,7 +133,7 @@ function seleziona(modo) {
   document.querySelectorAll("#schede .scheda").forEach(s => {
     const c = s.querySelector("input"); if (!c) return;
     const r = RICERCA.risultati[+s.dataset.i];
-    c.checked = modo === "tutti" || (modo === "oa" && r.is_oa);
+    c.checked = modo === "tutti" || (modo === "oa" && r.is_oa) || (modo === "interessi" && r.interessi);
   });
   aggiornaSel();
 }
@@ -152,7 +153,7 @@ async function aggiungi() {
     const n = s => esiti.filter(e => e.stato === s).length;
     document.getElementById("esito").innerHTML = `<div class="avviso verde" style="margin-top:16px"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><div><b>Fatto.</b> ${n("scaricato")} PDF scaricati, ${n("da procurare")} da procurare, ${n("già in libreria")} già presenti${n("errore") ? ", " + n("errore") + " errori" : ""}.
       ${esiti.filter(e => e.gratis_a_mano).length ? `${esiti.filter(e => e.gratis_a_mano).length} di quelli da procurare si leggono gratis ma il sito vuole il browser: aprili dalla loro scheda con “Apri la copia gratuita”.` : ""}
-      <a href="/libreria?raccolta=${encodeURIComponent(sel.value)}" style="color:var(--accento);font-weight:600">Apri la raccolta →</a></div></div>`;
+      <a href="/libreria?raccolta=${encodeURIComponent(sel.value)}" style="color:var(--accento);font-weight:600">Apri la cartella →</a></div></div>`;
     esiti.forEach(e => {
       const i = RICERCA.risultati.findIndex(r => r.title === e.titolo);
       if (i < 0 || e.stato === "errore") return;

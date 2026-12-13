@@ -205,13 +205,13 @@
       <h2 class="sezione">Tag <span class="salvato" id="salvato-tag">{{ icon('spunta') }} Salvato</span></h2>
       <div class="editor-tag" id="editor-tag"></div>
 
-      <h2 class="sezione">Raccolta</h2>
+      <h2 class="sezione">Cartella</h2>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <select id="topic" style="max-width:320px">
           {% for t in topics %}<option {{ 'selected' if t == a.topic }}>{{ t }}</option>{% endfor %}
           <option value="__nuova__">+ Nuova raccolta…</option>
         </select>
-        <span class="muto piccolo">Cambiando raccolta sposto anche la cartella dell'articolo.</span>
+        <span class="muto piccolo">È la cartella dove sta sul Mac. Le raccolte a sinistra invece vengono dai tag: un articolo può stare in più raccolte.</span>
       </div>
 
       <details class="blocco" {{ 'open' if a.da_verificare }}>
@@ -259,7 +259,7 @@ const salva = async (dati, msg) => {
 };
 async function apri(modo) { await api(`/api/articolo/${UID}/apri?modo=${modo}`, {}); }
 
-editorTag(document.getElementById("editor-tag"), {{ a.tags|tojson }}, {{ filtri.tags|tojson }}, async tags => {
+editorTag(document.getElementById("editor-tag"), {{ (a.tags|ordina_tag)|tojson }}, {{ nomi_tag|tojson }}, async tags => {
   if (await salva({ tags })) { const s = document.getElementById("salvato-tag"); s.classList.add("visibile"); setTimeout(() => s.classList.remove("visibile"), 1500); }
 });
 

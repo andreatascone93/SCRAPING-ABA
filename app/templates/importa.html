@@ -28,7 +28,7 @@
 {% endblock %}
 {% block script %}
 <script>
-const tag = editorTag(document.getElementById("tag"), [], {{ filtri.tags|tojson }}, () => {});
+const tag = editorTag(document.getElementById("tag"), [], {{ nomi_tag|tojson }}, () => {});
 document.getElementById("raccolta").addEventListener("change", async e => {
   if (e.target.value !== "__nuova__") return;
   const n = await chiedi("Nuova raccolta", "Nome della raccolta");

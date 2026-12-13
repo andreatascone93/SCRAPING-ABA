@@ -9,7 +9,8 @@
       <h1>{{ titolo }}</h1>
       <div class="sottotitolo">{{ articoli|length }} {{ 'articolo' if articoli|length == 1 else 'articoli' }}{% if filtri_attivi %} con questi filtri{% endif %}</div>
     </div>
-    {% if raccolta %}<a class="btn" href="/cerca?raccolta={{ raccolta|urlencode }}">{{ icon('cerca') }}Trova articoli per questa raccolta</a>{% endif %}
+    {% if raccolta %}<a class="btn" href="/cerca?raccolta={{ raccolta|urlencode }}">{{ icon('cerca') }}Trova articoli per questa cartella</a>{% endif %}
+    {% if raccolta_tag %}<a class="btn" href="/cerca?tag={{ raccolta_tag|urlencode }}">{{ icon('cerca') }}Trova articoli per questa raccolta</a>{% endif %}
   </div>
 
   {% if stato == 'procurare' and articoli %}
@@ -44,14 +45,15 @@
     </select>
     <select onchange="if(this.value){const i=document.createElement('input');i.type='hidden';i.name='tag';i.value=this.value;this.form.appendChild(i);this.form.submit()}" aria-label="Filtra per tag">
       <option value="">Filtra per tag…</option>
-      {% for t in filtri.tags if t not in tag_scelti %}<option>{{ t }}</option>{% endfor %}
+      {% for f in albero_tag %}{% set libere = f.tag|selectattr('n')|rejectattr('nome', 'in', tag_scelti)|list %}{% if libere %}<optgroup label="{{ f.nome }}">{% for t in libere %}<option>{{ t.nome }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}
+      {% set altri = altri_tag|map('first')|reject('in', tag_scelti)|list %}{% if altri %}<optgroup label="Altri tag">{% for t in altri %}<option>{{ t }}</option>{% endfor %}</optgroup>{% endif %}
     </select>
     <input class="anno" type="number" name="anno_da" value="{{ anno_da }}" placeholder="Dal" min="1900" max="2100" aria-label="Dall'anno">
     <input class="anno" type="number" name="anno_a" value="{{ anno_a }}" placeholder="Al" min="1900" max="2100" aria-label="All'anno">
     <button class="btn">Filtra</button>
-    {% if filtri_attivi %}<a class="btn leggero" href="?{{ ('raccolta=' ~ raccolta|urlencode) if raccolta else ('stato=' ~ stato if stato else '') }}">Azzera</a>{% endif %}
+    {% if filtri_attivi %}<a class="btn leggero" href="?{{ ('raccolta=' ~ raccolta|urlencode) if raccolta else ('stato=' ~ stato if stato else ('tag=' ~ raccolta_tag|urlencode if raccolta_tag else '')) }}">Azzera</a>{% endif %}
   </form>
-  {% if tag_scelti %}
+  {% if tag_scelti and not raccolta_tag %}
   <div class="tag-filtro">
     {% for t in tag_scelti %}<span class="chip" style="--h:{{ tinta(t) }}">{{ t }}<button type="button" onclick="togliTag('{{ t|e }}')" aria-label="Togli filtro {{ t }}">×</button></span>{% endfor %}
   </div>

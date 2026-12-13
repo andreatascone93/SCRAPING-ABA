@@ -189,7 +189,8 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-function tinta(t) { // stessa idea del server: colore stabile per un tag
+function tinta(t) { // stessa idea del server: colore stabile per un tag (quelli dell'elenco: colore della famiglia)
+  const f = (window.TINTE_TAG || {})[t.toLowerCase()]; if (f !== undefined) return f;
   let h = 0; for (const c of t.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360; return h;
 }
 
@@ -451,3 +452,11 @@ document.addEventListener("click", async e => {
   } catch (err) { toast(err.message, 5000); }
   b.disabled = false;
 }, true);
+
+// Raccolte nella barra a sinistra: ricordo quali famiglie hai chiuso
+document.querySelectorAll(".nav-raccolte details[data-famiglia]").forEach(d => {
+  const k = "famiglia-" + d.dataset.famiglia, v = localStorage.getItem(k);
+  if (v !== null) d.open = v === "1";
+  if (d.querySelector("a.attivo")) d.open = true;
+  d.addEventListener("toggle", () => localStorage.setItem(k, d.open ? "1" : "0"));
+});
