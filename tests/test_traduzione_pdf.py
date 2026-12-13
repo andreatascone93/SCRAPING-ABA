@@ -68,6 +68,21 @@ print("Translate Paragraphs ━━━━━ 3/3")
 '''
 
 
+# Il Python del traduttore, finto: "-c ..." è il controllo di pyphen; altrimenti fa la parte di sillabazione.py
+PYTHON_FINTO = r'''#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+if "-c" in a:
+    sys.exit(0)
+entrata, uscita = a[2], a[3]
+assert a[1].endswith("sillabazione.py")
+if os.environ.get("FINTO_A_CAPO") == "rotto":
+    sys.exit("Traceback: qualcosa non va")
+open(uscita, "wb").write(open(entrata, "rb").read() + b"%ACAPO\n")
+print(json.dumps({"spezzate": 2, "su": 1, "giu": 0, "trattino": 1, "lasciate": 0, "esempi": ["for|ma -> for-|ma"]}))
+'''
+
+
 class Traduzione(unittest.TestCase):
 
     def setUp(self):
@@ -123,6 +138,55 @@ class Traduzione(unittest.TestCase):
         # rifatta: sovrascrive la vecchia, niente "ITA_... (2)"
         tp.traduci(self.uid)
         self.assertEqual(len(list(self.A.iterdir())), 2)
+
+    def _python_finto(self, esito=""):
+        py = self.finto.parent / "python"
+        py.write_text(PYTHON_FINTO.replace("/usr/bin/env python3", sys.executable, 1))
+        py.chmod(py.stat().st_mode | stat.S_IEXEC)
+        os.environ["FINTO_A_CAPO"] = esito
+        self.addCleanup(os.environ.pop, "FINTO_A_CAPO", None)
+        return py
+
+    def test_sistema_gli_a_capo_dopo_la_traduzione(self):
+        self._python_finto()
+        tp.traduci(self.uid)
+        it = self.cartella / studio.CARTELLA / studio.FILE_ITALIANO
+        self.assertTrue(it.read_bytes().endswith(b"%ITALIANO\n%ACAPO\n"))
+        nome = "ITA_An Analysis Of Vocal Stereotypy And Therapist Fading.pdf"
+        self.assertEqual((self.A / nome).read_bytes(), it.read_bytes())
+        a_capo = lib.leggi_meta(self.cartella)["traduzione_pdf"]["a_capo"]
+        self.assertEqual((a_capo["spezzate"], a_capo["trattino"]), (2, 1))
+        self.assertNotIn("esempi", a_capo)
+        self.assertIn("a capo:", (self.radice / "logs" / tp.LOG_FILE).read_text())
+
+    def test_se_gli_a_capo_non_riescono_resta_la_traduzione(self):
+        self._python_finto("rotto")
+        tp.traduci(self.uid)
+        it = self.cartella / studio.CARTELLA / studio.FILE_ITALIANO
+        self.assertTrue(it.read_bytes().endswith(b"%ITALIANO\n"))
+        self.assertNotIn("a_capo", lib.leggi_meta(self.cartella)["traduzione_pdf"])
+        self.assertIn("a capo non riuscito", (self.radice / "logs" / tp.LOG_FILE).read_text())
+        self.assertEqual(list(it.parent.glob(".*a_capo*")), [])
+
+    def test_ripara_le_traduzioni_fatte_prima(self):
+        tp.traduci(self.uid)                       # traduzione "vecchia": senza il Python del traduttore
+        self.assertNotIn("a_capo", lib.leggi_meta(self.cartella)["traduzione_pdf"])
+        self._python_finto()
+        self.assertEqual(tp.ripara_traduzioni_vecchie(), 1)
+        it = self.cartella / studio.CARTELLA / studio.FILE_ITALIANO
+        self.assertTrue(it.read_bytes().endswith(b"%ACAPO\n"))
+        nome = "ITA_An Analysis Of Vocal Stereotypy And Therapist Fading.pdf"
+        self.assertEqual((self.A / nome).read_bytes(), it.read_bytes())
+        self.assertEqual(lib.leggi_meta(self.cartella)["traduzione_pdf"]["a_capo"]["spezzate"], 2)
+        self.assertEqual(tp.ripara_traduzioni_vecchie(), 0)      # una volta sola
+
+    def test_ripara_non_rimette_un_ita_cancellato(self):
+        tp.traduci(self.uid)
+        nome = "ITA_An Analysis Of Vocal Stereotypy And Therapist Fading.pdf"
+        (self.A / nome).unlink()
+        self._python_finto()
+        self.assertEqual(tp.ripara_traduzioni_vecchie(), 1)
+        self.assertFalse((self.A / nome).exists())
 
     def test_il_ponte_usa_le_regole_della_traduzione(self):
         visti = []

@@ -1580,6 +1580,8 @@ def all_avvio():
     riviste.elenco()  # crea l'elenco predefinito al primo avvio
     tg.sorveglia()  # tag con Claude agli articoli nuovi che non li hanno
     articoli.sorveglia()  # cartella ARTICOLI di iCloud: ci copio i PDF nuovi e importo quelli che ci trascini
+    if not articoli.prova_automatica():
+        traduzione_pdf.ripara_in_sottofondo()  # una volta sola: a capo giusti nelle traduzioni fatte prima
     # Recupero: se il report programmato è saltato (Mac spento), lo faccio ora in background
     if impostazioni.leggi().get("report_attivo", True) and report.serve_recupero(24):
         report.configura_log()
