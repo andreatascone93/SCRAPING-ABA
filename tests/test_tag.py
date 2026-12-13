@@ -160,7 +160,7 @@ class Tag(unittest.TestCase):
         home = self.c.get("/libreria").text
         self.assertIn("Tipo di studio", home)                       # raccolte dai tag a sinistra
         self.assertIn('/libreria?tag=Stereotipia%20vocale', home)
-        self.assertIn("Cartelle sul Mac", home)
+        self.assertNotIn("raccolta=Da%20classificare", home)        # «Da classificare» non compare più
         r = self.c.get("/libreria", params={"tag": "Autismo"})
         self.assertIn("Raccolta · Popolazione", r.text)
         self.assertIn("Trova articoli per questa raccolta", r.text)

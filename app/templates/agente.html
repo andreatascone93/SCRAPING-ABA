@@ -1,19 +1,33 @@
 {% extends "base.html" %}
-{% from "_macro.html" import icon, scheda_elaborata, vuoto, riga_attivita %}
-{% block titolo %}Riassunti e traduzioni · Postilla{% endblock %}
+{% from "_macro.html" import icon, vuoto, riga_attivita %}
+{% block titolo %}Pannello utilizzo agente · Postilla{% endblock %}
 {% block contenuto %}
 <div class="pagina">
   <div class="intestazione">
     <div class="titoli">
-      <div class="sopratitolo">Scritti dall'agente · motore {{ motore }}</div>
-      <h1>Riassunti e traduzioni</h1>
-      <div class="sottotitolo">{{ articoli|length }} {{ 'articolo' if articoli|length == 1 else 'articoli' }}{% if raccolta %} nella raccolta “{{ raccolta }}”{% endif %}</div>
+      <div class="sopratitolo">Motore {{ motore }}</div>
+      <h1>Pannello utilizzo agente</h1>
+      <div class="sottotitolo">Quanto hai usato del piano, i lavori in coda e tutto quello che Claude ha fatto per te.</div>
     </div>
-    <form method="get"><select name="raccolta" onchange="this.form.submit()" aria-label="Raccolta" style="width:auto;min-width:220px">
-      <option value="">Tutte le raccolte</option>
-      {% for t in topics %}<option {{ 'selected' if t == raccolta }}>{{ t }}</option>{% endfor %}
-    </select></form>
   </div>
+
+  <section class="riquadro agente-consumi" aria-label="Consumi del piano Claude">
+    <div class="agente-testa">
+      <div class="icona t-accento">{{ icon('scintilla') }}</div>
+      <div style="flex:1"><h3>Il tuo piano Claude</h3>
+        <div class="muto piccolo">{% if consumi.eta is not none %}Aggiornato {{ quando_ts(consumi.letto) }}{% else %}Non ancora letto{% endif %}. Anthropic indica solo le percentuali e quando si azzerano, non i token.</div></div>
+      <button class="btn piccolo" type="button" onclick="event.stopPropagation(); apriConsumi(true)">Dettagli</button>
+    </div>
+    <div class="agente-misure">
+      {% for f in consumi.finestre %}
+      <div class="agente-misura liv-{{ f.livello }}">
+        <div class="r"><b>{{ f.nome }}</b><span class="v">{{ (f.usato ~ '%') if f.usato is not none else '–' }}</span></div>
+        <div class="traccia"><i style="width:{{ f.usato or 0 }}%"></i></div>
+        <div class="muto piccolo">{% if f.azzera %}Si azzera {{ quando_ts(f.azzera) }}{% elif f.azzerata %}Appena azzerato{% else %}&nbsp;{% endif %}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
 
   <section class="riquadro" id="coda-box">
     <div class="agente-testa">
@@ -22,8 +36,11 @@
       <div class="muto piccolo">Gli articoli vengono riassunti uno alla volta. Puoi mettere in pausa e riprendere quando vuoi.</div></div>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px">
-      <select id="c-raccolta" style="width:auto;min-width:200px" aria-label="Raccolta da riassumere">
-        {% for t in topics %}<option {{ 'selected' if t == raccolta }}>{{ t }}</option>{% endfor %}
+      <select id="c-raccolta" style="width:auto;min-width:220px" aria-label="Raccolta da riassumere">
+        <option value="">Tutta la libreria</option>
+        {% for f in albero_tag %}{% set pieni = f.tag|selectattr('n')|list %}{% if pieni %}<optgroup label="{{ f.nome }}">
+          {% for t in pieni %}<option value="t:{{ t.nome }}">{{ t.nome }} ({{ t.n }})</option>{% endfor %}</optgroup>{% endif %}{% endfor %}
+        <optgroup label="Cartelle sul Mac">{% for t in topics if t != 'Da classificare' %}<option value="r:{{ t }}">{{ t }}</option>{% endfor %}</optgroup>
       </select>
       <select id="c-lunghezza" style="width:auto" aria-label="Lunghezza"><option value="breve">Riassunti brevi</option><option value="dettagliato">Riassunti dettagliati</option></select>
       <label class="spunta"><input type="checkbox" id="c-mancanti" checked><span>Solo quelli senza riassunto</span></label>
@@ -41,20 +58,13 @@
     </div>
   </section>
 
-  <h2 class="sezione">Da leggere</h2>
-  {% if articoli %}
-  <div class="schede">{% for a in articoli %}{{ scheda_elaborata(a) }}{% endfor %}</div>
-  {% else %}
-    {% call vuoto('scintilla', 'Ancora nessun riassunto', 'Apri un articolo e premi “Riassunto” o “Traduzione”, oppure riassumi una raccolta intera qui sopra.') %}{% endcall %}
-  {% endif %}
-
   <h2 class="sezione" id="registro">Registro dell'agente</h2>
   <p class="muto piccolo" style="margin:-6px 0 14px">Ogni richiesta a {{ motore }}: quando è partita, quanto è durata e com'è andata. Se qualcosa non va, qui trovi il motivo.
     <button class="btn piccolo leggero solo-mac" style="margin-left:6px" onclick="api('/api/ia/registro/apri', {})">{{ icon('documento') }}Registro tecnico</button></p>
   {% if registro %}
   <div class="registro">{% for v in registro %}{{ riga_attivita(v) }}{% endfor %}</div>
   {% else %}
-  <p class="muto">Ancora nessuna richiesta: le vedrai qui appena chiedi un riassunto, una traduzione, una scheda o una domanda.</p>
+  <p class="muto">Ancora nessuna richiesta: le vedrai qui appena chiedi un riassunto, una traduzione del PDF, una scheda procedura o una domanda.</p>
   {% endif %}
 </div>
 {% endblock %}
@@ -83,7 +93,9 @@ async function aggiorna() {
   if (["in corso", "attesa"].includes(c.stato)) setTimeout(aggiorna, 2000);
 }
 async function avviaCoda() {
-  const r = await api("/api/ia/coda", { azione: "aggiungi", raccolta: document.getElementById("c-raccolta").value,
+  const scelta = document.getElementById("c-raccolta").value;
+  const r = await api("/api/ia/coda", { azione: "aggiungi", raccolta: scelta.startsWith("r:") ? scelta.slice(2) : "",
+    tag: scelta.startsWith("t:") ? scelta.slice(2) : "",
     lunghezza: document.getElementById("c-lunghezza").value, solo_mancanti: document.getElementById("c-mancanti").checked });
   toast(r.aggiunti ? `${r.aggiunti} articoli in coda` : "Niente da aggiungere: hanno già tutti un riassunto");
   aggiorna();

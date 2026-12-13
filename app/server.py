@@ -235,8 +235,6 @@ def _esito_ia(info: dict, risultato) -> dict:
     uid, tipo = info.get("uid"), info["tipo"]
     if tipo == "riassunto":
         return {"messaggio": "Riassunto pronto", "link": f"/lettura/{uid}/riassunto"}
-    if tipo == "traduzione":
-        return {"messaggio": "Traduzione pronta", "link": f"/lettura/{uid}/traduzione"}
     if tipo == "traduzione_pdf":
         nome = (risultato or {}).get("articoli")
         return {"messaggio": f"PDF in italiano pronto{' (in ARTICOLI: ' + nome + ')' if nome else ''}",
@@ -322,63 +320,101 @@ def stato_lavoro(jid: str):
 # --------------------------------------------------------------------------- #
 
 @app.get("/", response_class=HTMLResponse)
-def oggi(request: Request):
+def dashboard(request: Request):
+    """La Dashboard: pochi riquadri di sintesi. Il dettaglio sta nelle altre pagine, a cui ogni riquadro porta."""
+    import lettura
+    import studio
+    # Sto studiando: l'ultimo articolo aperto nello Studio (che abbia ancora il PDF)
+    continua = None
+    for v in studio.recenti():
+        a = lib.articolo(v["uid"])
+        if a and not a.get("da_procurare"):
+            continua = {**studio._info(a), "pagina": v.get("pagina"), "quando": v.get("quando")}
+            break
+    tutti_da_studiare = [a for a in lib.cerca_articoli() if a.get("da_studiare") and not a.get("da_procurare")]
+    da_studiare = sorted((a for a in tutti_da_studiare if not continua or a["uid"] != continua["uid"]),
+                         key=lambda a: a["da_studiare"], reverse=True)
+    # Lettura (modalità Focus): questa settimana e le ultime 8
+    r = lettura.riepilogo(settimane=8)
+    lett = {"n": r["n"], "minuti": r["questa"]["minuti"], "articoli": r["questa"]["articoli"], "ppm": r["ppm"],
+            "di_fila": r["di_fila"], "settimane": r["settimane"], "max_minuti": r["max_minuti"],
+            "media_minuti": r["media_minuti_sett"]}
+    # Novità dalle riviste: l'ultimo report
     ultimo = None
     elenco = report.elenco_report()
     if elenco:
         ultimo = report.leggi_report(elenco[0]["data"])
         if ultimo:
             scelti = tg.interessi()["tag"]
-            for a in ultimo["articoli"]:
-                a["interessi"] = tg.corrisponde_testo(f"{a['title']} {a.get('abstract') or ''}", scelti)
-            ultimo["in_evidenza"] = sorted(ultimo["articoli"], key=lambda a: (not a["interessi"], -len(a.get("topic_affini") or [])))[:4]
+            for x in ultimo["articoli"]:
+                x["interessi"] = tg.corrisponde_testo(f"{x['title']} {x.get('abstract') or ''}", scelti)
+            ultimo["n_interessi"] = sum(bool(x["interessi"]) for x in ultimo["articoli"])
+            ultimo["in_evidenza"] = sorted(ultimo["articoli"], key=lambda x: (not x["interessi"], -len(x.get("topic_affini") or [])))[:2]
     ora = datetime.now().hour
     saluto = "Buongiorno" if 5 <= ora < 13 else ("Buon pomeriggio" if ora < 18 else "Buonasera")
-    return pagina(request, "oggi.html", attivo="oggi", recenti=lib.recenti(6), ultimo=ultimo, saluto=saluto,
-                  chi=nome_utente(),
-                  oggi=data_lunga(date.today().isoformat()))
+    lavori_ia = attivita.elenco(n=3)
+    interessi = tg.interessi()["tag"]
+    return pagina(request, "dashboard.html", attivo="dashboard", saluto=saluto, chi=nome_utente(),
+                  oggi=data_lunga(date.today().isoformat()), continua=continua, da_studiare=da_studiare[:3],
+                  n_da_studiare=len(tutti_da_studiare),
+                  lett=lett, ultimo=ultimo, lavori_ia=lavori_ia, interessi=interessi)
+
+
+# Filtri «Fatti dall'agente» della Libreria: valore nell'indirizzo -> (nome, colonna del catalogo)
+AGENTE_FILTRI = {"riassunto": ("Con riassunto", "con_riassunto"), "traduzione": ("In italiano", "con_traduzione"),
+                 "procedura": ("Con procedura", "con_scheda")}
 
 
 @app.get("/libreria", response_class=HTMLResponse)
 def libreria_pagina(request: Request, raccolta: str = "", stato: str = "", q: str = "", tag: list[str] | None = Query(None),
-                    rivista: str = "", anno_da: str = "", anno_a: str = "", pdf: str = ""):
+                    rivista: str = "", anno_da: str = "", anno_a: str = "", pdf: str = "",
+                    agente: list[str] | None = Query(None)):
     anni = None
     if anno_da.isdigit() or anno_a.isdigit():
         anni = (int(anno_da) if anno_da.isdigit() else 0, int(anno_a) if anno_a.isdigit() else 9999)
-    articoli = lib.cerca_articoli(
+    # «Da procurare» e «Da verificare» sono voci della stessa fila di «Con PDF / Senza PDF»
+    if stato == "procurare":
+        pdf = "no"
+    elif stato == "verificare":
+        pdf = "verificare"
+    pdf = pdf if pdf in ("si", "no", "verificare") else ""
+    agente = [x for x in dict.fromkeys(agente or []) if x in AGENTE_FILTRI]
+    base = lib.cerca_articoli(
         topic=raccolta or None, tags=tag or [], anni=anni, riviste=[rivista] if rivista else None, testo=q,
-        solo_da_verificare=stato == "verificare", solo_da_procurare=stato == "procurare",
+        **{AGENTE_FILTRI[x][1]: True for x in agente},
     )
-    # Filtro "con PDF / senza PDF": i conteggi valgono per gli altri filtri già scelti
-    pdf = pdf if pdf in ("si", "no") and stato != "procurare" else ""
-    conta_pdf = {"tutti": len(articoli), "si": sum(not x["da_procurare"] for x in articoli),
-                 "no": sum(bool(x["da_procurare"]) for x in articoli)}
-    if pdf:
-        articoli = [x for x in articoli if bool(x["da_procurare"]) == (pdf == "no")]
-    if stato == "verificare":
-        titolo, sotto = "Da verificare", "Articoli che non ho riconosciuto con sicurezza: aprili per confermarli."
-    elif stato == "procurare":
-        titolo, sotto = "Da procurare", "Articoli di cui manca il PDF: cerco da solo le copie gratuite, oppure trascina il file nella loro scheda."
-    elif raccolta:
+    # i conteggi della fila valgono per gli altri filtri già scelti
+    conta_pdf = {"tutti": len(base), "si": sum(not x["da_procurare"] for x in base),
+                 "no": sum(bool(x["da_procurare"]) for x in base), "verificare": sum(bool(x["da_verificare"]) for x in base)}
+    if pdf == "verificare":
+        articoli = [x for x in base if x["da_verificare"]]
+    elif pdf:
+        articoli = [x for x in base if bool(x["da_procurare"]) == (pdf == "no")]
+    else:
+        articoli = base
+    if raccolta:
         titolo, sotto = raccolta, "Cartella"
     elif tag and len(tag) == 1 and not (q or rivista or anni):
         fam = {f["id"]: f["nome"] for f in tg.elenco()["famiglie"]}.get(tg.famiglia_di(tag[0]) or "", "")
         titolo, sotto = tag[0], f"Raccolta · {fam}" if fam else "Raccolta"
     else:
-        titolo, sotto = "Tutta la libreria", "Tutti gli articoli che hai salvato"
-    raccolta_tag = tag[0] if tag and len(tag) == 1 and not (raccolta or stato or q or rivista or anni) else ""
-    filtri_attivi = bool(q or (tag and not raccolta_tag) or rivista or anni or pdf)
-    if stato == "procurare":
+        titolo, sotto = "Libreria", "Tutti gli articoli che hai salvato"
+    raccolta_tag = tag[0] if tag and len(tag) == 1 and not (raccolta or q or rivista or anni) else ""
+    filtri_attivi = bool(q or (tag and not raccolta_tag) or rivista or anni or pdf or agente)
+    if pdf == "no":
         for x in articoli:
             try:
                 x["ricerca_pdf"] = lib.leggi_meta(lib.LIBRERIA / x["cartella"]).get("ricerca_pdf") or {}
             except (OSError, ValueError):
                 x["ricerca_pdf"] = {}
-    return pagina(request, "libreria.html", attivo=f"r:{raccolta}" if raccolta else (f"s:{stato}" if stato else (f"t:{raccolta_tag}" if raccolta_tag else "libreria")),
+    # quanti articoli hanno ciascun lavoro dell'agente, con gli altri filtri (tranne questi) già scelti
+    campi = {"riassunto": "ha_riassunto", "traduzione": "ha_traduzione", "procedura": "ha_scheda"}
+    conta_agente = {k: sum(bool(x.get(c)) for x in articoli) for k, c in campi.items()}
+    return pagina(request, "libreria.html", attivo=f"r:{raccolta}" if raccolta else (f"t:{raccolta_tag}" if raccolta_tag else "libreria"),
                   raccolta_tag=raccolta_tag,
-                  articoli=articoli, titolo=titolo, sotto=sotto, raccolta=raccolta, stato=stato, q=q,
+                  articoli=articoli, titolo=titolo, sotto=sotto, raccolta=raccolta, q=q,
                   tag_scelti=tag or [], rivista=rivista, anno_da=anno_da, anno_a=anno_a, filtri_attivi=filtri_attivi,
-                  pdf=pdf, conta_pdf=conta_pdf)
+                  pdf=pdf, conta_pdf=conta_pdf, agente=agente, agente_filtri=AGENTE_FILTRI, conta_agente=conta_agente)
 
 
 @app.get("/articolo/{uid}", response_class=HTMLResponse)
@@ -391,36 +427,41 @@ def articolo_pagina(request: Request, uid: str):
     info_testo = tx.estrai(cartella)
     return pagina(request, "articolo.html", a=a, meta=meta, ha_pdf=bool(lib.trova_pdf(cartella)),
                   ricerca_pdf=meta.get("ricerca_pdf") or {}, attesa=raccoglitore.stato(uid),
-                  attivo=f"r:{a['topic']}", scansionato=info_testo.get("scansionato"),
-                  n_pagine=info_testo.get("n_pagine"), sospesa=ia.traduzione_in_sospeso(cartella),
+                  attivo="libreria", scansionato=info_testo.get("scansionato"),
+                  n_pagine=info_testo.get("n_pagine"),
                   motore=motori.attivo().nome, preset=ia.PRESET, traduttore=traduzione_pdf.stato(),
                   articoli_stato=articoli.stato(),
-                  attivita_articolo=attivita.elenco(uid, n=8, tipi=("riassunto", "traduzione", "traduzione_pdf", "scheda",
+                  attivita_articolo=attivita.elenco(uid, n=8, tipi=("riassunto", "traduzione_pdf", "scheda",
                                                                      "domanda", "coda")),
                   lavoro_in_corso=next((v for v in attivita.in_corso()
                                         if v.get("uid") == uid and v["id"] in LAVORI), None))
 
 
-@app.get("/elaborazioni", response_class=HTMLResponse)
-def elaborazioni(request: Request, raccolta: str = ""):
-    articoli = lib.cerca_articoli(topic=raccolta or None, solo_elaborati=True)
-    return pagina(request, "elaborazioni.html", attivo="elaborazioni", articoli=articoli, raccolta=raccolta,
-                  coda=ia.CODA.istantanea(), motore=motori.attivo().nome, registro=attivita.elenco(n=40))
+@app.get("/agente", response_class=HTMLResponse)
+def agente_pagina(request: Request):
+    """Pannello utilizzo agente: consumi del piano, lavori in coda (riassunti di una raccolta) e registro."""
+    return pagina(request, "agente.html", attivo="agente", coda=ia.CODA.istantanea(), motore=motori.attivo().nome,
+                  registro=attivita.elenco(n=40))
+
+
+# «Riassunti e traduzioni» non c'è più: riassunti e traduzioni si vedono articolo per articolo in Libreria
+@app.get("/elaborazioni")
+def elaborazioni_vecchio():
+    return RedirectResponse("/libreria?agente=riassunto")
 
 
 @app.get("/lettura/{uid}/{tipo}", response_class=HTMLResponse)
 def lettura(request: Request, uid: str, tipo: str):
     a = lib.articolo(uid)
-    if not a or tipo not in ("riassunto", "traduzione"):
-        return RedirectResponse("/elaborazioni")
+    if not a or tipo != "riassunto":   # la vecchia traduzione in testo non c'è più: resta quella del PDF
+        return RedirectResponse(f"/articolo/{uid}" if a else "/libreria")
     cartella = lib.LIBRERIA / a["cartella"]
     f = cartella / f"{tipo}.md"
     if not f.exists():
         return RedirectResponse(f"/articolo/{uid}")
     meta = lib.leggi_meta(cartella)
-    return pagina(request, "lettura.html", attivo="elaborazioni", a=a, meta=meta, tipo=tipo,
-                  testo_md=f.read_text(encoding="utf-8"), info=meta.get(tipo) or {},
-                  ha_altro=(cartella / ("traduzione.md" if tipo == "riassunto" else "riassunto.md")).exists())
+    return pagina(request, "lettura.html", attivo="libreria", a=a, meta=meta, tipo=tipo,
+                  testo_md=f.read_text(encoding="utf-8"), info=meta.get(tipo) or {})
 
 
 @app.get("/scheda/{uid}", response_class=HTMLResponse)
@@ -438,7 +479,7 @@ def scheda_pagina(request: Request, uid: str, n: int = 1):
     titolo = re.search(r"^# (.+)$", corpo, re.MULTILINE)
     corpo = corpo[corpo.find("## "):] if "## " in corpo else corpo   # titolo e fonte li dice già la pagina
     meta = lib.leggi_meta(cartella)
-    return pagina(request, "scheda.html", attivo="elaborazioni", a=a, meta=meta, info=meta.get("scheda_procedura") or {},
+    return pagina(request, "scheda.html", attivo="libreria", a=a, meta=meta, info=meta.get("scheda_procedura") or {},
                   files=[f.name for f in files], n=n, dati=dati, corpo=corpo, testo_md=testo_md,
                   titolo=titolo.group(1) if titolo else "Scheda procedura")
 
@@ -465,7 +506,7 @@ async def da_studiare_imposta(request: Request):
 
 @app.get("/importa", response_class=HTMLResponse)
 def importa_pagina(request: Request):
-    return pagina(request, "importa.html", attivo="importa")
+    return pagina(request, "importa.html", attivo="libreria")
 
 
 @app.get("/cerca", response_class=HTMLResponse)
@@ -1172,15 +1213,6 @@ async def ia_riassunto(uid: str, request: Request):
     return {"lavoro": lavoro(ia.riassumi, uid, lunghezza, ia_info=_info_ia("riassunto", f"Riassunto {lunghezza}", uid))}
 
 
-@app.post("/api/ia/{uid}/traduzione")
-async def ia_traduzione(uid: str, request: Request):
-    _art(uid)
-    d = await request.json()
-    cosa, lingua = d.get("cosa", "abstract"), d.get("lingua") or "italiano"
-    etichetta = f"Traduzione {'completa' if cosa == 'completo' else 'dell’abstract'} ({lingua})"
-    return {"lavoro": lavoro(ia.traduci, uid, cosa, lingua, ia_info=_info_ia("traduzione", etichetta, uid))}
-
-
 @app.post("/api/ia/{uid}/traduzione-pdf")
 async def ia_traduzione_pdf(uid: str):
     a = _art(uid)
@@ -1383,7 +1415,7 @@ async def coda_azione(request: Request):
     d = await request.json()
     azione = d.get("azione")
     if azione == "aggiungi":
-        arts = lib.cerca_articoli(topic=d.get("raccolta") or None)
+        arts = lib.cerca_articoli(topic=d.get("raccolta") or None, tags=[str(d["tag"])] if d.get("tag") else None)
         if d.get("solo_mancanti", True):
             arts = [x for x in arts if not x["ha_riassunto"]]
         arts = [x for x in arts if not x["da_procurare"] or x.get("abstract")]
@@ -1459,7 +1491,7 @@ def motori_prova(mid: str):
 def esporta_word(uid: str, tipo: str):
     a = _art(uid)
     f = lib.LIBRERIA / a["cartella"] / f"{tipo}.md"
-    if tipo not in ("riassunto", "traduzione") or not f.exists():
+    if tipo != "riassunto" or not f.exists():
         raise HTTPException(404)
     tmp = Path(tempfile.mkdtemp(prefix="aba_export_"))
     html_file = tmp / "documento.html"
@@ -1477,7 +1509,7 @@ def esporta_apri(uid: str, tipo: str):
     a = _art(uid)
     cartella = lib.LIBRERIA / a["cartella"]
     f = cartella / f"{tipo}.md"
-    if tipo not in ("riassunto", "traduzione") or not f.exists():
+    if tipo != "riassunto" or not f.exists():
         raise HTTPException(404)
     with tempfile.TemporaryDirectory() as tmp:
         h = Path(tmp) / "documento.html"
