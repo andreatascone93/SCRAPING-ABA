@@ -32,6 +32,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 import impostazioni
 import libreria as lib
 import motori
+import sistema
 from motori import ErroreMotore
 
 N_POST = 3
@@ -1342,7 +1343,7 @@ def crea_router(pagina, lavoro, solo_mac):
         except NonSiPuo as e:
             return errore(e)
         try:
-            subprocess.run(["open", str(dest)], check=False)   # la cartella nel Finder
+            sistema.apri(dest)   # la cartella nel Finder / in Esplora file
         except OSError:
             pass
         return {"ok": True, "cartella": str(dest)}

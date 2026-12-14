@@ -29,6 +29,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import libreria as lib  # noqa: E402
 import riviste  # noqa: E402
+import sistema  # noqa: E402
 from importa import meta_da_crossref, normalizza  # noqa: E402
 import ricerca  # noqa: E402
 import tag as tg  # noqa: E402
@@ -192,8 +193,7 @@ def salva_report(report: dict) -> Path:
 
 
 def notifica(titolo: str, testo: str) -> None:
-    script = f'display notification {json.dumps(testo)} with title {json.dumps(titolo)} sound name "Glass"'
-    subprocess.run(["osascript", "-e", script], check=False, capture_output=True)
+    sistema.notifica(titolo, testo)
 
 
 def riprova_pdf_mancanti() -> list[dict]:
@@ -342,6 +342,7 @@ def configura_log() -> None:
 
 
 if __name__ == "__main__":
+    sistema.prepara_uscite("launchd.log")
     configura_log()
     if "--se-mancante" in sys.argv:   # avvio al login: solo se il report programmato è stato saltato
         import pianifica

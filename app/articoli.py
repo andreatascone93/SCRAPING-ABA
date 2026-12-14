@@ -17,6 +17,7 @@ import json
 import logging
 import logging.handlers
 import os
+import sys
 import re
 import shutil
 import tempfile
@@ -29,7 +30,8 @@ from pathlib import Path
 import impostazioni
 import libreria as lib
 
-ICLOUD = Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+ICLOUD = (Path.home() / "iCloudDrive" if sys.platform == "win32"            # iCloud per Windows
+          else Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs")
 PREDEFINITA = ICLOUD / "P.IVA" / "ABA - MATERIALI E ARTICOLI" / "ARTICOLI"
 PREFISSO_ITA = "ITA_"
 FONTE = "Cartella ARTICOLI"
@@ -74,6 +76,8 @@ def nome_file(titolo: str, prefisso: str = "") -> str:
     t = unicodedata.normalize("NFC", str(titolo or ""))
     t = re.sub(r"<[^>]+>", "", t)                                    # tag HTML/JATS nei titoli di Crossref
     t = re.sub(r'[:;,()\[\]{}"“”/\\|*<>\x00-\x1f_]', " ", t)
+    if sys.platform == "win32":
+        t = t.replace("?", " ")                                       # vietato nei nomi di file di Windows
     t = re.sub(r"(?<=\S)-(?=\S)", " ", t)                            # "Parent-Mediated" -> "Parent Mediated"
     t = " ".join(p[:1].upper() + p[1:] for p in t.split())          # ogni parola con la maiuscola, il resto com'è
     t = t.strip(" .") or "Senza titolo"

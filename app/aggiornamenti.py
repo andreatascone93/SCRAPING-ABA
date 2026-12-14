@@ -34,6 +34,8 @@ from pathlib import Path
 
 import requests
 
+import sistema
+
 BASE = Path(__file__).resolve().parent.parent
 FILE_DISTRIBUZIONE = BASE / "distribuzione.json"
 FILE_STATO = BASE / "dati" / "aggiornamenti.json"
@@ -190,7 +192,8 @@ def controlla_in_sottofondo() -> None:
 # --------------------------------------------------------------------------- #
 
 def _uv() -> str:
-    for p in (Path.home() / ".local" / "bin" / "uv", Path("/opt/homebrew/bin/uv"), Path("/usr/local/bin/uv")):
+    for p in (Path.home() / ".local" / "bin" / "uv", Path.home() / ".local" / "bin" / "uv.exe",
+              Path("/opt/homebrew/bin/uv"), Path("/usr/local/bin/uv")):
         if p.is_file() and os.access(p, os.X_OK):
             return str(p)
     trovato = shutil.which("uv")
@@ -330,6 +333,23 @@ def riavvia() -> None:
     if pianifica.dentro_agente():
         # Con l'accesso da fuori casa l'app gira in sottofondo: launchd la fa ripartire da solo (KeepAlive)
         # e la finestra già aperta si ricarica quando il server risponde di nuovo.
+        if sistema.WINDOWS:
+            # su Windows l'Utilità di pianificazione non la rilancia dopo un'uscita normale: lo faccio io.
+            # La copia nuova aspetta che la porta si liberi (--attendi).
+            subprocess.Popen([str(sistema.pythonw()), "-X", "utf8", str(BASE / "app" / "server.py"), "--attendi",
+                              "--agente"], cwd=BASE, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, creationflags=0x00000008 | 0x08000000)
+        threading.Timer(0.8, os._exit, args=(0,)).start()
+        return
+    if sistema.WINDOWS:
+        # la stessa cosa che fa l'icona sul Desktop, dopo 2 secondi (il tempo che questa copia si chiuda)
+        finestra = BASE / "app" / "finestra.py"
+        avvio = (f"Start-Sleep -Seconds 2; Start-Process -FilePath {sistema._ps_testo(sistema.pythonw())} "
+                 f"-ArgumentList '-X','utf8',{sistema._ps_testo(chr(34) + str(finestra) + chr(34))} "
+                 f"-WorkingDirectory {sistema._ps_testo(BASE)}")
+        subprocess.Popen(["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", avvio],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=0x00000008 | 0x08000000)    # DETACHED_PROCESS | CREATE_NO_WINDOW
         threading.Timer(0.8, os._exit, args=(0,)).start()
         return
     app = BASE / "ABA Libreria.app"

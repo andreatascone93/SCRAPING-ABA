@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import re
 import shutil
 import sqlite3
@@ -267,7 +268,7 @@ def nomi_autori(autori: list) -> list[str]:
 
 
 def _salva_in_catalogo(con: sqlite3.Connection, cartella: Path, meta: dict) -> None:
-    rel = str(cartella.relative_to(LIBRERIA))
+    rel = cartella.relative_to(LIBRERIA).as_posix()
     pdf = trova_pdf(cartella)
     con.execute("DELETE FROM articoli WHERE cartella = ?", (rel,))
     cur = con.execute(
@@ -576,13 +577,18 @@ def percorso_leggibile(p: Path) -> list[str]:
     """Il percorso come lo vede Andrea nel Finder: ["iCloud Drive", "P.IVA", "Articoli"]."""
     p = Path(p).expanduser()
     casa = Path.home()
-    icloud = casa / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
-    if p == icloud or icloud in p.parents:
-        return ["iCloud Drive", *p.relative_to(icloud).parts]
+    nuvole = [(casa / "Library" / "Mobile Documents" / "com~apple~CloudDocs", "iCloud Drive"),
+              (casa / "iCloudDrive", "iCloud Drive"),          # iCloud per Windows
+              (casa / "OneDrive", "OneDrive")]
+    for cartella, nome in nuvole:
+        if p == cartella or cartella in p.parents:
+            return [nome, *p.relative_to(cartella).parts]
     if p.parts[:2] == ("/", "Volumes") and len(p.parts) > 2:
         return [f"Disco «{p.parts[2]}»", *p.parts[3:]]
     if p == casa or casa in p.parents:
-        return ["Inizio", *p.relative_to(casa).parts]
+        return ["Cartella personale" if sys.platform == "win32" else "Inizio", *p.relative_to(casa).parts]
+    if p.drive:                                                # Windows: C:\..., D:\...
+        return [f"Disco {p.drive}", *p.parts[1:]]
     return list(p.parts[1:]) or ["/"]
 
 
@@ -626,7 +632,11 @@ def valuta_cartella(percorso: str) -> dict:
                 "motivo": "È la cartella del programma ABA Libreria: scegline un'altra, oppure creane una nuova qui dentro."}
     if attuale in p.parents:
         return {**out, "tipo": "errore", "motivo": "È una cartella che sta già dentro la libreria attuale."}
-    if p == Path.home().resolve() or p.parent == Path("/") or str(p).startswith(("/System", "/Library", "/Applications", "/usr", "/bin", "/sbin")):
+    di_sistema = ("/System", "/Library", "/Applications", "/usr", "/bin", "/sbin")
+    if sys.platform == "win32":
+        di_sistema = tuple(os.environ.get(v, "") for v in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)",
+                                                           "ProgramData") if os.environ.get(v))
+    if p == Path.home().resolve() or p.parent == Path(p.anchor) or str(p).startswith(di_sistema):
         return {**out, "tipo": "altro", "sottocartella": str(p / NOME_SOTTOCARTELLA),
                 "leggibile_sottocartella": percorso_leggibile(p / NOME_SOTTOCARTELLA)}
     if not os.access(p, os.W_OK):

@@ -37,6 +37,7 @@ import ia  # noqa: E402
 import importa  # noqa: E402
 import impostazioni  # noqa: E402
 import motori  # noqa: E402
+import sistema  # noqa: E402
 import testo as tx  # noqa: E402
 import traduzione_pdf  # noqa: E402
 import libreria as lib  # noqa: E402
@@ -101,11 +102,7 @@ def nome_utente() -> str:
     """Il nome per il saluto: quello scelto nelle impostazioni, altrimenti il nome dell'account del Mac."""
     nome = str(impostazioni.leggi().get("nome") or "").strip()
     if not nome:
-        try:
-            import pwd
-            nome = (pwd.getpwuid(os.getuid()).pw_gecos or "").split(",")[0].strip().split(" ")[0]
-        except (ImportError, KeyError, OSError):
-            nome = ""
+        nome = sistema.nome_account()
     return nome[:40]
 
 
@@ -618,9 +615,9 @@ def apri(uid: str, modo: str = "anteprima"):
         a_dir, nome = articoli.cartella(), meta.get("articoli_file") or ""
         if a_dir is not None and nome and "/" not in nome and (a_dir / nome).exists():
             p = a_dir / nome
-        subprocess.run(["open", "-R", str(p or cartella)], check=False)
+        sistema.mostra(p or cartella)
     elif p:
-        subprocess.run(["open", "-a", "Preview", str(p)], check=False)
+        sistema.apri_pdf(p)
     return {"ok": True}
 
 
@@ -992,7 +989,7 @@ def ricostruisci():
 
 @app.post("/api/apri-cartella", dependencies=SOLO_MAC)
 def apri_cartella():
-    subprocess.run(["open", str(lib.LIBRERIA)], check=False)
+    sistema.apri(lib.LIBRERIA)
     return {"ok": True}
 
 
@@ -1008,7 +1005,7 @@ async def articoli_apri(request: Request):
         meta = lib.leggi_meta(lib.LIBRERIA / a["cartella"])
         nome = ((meta.get("traduzione_pdf") or {}).get("articoli") if d.get("ita") else meta.get("articoli_file")) or ""
     f = a_dir / nome if nome and "/" not in nome else None
-    subprocess.run(["open", "-R", str(f)] if f and f.exists() else ["open", str(a_dir)], check=False)
+    sistema.mostra(f) if f and f.exists() else sistema.apri(a_dir)
     return {"ok": True}
 
 
@@ -1043,7 +1040,7 @@ def apri_copia_gratuita(uid: str):
         url = f"https://pmc.ncbi.nlm.nih.gov/articles/{meta['pmcid']}/"
     if not url:
         return JSONResponse({"errore": "Non conosco una copia gratuita di questo articolo."}, status_code=404)
-    subprocess.run(["open", url], check=False)
+    sistema.apri(url)
     return raccoglitore.attendi(uid)
 
 
@@ -1063,21 +1060,16 @@ def annulla_attesa(uid: str):
 # --------------------------------------------------------------------------- #
 
 def _dialogo_cartella(iniziale: str) -> str | None:
-    """Finestra di macOS per scegliere una cartella (si possono anche creare cartelle nuove)."""
+    """Finestra del sistema per scegliere una cartella (si possono anche creare cartelle nuove)."""
     try:
         import webview
         if webview.windows:   # dentro ABA Libreria.app: finestra nativa della app
             scelta = webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER, directory=iniziale)
             return scelta[0] if scelta else None
     except Exception:
-        logging.exception("Finestra di scelta cartella non disponibile, uso AppleScript")
-    # avvio di riserva nel browser: finestra di macOS tramite AppleScript
-    script = ('POSIX path of (choose folder with prompt "Scegli la cartella dove salvare gli articoli" '
-              f'default location (POSIX file "{iniziale}"))')
-    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=900)
-    if r.returncode != 0:      # annullato
-        return None
-    return r.stdout.strip().rstrip("/") or None
+        logging.exception("Finestra di scelta cartella non disponibile, uso quella del sistema")
+    # avvio di riserva nel browser: finestra del sistema (AppleScript sul Mac, PowerShell su Windows)
+    return sistema.scegli_cartella(iniziale)
 
 
 @app.post("/api/libreria/scegli", dependencies=SOLO_MAC)
@@ -1339,7 +1331,7 @@ def ia_registro_apri():
     f = motori.LOG / "ia.log"
     if not f.exists():
         motori.registro().info("Registro creato: qui compaiono le richieste a Claude (inizio, fine, errori).")
-    subprocess.run(["open", "-e", str(f)], check=False)
+    sistema.apri_testo(f)
     return {"ok": True}
 
 
@@ -1510,7 +1502,7 @@ def esporta_word(uid: str, tipo: str):
     html_file.write_text(f"<html><head><meta charset='utf-8'></head><body style='font-family:Georgia'>{md(f.read_text(encoding='utf-8'))}</body></html>",
                          encoding="utf-8")
     nome = lib.pulisci_nome(f"{tipo.capitalize()} - {a['title']}", 90) + ".docx"
-    subprocess.run(["textutil", "-convert", "docx", str(html_file), "-output", str(tmp / "out.docx")], check=True)
+    sistema.html_in_docx(html_file, tmp / "out.docx")
     return FileResponse(tmp / "out.docx", filename=nome,
                         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
@@ -1528,8 +1520,8 @@ def esporta_apri(uid: str, tipo: str):
         h.write_text(f"<html><head><meta charset='utf-8'></head><body style='font-family:Georgia'>{md(f.read_text(encoding='utf-8'))}</body></html>",
                      encoding="utf-8")
         dest = cartella / f"{tipo}.docx"
-        subprocess.run(["textutil", "-convert", "docx", str(h), "-output", str(dest)], check=True)
-    subprocess.run(["open", str(dest)], check=False)
+        sistema.html_in_docx(h, dest)
+    sistema.apri(dest)
     return {"ok": True}
 
 
@@ -1632,4 +1624,7 @@ def avvia(porta: int = PORTA, attendi: bool = False) -> None:
 
 
 if __name__ == "__main__":
+    if "--agente" in sys.argv[1:]:       # Windows: l'app in sottofondo avviata dall'Utilità di pianificazione
+        os.environ["ABA_AGENTE"] = "1"
+    sistema.prepara_uscite("server.log")
     avvia(attendi="--attendi" in sys.argv[1:])

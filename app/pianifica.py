@@ -1,6 +1,7 @@
 """Programmi che il Mac avvia da solo con launchd (funzionano ad app chiusa).
 
-LaunchAgent utente in ~/Library/LaunchAgents.
+LaunchAgent utente in ~/Library/LaunchAgents. Su Windows le stesse cose sono attività dell'Utilità di
+pianificazione (cartella «Postilla»): qui si descrivono sempre come LaunchAgent e pianifica_windows.py le traduce.
 
 Report giornaliero:
 - com.abalibreria.report           ogni giorno all'ora scelta (predefinita 20:00)
@@ -27,6 +28,7 @@ from pathlib import Path
 
 import accesso
 import impostazioni
+import sistema
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 UV = Path.home() / ".local" / "bin" / "uv"
@@ -52,11 +54,18 @@ def _ambiente_utente() -> dict:
     return ambiente
 
 
+def _python(script: str, *argomenti: str) -> list[str]:
+    """Il comando che fa partire uno script dell'app: con uv sul Mac, col Python senza finestra su Windows."""
+    if sistema.WINDOWS:
+        return [str(sistema.pythonw()), "-X", "utf8", str(BASE_DIR / "app" / script), *argomenti]
+    return [str(UV), "run", "--quiet", "--project", str(BASE_DIR), "python", str(BASE_DIR / "app" / script),
+            *argomenti]
+
+
 def _plist(etichetta: str, argomenti: list[str], extra: dict) -> dict:
     return {
         "Label": etichetta,
-        "ProgramArguments": [str(UV), "run", "--quiet", "--project", str(BASE_DIR), "python",
-                             str(BASE_DIR / "app" / "report.py"), *argomenti],
+        "ProgramArguments": _python("report.py", *argomenti),
         "WorkingDirectory": str(BASE_DIR),
         "EnvironmentVariables": {"PATH": f"{UV.parent}:/usr/bin:/bin:/usr/sbin:/sbin", **_ambiente_utente()},
         "StandardOutPath": str(BASE_DIR / "logs" / "launchd.log"),
@@ -64,6 +73,14 @@ def _plist(etichetta: str, argomenti: list[str], extra: dict) -> dict:
         "ProcessType": "Background",
         **extra,
     }
+
+
+def _per_windows(dati: dict) -> dict:
+    """Un LaunchAgent descritto qui sopra, nella forma che serve a pianifica_windows."""
+    orario = dati.get("StartCalendarInterval")
+    return {"comando": dati["ProgramArguments"], "cartella": dati.get("WorkingDirectory", str(BASE_DIR)),
+            "orario": [orario["Hour"], orario["Minute"]] if orario else None,
+            "al_login": bool(dati.get("RunAtLoad")), "sempre_attiva": bool(dati.get("KeepAlive"))}
 
 
 def _launchctl(*args: str) -> subprocess.CompletedProcess:
@@ -74,10 +91,17 @@ def _launchctl(*args: str) -> subprocess.CompletedProcess:
 
 
 def _dominio() -> str:
-    return f"gui/{os.getuid()}"
+    return f"gui/{os.getuid()}" if hasattr(os, "getuid") else "gui"
 
 
 def _carica(etichetta: str, dati: dict | None) -> None:
+    if sistema.WINDOWS:
+        import pianifica_windows
+        if dati is None:
+            pianifica_windows.elimina(etichetta)
+        else:
+            pianifica_windows.crea(etichetta, _per_windows(dati))
+        return
     percorso = AGENTI / f"{etichetta}.plist"
     _launchctl("bootout", f"{_dominio()}/{etichetta}")
     if dati is None:
@@ -109,11 +133,17 @@ def applica() -> None:
 
 
 def caricato() -> bool:
+    if sistema.WINDOWS:
+        import pianifica_windows
+        return pianifica_windows.esiste(ETICHETTA)
     return _launchctl("print", f"{_dominio()}/{ETICHETTA}").returncode == 0
 
 
 def avvia_ora() -> None:
     """Fa partire subito il report attraverso launchd (stesso percorso dell'esecuzione delle 20:00)."""
+    if sistema.WINDOWS:
+        import pianifica_windows
+        return pianifica_windows.avvia(ETICHETTA)
     _launchctl("kickstart", f"{_dominio()}/{ETICHETTA}")
 
 
@@ -156,6 +186,9 @@ def _agente(etichetta: str, comando: list[str], registro: str, ambiente: dict | 
 
 def _uguale(etichetta: str, dati: dict) -> bool:
     """Vero se l'agente è già installato così com'è e sta girando: non serve toccarlo."""
+    if sistema.WINDOWS:
+        import pianifica_windows
+        return pianifica_windows.uguale(etichetta, _per_windows(dati))
     try:
         with open(AGENTI / f"{etichetta}.plist", "rb") as f:
             return plistlib.load(f) == dati and _attivo(etichetta)
@@ -164,6 +197,9 @@ def _uguale(etichetta: str, dati: dict) -> bool:
 
 
 def _attivo(etichetta: str) -> bool:
+    if sistema.WINDOWS:
+        import pianifica_windows
+        return pianifica_windows.esiste(etichetta)
     return getattr(_launchctl("print", f"{_dominio()}/{etichetta}"), "returncode", 1) == 0
 
 
@@ -186,9 +222,9 @@ def applica_fuori() -> None:
         accesso.disattiva_serve()
     if not conf["attivo"]:
         _carica(ETICHETTA_TUNNEL, None)
-        if dentro_agente():
+        if dentro_agente() and not sistema.WINDOWS:
             (AGENTI / f"{ETICHETTA_SERVER}.plist").unlink(missing_ok=True)
-        else:
+        else:                    # su Windows togliere l'attività non ferma l'app già in funzione
             _carica(ETICHETTA_SERVER, None)
         return
     if conf["modo"] == "tailscale":
@@ -204,11 +240,11 @@ def applica_fuori() -> None:
             raise RuntimeError("Su questo Mac manca il programma «cloudflared», che tiene il collegamento con Cloudflare.")
         if not accesso.token_salvato():
             raise RuntimeError("Manca il token del tunnel: incollalo nel campo qui sopra.")
-    server = _agente(ETICHETTA_SERVER, [str(UV), "run", "--quiet", "--project", str(BASE_DIR), "python",
-                                       str(BASE_DIR / "app" / "server.py"), "--attendi"],
+    server = _agente(ETICHETTA_SERVER,
+                     _python("server.py", "--attendi", *(["--agente"] if sistema.WINDOWS else [])),
                      "server.log", {VAR_AGENTE: "1"})
     if not _uguale(ETICHETTA_SERVER, server):
-        if dentro_agente():      # non mi riavvio da sola: aggiorno solo il file, vale dal prossimo login
+        if dentro_agente() and not sistema.WINDOWS:      # non mi riavvio da sola: aggiorno solo il file, vale dal prossimo login
             with open(AGENTI / f"{ETICHETTA_SERVER}.plist", "wb") as f:
                 plistlib.dump(server, f)
         else:
@@ -228,4 +264,9 @@ def stato_fuori() -> dict:
 
 def riavvia_server() -> None:
     """Dopo un aggiornamento del codice: fa ripartire l'app in sottofondo (se c'è)."""
+    if sistema.WINDOWS:
+        import pianifica_windows
+        if pianifica_windows.esiste(ETICHETTA_SERVER):
+            pianifica_windows.riavvia(ETICHETTA_SERVER)
+        return
     _launchctl("kickstart", "-k", f"{_dominio()}/{ETICHETTA_SERVER}")

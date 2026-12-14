@@ -29,12 +29,14 @@ import articoli
 import impostazioni
 import libreria as lib
 import motori
+import sistema
 
 VERSIONE_BABELDOC = "0.8.2"
 VERSIONE_PYPHEN = "0.17.2"         # sillabe italiane per gli a capo (dizionario di LibreOffice)
 SILLABAZIONE = Path(__file__).with_name("sillabazione.py")
 CARTELLA = lib.BASE_DIR / ".traduttore"
-CANDIDATI = [CARTELLA / "bin" / "babeldoc"]
+PROGRAMMI = sistema.cartella_programmi_venv(CARTELLA)       # bin (Mac) o Scripts (Windows)
+CANDIDATI = [PROGRAMMI / sistema.eseguibile("babeldoc")]
 LOG_FILE = "traduzione_pdf.log"
 TEMPO_MASSIMO = 90 * 60            # secondi per un articolo intero
 PARTI_PER_PAGINA = 6               # per stimare l'avanzamento (7 pagine: 30-45 richieste a Claude)
@@ -88,7 +90,7 @@ def stato() -> dict:
 
 
 def _uv() -> str | None:
-    return shutil.which("uv", path=":".join([str(Path.home() / ".local" / "bin"), *motori.PATH_BASE]))
+    return shutil.which("uv", path=os.pathsep.join([str(Path.home() / ".local" / "bin"), *motori.PATH_BASE]))
 
 
 def installazione_in_corso() -> bool:
@@ -114,9 +116,9 @@ def _installa(avanzamento=None) -> dict:
     passi = [
         ("Preparo lo spazio del traduttore…", [uv, "venv", "--python", "3.12", "--allow-existing", str(CARTELLA)]),
         ("Scarico il traduttore (qualche minuto)…",
-         [uv, "pip", "install", "--python", str(CARTELLA / "bin" / "python"), f"babeldoc=={VERSIONE_BABELDOC}",
+         [uv, "pip", "install", "--python", str(PROGRAMMI / sistema.eseguibile("python")), f"babeldoc=={VERSIONE_BABELDOC}",
           f"pyphen=={VERSIONE_PYPHEN}"]),
-        ("Scarico i modelli per leggere l'impaginato (circa 350 MB)…", [str(CARTELLA / "bin" / "babeldoc"), "--warmup"]),
+        ("Scarico i modelli per leggere l'impaginato (circa 350 MB)…", [str(PROGRAMMI / sistema.eseguibile("babeldoc")), "--warmup"]),
     ]
     with open(log_path, "a", encoding="utf-8") as out:
         for i, (messaggio, cmd) in enumerate(passi):
@@ -226,7 +228,7 @@ def _python(prog: str | None = None) -> Path | None:
     prog = prog or programma()
     if not prog:
         return None
-    py = Path(prog).parent / "python"
+    py = Path(prog).parent / sistema.eseguibile("python")
     return py if py.exists() else None
 
 

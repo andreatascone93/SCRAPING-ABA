@@ -37,6 +37,7 @@ from urllib.parse import urlsplit
 import requests
 
 import impostazioni
+import sistema
 from sicurezza import METODI_SICURI, OSPITI_LOCALI, ospite, stessa_origine  # noqa: F401 (stessa_origine usata anche dalle prove)
 
 PORTA_FUORI = 8511          # la porta a cui punta il tunnel: qui entra solo chi ha il gettone di Cloudflare
@@ -300,6 +301,8 @@ def tieni_sveglio() -> bool:
     """
     global _sveglia
     conf = configurazione()
+    if sistema.WINDOWS:     # su Windows niente caffeinate: lo chiede direttamente l'app
+        return sistema.sveglia_windows(bool(conf["attivo"] and conf["sveglio"]))
     serve = conf["attivo"] and conf["sveglio"] and os.path.exists(CAFFEINATE)
     attiva = _sveglia is not None and _sveglia.poll() is None
     if serve and not attiva:
@@ -363,9 +366,10 @@ class ServeDaAbilitare(RuntimeError):
 
 
 def trova_tailscale() -> str | None:
-    """Il comando `tailscale`: quello dentro l'app per Mac, quello di Homebrew o uno nel PATH."""
+    """Il comando `tailscale`: quello dentro l'app per Mac o per Windows, quello di Homebrew o uno nel PATH."""
+    cartella_programmi = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
     for p in (Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale"), Path("/opt/homebrew/bin/tailscale"),
-              Path("/usr/local/bin/tailscale")):
+              Path("/usr/local/bin/tailscale"), cartella_programmi / "Tailscale" / "tailscale.exe"):
         if p.is_file() and os.access(p, os.X_OK):
             return str(p)
     return shutil.which("tailscale")
@@ -383,10 +387,12 @@ def _tailscale(*argomenti: str, attesa: float = 15) -> tuple[int, str]:
     programma = trova_tailscale()
     if not programma:
         return 127, ""
+    # su Windows tailscale.exe è già un comando: niente shell in mezzo
+    comando = [programma, *argomenti] if sistema.WINDOWS else ["/bin/sh", "-c", LANCIO_DA_SHELL, programma, *argomenti]
     try:
-        processo = subprocess.Popen(["/bin/sh", "-c", LANCIO_DA_SHELL, programma, *argomenti],
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    text=True, start_new_session=True)
+        processo = subprocess.Popen(comando, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, encoding="utf-8", errors="replace",
+                                    start_new_session=not sistema.WINDOWS)
     except OSError:
         return 126, ""
     try:
@@ -394,8 +400,10 @@ def _tailscale(*argomenti: str, attesa: float = 15) -> tuple[int, str]:
         return processo.returncode, (uscita or "") + (errori or "")
     except subprocess.TimeoutExpired:
         try:
+            if sistema.WINDOWS:
+                raise OSError
             os.killpg(processo.pid, signal.SIGKILL)     # la shell e il programma: niente resta appeso
-        except OSError:
+        except (OSError, AttributeError):
             processo.kill()
         uscita, errori = processo.communicate()
         return 124, (uscita or "") + (errori or "")
