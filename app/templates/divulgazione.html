@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=6">
+<link rel="stylesheet" href="/static/divulgazione.css?v=7">
 <div class="pagina divulga">
   <div class="intestazione">
     <div class="titoli">
@@ -42,6 +42,14 @@
       <ul>{% for k, r in rubriche.items() %}<li><b>{{ tipi[k] }}</b>: {{ r.descrizione }}</li>{% endfor %}</ul>
       <p>Per i temi puoi scrivere tu l'argomento (per esempio «estinzione» o «token economy») o lasciarlo vuoto: lo sceglie Claude, senza ripetere quelli già usati. Ogni rubrica ha il suo numero progressivo (N°1, N°2…).</p>
     </details>
+    <div class="d-master">
+      <div class="etichetta">Slide del master</div>
+      {% if master.slide %}<div>Claude usa come riferimento <b>{{ master.slide }} slide</b> da {{ master.file }} {{ 'file' if master.file == 1 else 'file' }}: per ogni post prende solo quelle vicine al tema, per definizioni e terminologia coerenti con il tuo corso (non le cita come fonte).</div>
+      {% else %}<div>Metti le slide del master di Principi del comportamento (PDF o PowerPoint; da Keynote esporta in PDF) nella cartella «Materiali del master»: Claude le userà come riferimento per definizioni e terminologia.</div>{% endif %}
+      {% if master.errori %}<div class="muto piccolo">Non riesco a leggere: {{ master.errori|join(', ') }}</div>{% endif %}
+      <button type="button" class="btn piccolo leggero" id="p-master">{{ icon('cartella') }}Apri la cartella «Materiali del master»</button>
+      <small class="muto">{{ master.cartella }}</small>
+    </div>
     <label class="spunta d-auto"><input type="checkbox" id="p-auto" {{ 'checked' if pref.auto }}><span>Ogni lunedì sera, col report delle riviste, fai scrivere a Claude tutti i post della settimana da solo (spento: li fai scrivere tu, uno alla volta)</span></label>
     <button class="btn piccolo primario" type="button" id="p-salva">{{ icon('spunta') }}Salva il piano</button>
   </details>
@@ -92,6 +100,8 @@
         <div class="muto piccolo">Cerca nella libreria e spunta gli articoli: con uno solo Claude racconta quell'articolo, con due o più scrive una sintesi.</div>
       </div>
     </div>
+    <label class="d-campo d-slot">Indicazioni per Claude (facoltative)
+      <textarea class="d-slot-indicazioni" rows="2" placeholder="Per esempio: confronta i risultati sui ragazzi e sugli adulti"></textarea></label>
     <div class="d-scegli" data-sostituisci="{{ p.id }}"></div>
     <div class="avanzamento nascosto d-av-post"></div>
   </section>
@@ -121,6 +131,10 @@
         <textarea class="d-slot-indicazioni" rows="3" placeholder="Per esempio: concentrati sull'assenso; usa un esempio con un ragazzo adolescente; meno tecnico sulla parte del metodo"></textarea></label>
       <div class="d-scegli-tasti"><button type="button" class="btn primario d-slot-scrivi">{{ icon('scintilla') }}Scrivi questo post</button>
         <span class="muto piccolo">Lo scrive Opus: un paio di minuti.</span></div>
+      <details class="d-slot-gruppo">
+        <summary>Oppure scegli tu uno o più articoli della libreria (con due o più Claude scrive una sintesi)</summary>
+        <div class="d-scegli" data-sostituisci="{{ p.id }}"></div>
+      </details>
     </div>
     <div class="avanzamento nascosto d-av-post"></div>
   </section>
@@ -216,5 +230,5 @@ window.DIVULGA = {{ {"sid": sid, "post": post, "profilo": pref.profilo, "lavoro"
                      "gruppi": gruppi, "giorni": giorni, "tipi": tipi,
                      "fonti": fonti_rubriche}|tojson }};
 </script>
-<script src="/static/divulgazione.js?v=7"></script>
+<script src="/static/divulgazione.js?v=8"></script>
 {% endblock %}

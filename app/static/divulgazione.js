@@ -530,6 +530,12 @@ document.getElementById("p-salva").addEventListener("click", async () => {
   } catch (e) { toast(e.message, 5000); }
 });
 
+const btnMaster = document.getElementById("p-master");
+if (btnMaster) btnMaster.addEventListener("click", async () => {
+  try { await api("/api/divulgazione/master/apri", {}); toast("Cartella aperta nel Finder: mettici le slide e ricarica la pagina", 5000); }
+  catch (e) { toast(window.__sulMac === false ? "La cartella si apre solo dal Mac" : e.message, 5000); }
+});
+
 // ---------------------------------------------------------------- post in più: argomento
 const selArg = document.querySelector("#d-nuovo .d-argomento");
 selArg.innerHTML = opzioniArgomento("", false);
@@ -601,7 +607,8 @@ function sceglitore(box) {
   btn.addEventListener("click", async () => {
     btn.disabled = true;
     const av = box.closest(".d-post")?.querySelector(".d-av-post") || document.getElementById("d-av");
-    try { const r = await api("/api/divulgazione/scelti", { settimana: D.sid, uids: [...scelti.keys()], sostituisci: box.dataset.sostituisci || "" }); await segui(r.lavoro, av); }
+    const ind = box.closest(".d-post")?.querySelector(".d-slot-indicazioni")?.value || "";
+    try { const r = await api("/api/divulgazione/scelti", { settimana: D.sid, uids: [...scelti.keys()], sostituisci: box.dataset.sostituisci || "", indicazioni: ind }); await segui(r.lavoro, av); }
     catch (e) { toast(e.message, 6000); }
     btn.disabled = false;
   });

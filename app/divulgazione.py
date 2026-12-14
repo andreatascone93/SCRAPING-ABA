@@ -31,6 +31,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 import impostazioni
 import libreria as lib
+import master
 import motori
 from motori import ErroreMotore
 
@@ -512,7 +513,8 @@ def scrivi(c: dict, motore=None, rubrica: str = "singolo", indicazioni: str = ""
         f"Rivista: {c['rivista'] or 'non indicata'} ({c.get('anno') or 's.d.'})\n\n<documento>\n{materiale}\n</documento>\n\n"
         "FORMATO_JSON_DIVULGA_POST. Scrivi in italiano un carosello Instagram divulgativo su questo articolo per il "
         f"profilo di Andrea, analista del comportamento in formazione. Pubblico: {pref['pubblico']}. "
-        + _compito(rubrica) + REGOLE + STRUTTURA + _indicazioni(indicazioni)
+        + _compito(rubrica) + REGOLE + STRUTTURA
+        + master.blocco_prompt(f"{c['titolo']} {c.get('abstract') or ''} {indicazioni}") + _indicazioni(indicazioni)
         + "\nNumeri di partecipanti e risultati solo se presenti; se lo studio ha pochi partecipanti dillo. "
         + ("Hai solo l'abstract: resta sulle informazioni dell'abstract e non inventare dettagli della procedura. "
            if solo_abstract else "")
@@ -744,7 +746,8 @@ def scrivi_gruppo(nome: str, arts: list[dict], motore=None, rubrica: str = "argo
         ("<documento>\n" + "\n\n".join(voci) + "\n</documento>\n\n" if arts else "")
         + f"FORMATO_JSON_DIVULGA_GRUPPO. Tema: «{nome}». Scrivi in italiano un carosello Instagram per il profilo di "
         f"Andrea, analista del comportamento in formazione. Pubblico: {pref['pubblico']}. " + _compito(rubrica, nome)
-        + REGOLE + STRUTTURA + "\nFONTI\n" + fonti + "\n" + _indicazioni(indicazioni)
+        + REGOLE + STRUTTURA + "\nFONTI\n" + fonti + "\n"
+        + master.blocco_prompt(" ".join([nome, indicazioni, *(a["titolo"] for a in arts[:12])])) + _indicazioni(indicazioni)
         + "\nFORMATO\nRispondi SOLO con un oggetto JSON valido con: "
         "\"usati\": i numeri N degli articoli citati, in ordine di importanza (vuoto se non ne citi); "
         "\"tema\": il tema del post, al massimo 6 parole; " + FORMATO_USCITA
@@ -908,7 +911,7 @@ def _metti(sid: str, post: dict, slot: int | None, sostituisci: str | None = Non
     return post
 
 
-def aggiungi_gruppo(sid: str, g: dict, avanzamento=None, sostituisci: str | None = None) -> dict:
+def aggiungi_gruppo(sid: str, g: dict, avanzamento=None, sostituisci: str | None = None, indicazioni: str = "") -> dict:
     """Post di sintesi su un argomento (raccolta, tema, ricerca) o su articoli scelti da Andrea."""
     if not _valido(sid):
         raise NonSiPuo("Settimana non valida")
@@ -918,24 +921,32 @@ def aggiungi_gruppo(sid: str, g: dict, avanzamento=None, sostituisci: str | None
     motore = _motore()
     if avanzamento:
         avanzamento(0.3, f"{motore.nome} legge {len(arts)} articoli e scrive la sintesi…")
-    testo, usati = scrivi_gruppo(nome, arts, motore)
-    post = _metti(sid, _nuovo_post_gruppo(g, nome, testo, usati, "Scelto da te", ""), None, sostituisci)
+    testo, usati = scrivi_gruppo(nome, arts, motore, indicazioni=indicazioni)
+    post = _nuovo_post_gruppo(g, nome, testo, usati, "Scelto da te", "")
+    if indicazioni.strip():
+        post["indicazioni"] = _pulisci(indicazioni, 600)
+    post = _metti(sid, post, None, sostituisci)
     if avanzamento:
         avanzamento(1, "Fatto")
     return {"settimana": sid, "post": post["id"]}
 
 
-def aggiungi_scelti(sid: str, uids: list[str], avanzamento=None, sostituisci: str | None = None) -> dict:
+def aggiungi_scelti(sid: str, uids: list[str], avanzamento=None, sostituisci: str | None = None,
+                    indicazioni: str = "") -> dict:
     """Articoli scelti da Andrea: uno = post sull'articolo (testo completo), due o più = sintesi."""
     uids = [u for u in dict.fromkeys(str(u) for u in uids) if lib.articolo(u)]
     if not uids:
         raise NonSiPuo("Scegli almeno un articolo della libreria.")
     if len(uids) > 1:
-        return aggiungi_gruppo(sid, {"tipo": "scelti", "valore": uids[:MAX_DEL_GRUPPO]}, avanzamento, sostituisci)
+        return aggiungi_gruppo(sid, {"tipo": "scelti", "valore": uids[:MAX_DEL_GRUPPO]}, avanzamento, sostituisci,
+                               indicazioni)
     c = _articolo_da_libreria(lib.articolo(uids[0]), "scelto")
     if avanzamento:
         avanzamento(0.3, "Claude legge l'articolo e scrive il carosello…")
-    post = _metti(sid, _nuovo_post(c, scrivi(c, _motore()), "Scelto da te", ""), None, sostituisci)
+    post = _nuovo_post(c, scrivi(c, _motore(), indicazioni=indicazioni), "Scelto da te", "")
+    if indicazioni.strip():
+        post["indicazioni"] = _pulisci(indicazioni, 600)
+    post = _metti(sid, post, None, sostituisci)
     if avanzamento:
         avanzamento(1, "Fatto")
     return {"settimana": sid, "post": post["id"]}
@@ -1448,7 +1459,7 @@ def crea_router(pagina, lavoro, solo_mac):
             p["da_copiare"] = testo_da_copiare(p)
         return pagina(request, "divulgazione.html", attivo="divulgazione", sid=sid, settimana=sett, post=post,
                       etichetta=etichetta_settimana(sid), corrente=sid == settimana_di(), settimane=elenco,
-                      pref=preferenze(), colori=COLORI, lavoro_in_corso=in_corso.get(sid), gruppi=gruppi_disponibili(),
+                      pref=preferenze(), colori=COLORI, master=master.stato(), lavoro_in_corso=in_corso.get(sid), gruppi=gruppi_disponibili(),
                       giorni=GIORNI, tipi=TIPI_SLOT, rubriche=RUBRICHE, layout=LAYOUT,
                       fonti_rubriche={k: v["fonte"] for k, v in RUBRICHE.items()},
                       candidati=(sett or {}).get("candidati") or [])
@@ -1521,7 +1532,16 @@ def crea_router(pagina, lavoro, solo_mac):
             return errore(NonSiPuo("Scegli almeno un articolo."))
         etichetta = "Post Instagram su un articolo scelto" if len(uids) == 1 else f"Post Instagram di sintesi su {len(uids)} articoli scelti"
         return {"lavoro": lavoro(aggiungi_scelti, sid, uids, sostituisci=str(d.get("sostituisci") or "") or None,
-                                 ia_info=info_attivita(etichetta))}
+                                 indicazioni=str(d.get("indicazioni") or "")[:600], ia_info=info_attivita(etichetta))}
+
+    @r.post("/api/divulgazione/master/apri", dependencies=[Depends(solo_mac)])
+    def apri_master():
+        master.cartella().mkdir(parents=True, exist_ok=True)
+        try:
+            subprocess.run(["open", str(master.cartella())], check=False)
+        except OSError:
+            pass
+        return master.stato()
 
     @r.post("/api/divulgazione/preferenze")
     async def preferenze_salva(request: Request):

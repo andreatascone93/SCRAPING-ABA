@@ -251,6 +251,50 @@ class Divulgazione(unittest.TestCase):
         self.assertEqual([x["stato"] for x in s["post"]], ["bozza"] * 3)
         self.assertEqual(s["post"][0]["creato"], p["creato"])
 
+    def test_slide_del_master(self):
+        import zipfile
+        import master
+        self.assertEqual(master.stato()["slide"], 0)
+        self.assertEqual(master.blocco_prompt("stereotipia vocale"), "")
+        master.cartella().mkdir(parents=True)
+        a = '<p:sld xmlns:p="x" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>{}</a:t></a:r></a:p></p:sld>'
+        with zipfile.ZipFile(master.cartella() / "Lezione 3.pptx", "w") as z:
+            z.writestr("ppt/slides/slide1.xml", a.format("Rinforzo automatico: il comportamento produce da sé la sua conseguenza rinforzante"))
+            z.writestr("ppt/slides/slide2.xml", a.format("Estinzione: si interrompe il rinforzo che manteneva il comportamento"))
+            z.writestr("ppt/slides/slide10.xml", a.format("Stereotipia vocale e rinforzo automatico: perché l'estinzione sociale non basta"))
+        (master.cartella() / "rotto.pdf").write_bytes(b"non un pdf")
+        st = master.stato()
+        self.assertEqual((st["file"], st["slide"]), (2, 3))
+        self.assertEqual(st["errori"], ["rotto.pdf: " + st["errori"][0].split(": ")[1]])
+        scelte = master.pertinenti("Response interruption for vocal stereotypy: stereotipia vocale")
+        self.assertEqual([x["n"] for x in scelte], [10])
+        self.assertIn("SLIDE DEL MASTER DI ANDREA", master.blocco_prompt("rinforzo automatico"))
+        visti = []
+        vero = motori.Simulato.chiedi
+
+        def spia(self_, prompt, **kw):
+            visti.append(prompt)
+            return vero(self_, prompt, **kw)
+        with mock.patch.object(motori.Simulato, "chiedi", spia):
+            self.prepara()      # il letto parla di «vocal stereotypy»
+        self.assertTrue(any("Lezione 3.pptx · slide 10" in p for p in visti if "FORMATO_JSON_DIVULGA_POST" in p))
+        self.assertIn("3 slide", self.c.get("/divulgazione").text)
+
+    def test_gruppo_scelto_in_un_post_vuoto(self):
+        self.c.post("/api/divulgazione/imposta", json={})
+        s = dv.leggi(dv.settimana_di())
+        ven = s["post"][2]
+        lib.aggiungi_articolo(None, {"title": "Secondo articolo", "year": 2025, "journal": "BAP", "authors": ["Ugo Neri"],
+                                     "abstract": "Un abstract.", "doi": "10.1/secondo"})
+        uids = [self.uid, lib.cerca_articoli(testo="Secondo articolo")[0]["uid"]]
+        r = self.c.post("/api/divulgazione/scelti", json={"uids": uids, "sostituisci": ven["id"], "indicazioni": "Confronta i due"})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        p = dv._trova(dv.leggi(s["id"]), ven["id"])
+        self.assertEqual((p["tipo"], p["stato"], p["slot"], p["giorno"], p["indicazioni"]),
+                         ("gruppo", "bozza", 2, ven["giorno"], "Confronta i due"))
+        self.assertTrue(p["articoli"])
+        self.assertIn("Oppure scegli tu uno o più articoli", self.c.get("/divulgazione").text)
+
     def test_chiedi_una_modifica(self):
         s = self.prepara()
         p = s["post"][0]
