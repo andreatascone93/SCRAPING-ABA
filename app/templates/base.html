@@ -92,6 +92,7 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
       <a href="/studio" class="{{ 'attivo' if attivo == 'studio' }}">{{ icon('studio') }}Studio</a>
       <a href="/report" class="{{ 'attivo' if attivo == 'report' }}">{{ icon('giornale') }}Novità dalle riviste</a>
       <a href="/cerca" class="{{ 'attivo' if attivo == 'cerca' }}">{{ icon('cerca') }}Nuova ricerca</a>
+      <a href="/divulgazione" class="{{ 'attivo' if attivo == 'divulgazione' }}">{{ icon('megafono') }}Divulgazione</a>
     </nav>
 
     <nav class="nav gruppo-nav">
@@ -132,7 +133,7 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="notifiche" aria-live="polite"></div>
 <script>window.TINTE_TAG = {{ tinte_tag|tojson }};</script>
-<script src="/static/app.js?v=15"></script>
+<script src="/static/app.js?v=16"></script>
 <script>avviaAttivita({{ ia_in_corso|tojson }}); avviaConsumi({{ consumi|tojson }});</script>
 {% block script %}{% endblock %}
 </body>

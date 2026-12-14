@@ -18,6 +18,7 @@ impostazioni.json
 # dati locali generati dall'app
 dati/
 Report/
+Divulgazione/
 logs/
 
 # distribuzione: sito costruito, file delle copie installate dal sito

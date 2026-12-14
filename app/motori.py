@@ -494,6 +494,38 @@ class Simulato:
                          if parola in b]
                 out[n] = {"p": 0 if "cooking" in b else 2, "liste": liste, "nota": "Nota di prova."}
             return json.dumps({"articoli": out})
+        if "FORMATO_JSON_DIVULGA_SCELTA" in prompt:
+            import re
+            numeri = re.findall(r"^N: (\d+)", prompt, re.MULTILINE)
+            return json.dumps({"scelte": [{"n": int(x), "perche": "Utile e chiaro."} for x in numeri[:3]]})
+        if "FORMATO_JSON_DIVULGA_TEMA" in prompt:
+            return json.dumps({"tema": "Rinforzo positivo", "parole": ["reinforcement", "rinforzo"]})
+        if "FORMATO_JSON_DIVULGA_GRUPPO" in prompt:
+            import re
+            numeri = [int(x) for x in re.findall(r"^N: (\d+)", prompt, re.MULTILINE)]
+            if not numeri:
+                return json.dumps({"usati": [], "tema": "Tema di prova", "gancio": "Un mito da sfatare?",
+                                   "sottotitolo": "Prova.", "slide": [{"titolo": "Il mito", "testo": "Senza fonti."}],
+                                   "in_pratica": "Prova.", "didascalia": "Prova.", "hashtag": ["ABA"]})
+            return json.dumps({
+                "usati": numeri[1:3][::-1] or numeri[:1],
+                "tema": "Tema di prova", "gancio": "Cosa dice la ricerca su questo tema?", "sottotitolo": "Sintesi di prova.",
+                "slide": [{"titolo": "Il punto", "testo": f"Concordano [{numeri[-1]}] e anche [{numeri[0]}, {numeri[-1]}]."},
+                          {"titolo": "In pratica", "testo": "Testo senza citazioni."},
+                          {"titolo": "Cosa non sappiamo", "testo": "Numero inventato [99]."},
+                          {"titolo": "I limiti", "testo": "Pochi studi."}],
+                "in_pratica": "Messaggio di prova.", "didascalia": "Didascalia di prova.", "hashtag": ["ABA"]})
+        if "FORMATO_JSON_DIVULGA_POST" in prompt:
+            titolo = prompt.split("\n", 1)[0].replace("Titolo: ", "")[:40]
+            return json.dumps({
+                "gancio": "Funziona davvero interrompere la stereotipia?", "sottotitolo": f"Cosa dice lo studio: {titolo}",
+                "slide": [{"titolo": "Il problema", "testo": "Testo di prova sul problema."},
+                          {"titolo": "Cosa hanno fatto", "testo": "Testo di prova sul metodo."},
+                          {"titolo": "Cosa hanno trovato", "testo": "Testo di prova sui risultati.", "visivo": "calo"},
+                          {"titolo": "Un dubbio", "testo": "Testo di prova.", "visivo": "inventato"},
+                          {"titolo": "I limiti", "testo": "Pochi partecipanti."}],
+                "in_pratica": "Messaggio di prova da portarsi a casa.",
+                "didascalia": "Didascalia di prova.", "hashtag": ["ABA", "#autismo", "behavioranalysis", "ABA"]})
         if "FORMATO_PANORAMICA" in prompt:
             return "## Fondamenti teorici\nTesto di prova [1].\n\n## Implementazioni cliniche\nAltro testo [2, 3]."
         if "FORMATO_JSON_SCHEDA" in prompt:

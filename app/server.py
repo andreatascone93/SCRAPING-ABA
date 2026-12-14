@@ -223,6 +223,8 @@ import studio  # noqa: E402  (la sezione Studio usa pagina() qui sopra)
 app.include_router(studio.crea_router(pagina, T))
 import bibliografia  # noqa: E402  (bibliografia come lista di controllo, nello Studio)
 app.include_router(bibliografia.crea_router(T, lambda *x, **k: lavoro(*x, **k)))
+import divulgazione  # noqa: E402  (post per Instagram: tre caroselli a settimana)
+app.include_router(divulgazione.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 
 
 # --------------------------------------------------------------------------- #
@@ -251,6 +253,8 @@ def _esito_ia(info: dict, risultato) -> dict:
     if tipo == "domanda":
         return {"messaggio": "Risposta pronta", "link": f"/articolo/{uid}#attivita",
                 "risposta": (risultato or {}).get("risposta", "")}
+    if tipo == "divulgazione":
+        return {"messaggio": "Post per Instagram pronti da rivedere", "link": "/divulgazione"}
     if tipo in ("bibliografia", "bibliografia_aggiungi"):
         return bibliografia.esito_attivita(tipo, uid, risultato)
     return {"messaggio": "Fatto"}
@@ -283,6 +287,10 @@ def lavoro(funzione, *args, ia_info: dict | None = None, **kwargs) -> str:
                 attivita.concludi(jid, "errore", e.messaggio, e.dettaglio)
             stato["dettaglio"] = e.dettaglio
             stato["stato"], stato["messaggio"] = "errore", e.messaggio
+        except divulgazione.NonSiPuo as e:   # un limite spiegato ad Andrea, non un guasto
+            if ia_info:
+                attivita.concludi(jid, "errore", str(e))
+            stato["stato"], stato["messaggio"] = "errore", str(e)
         except aggiornamenti.ErroreAggiornamento as e:
             logging.warning("Aggiornamento non riuscito: %s (%r)", e, e.__cause__)
             stato["dettaglio"] = repr(e.__cause__)[:2000] if e.__cause__ else ""
