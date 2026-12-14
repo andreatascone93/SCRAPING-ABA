@@ -76,7 +76,7 @@ class Blog(unittest.TestCase):
         self.assertIn("doi.org/10.", pagina)
         self.assertIn("P.IVA 12345678901", pagina)
         self.assertIn("casi composti", pagina)
-        self.assertEqual((dest / "index.html").read_text().count('class="scheda"'), 1)    # la bozza non c'è
+        self.assertEqual((dest / "index.html").read_text().count('class="scheda '), 1)    # la bozza non c'è
         self.assertFalse((dest / "articoli" / arts[1]["slug"]).exists())
         self.assertIn("Ordine degli Psicologi", (dest / "chi-sono" / "index.html").read_text())
         self.assertIn("non usa cookie", (dest / "note" / "index.html").read_text())
@@ -92,7 +92,7 @@ class Blog(unittest.TestCase):
         r = self.c.get("/blog/anteprima/")
         self.assertEqual(r.status_code, 200)
         self.assertIn('href="/blog/anteprima/stile.css"', r.text)
-        self.assertEqual(r.text.count('class="scheda"'), 2)
+        self.assertEqual(r.text.count('class="scheda '), 2)
         self.assertEqual(self.c.get("/blog/anteprima/stile.css").status_code, 200)
         self.assertEqual(self.c.get("/blog/anteprima/../../impostazioni.json").status_code, 404)
 

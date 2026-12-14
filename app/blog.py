@@ -267,7 +267,7 @@ def scrivi_da_post(sid: str, pid: str, avanzamento=None) -> dict:
             "testo": _pulisci_testo(corpo, len(fonti)),
             "fonti": fonti,
             "post": {"sid": sid, "pid": pid, "rubrica": rub, "rubrica_nome": nome_rub, "numero": p.get("numero"),
-                     "gancio": p.get("gancio", "")},
+                     "gancio": p.get("gancio", ""), "colore": p.get("colore") or ""},
             "stato": "bozza",
             "creato": (vecchio or {}).get("creato") or dv._ora(),
             "aggiornato": dv._ora(),
@@ -353,7 +353,13 @@ def corpo_html(testo: str, radice_fonti: str = "#fonte-") -> str:
     def richiamo(m):
         nn = re.findall(r"\d+", m.group(1))
         return "<sup class=\"rimando\">" + ", ".join(f"<a href=\"{radice_fonti}{n}\">{n}</a>" for n in nn) + "</sup>"
-    return re.sub(r"\s?\[(\d+(?:\s*,\s*\d+)*)\]", richiamo, h)
+    h = re.sub(r"\s?\[(\d+(?:\s*,\s*\d+)*)\]", richiamo, h)
+    # «Un esempio dalla pratica»: la sezione va su un post-it a matita, come sui caroselli
+    parti = re.split(r"(?=<h2>)", h)
+    for i, parte in enumerate(parti):
+        if re.match(r"<h2>[^<]*esempio dalla pratica", parte, re.IGNORECASE):
+            parti[i] = f'<section class="esempio">{_carta("limone")}{parte}</section>\n'
+    return "".join(parti)
 
 
 def citazione_html(a: dict) -> str:
@@ -368,12 +374,90 @@ def _e(x) -> str:
     return html.escape(str(x or ""), quote=True)
 
 
+# I pastelli dei caroselli: (fondo tenue, tratteggio)
+PASTELLI = {"lilla": ("#f6f1ff", "#b9a6f5"), "pesca": ("#fff4ec", "#ffb98c"), "cielo": ("#eef6ff", "#8fc3fb"),
+            "rosa": ("#fff0f4", "#f5a3bd"), "menta": ("#ecfaf3", "#85d6ad"), "limone": ("#fffbe3", "#ffd84d")}
+ORDINE_PASTELLI = ["lilla", "pesca", "cielo", "rosa", "menta", "limone"]
+INK = "#17151c"
+
+
+def colore_di(a: dict, i: int = 0) -> str:
+    c = (a.get("post") or {}).get("colore")
+    return c if c in PASTELLI else ORDINE_PASTELLI[i % len(ORDINE_PASTELLI)]
+
+
+def _defs() -> str:
+    """Tratteggi a matita e contorno mosso, come sui caroselli (una volta per pagina)."""
+    pat = "".join(
+        f'<pattern id="m-{n}" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">'
+        f'<rect width="18" height="18" fill="{f}"/><line x1="0" y1="4" x2="18" y2="4" stroke="{t}" stroke-width="6" '
+        f'stroke-linecap="round"/></pattern>'
+ f'<pattern id="c-{n}" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">'
+        f'<rect width="16" height="16" fill="{f}"/><line x1="0" y1="4" x2="16" y2="4" stroke="{t}" stroke-width="4" '
+        f'stroke-linecap="round" stroke-opacity=".55"/></pattern>'
+        f'<pattern id="s-{n}" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">'
+        f'<rect width="13" height="13" fill="{f}"/><line x1="0" y1="3" x2="13" y2="3" stroke="{t}" stroke-width="3.5" '
+        f'stroke-linecap="round"/></pattern>'
+        for n, (f, t) in PASTELLI.items())
+    return ('<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>'
+            '<filter id="mosso" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" '
+            'baseFrequency="0.03" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter>'
+            '<filter id="mosso-poco" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" '
+            'baseFrequency="0.04" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter>'
+            + pat + '</defs></svg>')
+
+
+def _carta(colore: str, fine: bool = False) -> str:
+    """Il fondo a matita di un riquadro: tratteggio pastello e bordo d'inchiostro mosso."""
+    return (f'<svg class="carta" aria-hidden="true" focusable="false"><rect width="100%" height="100%" rx="14" '
+            f'fill="url(#c-{colore})" stroke="{INK}" stroke-width="{4 if fine else 5}" '
+            f'filter="url(#mosso)"/></svg>')
+
+
+def _grafico(colore: str = "pesca", classe: str = "logo") -> str:
+    """Il grafico a fasi della foto profilo: linea di base, cambio di fase tratteggiato, intervento."""
+    a, b = [(16, 60), (30, 66), (44, 58)], [(70, 46), (84, 32), (98, 24)]
+    linea = lambda pts: f'<polyline points="{" ".join(f"{x},{y}" for x, y in pts)}" fill="none" stroke="{INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>'
+    punti = lambda pts, c: "".join(f'<circle cx="{x}" cy="{y}" r="7" fill="{PASTELLI[c][1]}" stroke="{INK}" stroke-width="3.5"/>' for x, y in pts)
+    return (f'<svg class="{classe}" viewBox="0 0 112 92" aria-hidden="true" focusable="false"><g filter="url(#mosso-poco)">'
+            f'<path d="M6 8 C5 40 7 62 6 84 C40 83 80 85 108 84" fill="none" stroke="{INK}" stroke-width="5" stroke-linecap="round"/>'
+            f'<path d="M57 10 V80" stroke="{INK}" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round"/>'
+            f'{linea(a)}{linea(b)}{punti(a, "lilla")}{punti(b, colore)}</g></svg>')
+
+
+def _sottolineo(colore: str) -> str:
+    return (f'<svg class="sottolineo" viewBox="0 0 600 22" preserveAspectRatio="none" aria-hidden="true" focusable="false">'
+            f'<path d="M4 14 C120 8 260 17 380 11 S540 9 596 12" fill="none" stroke="{INK}" stroke-width="4" '
+            f'stroke-linecap="round" filter="url(#mosso-poco)"/></svg>')
+
+
+def _titolo_matita(nome: str) -> str:
+    """Il nome del sito a lettere grandi riempite a matita, come «ABA» sulla copertina del N°0."""
+    parole = nome.split()
+    righe = [parole[0], " ".join(parole[1:])] if len(parole) > 1 else [nome]
+    colori = ["lilla", "pesca"]
+    testo = ""
+    for i, r in enumerate(righe):
+        y = 150 + i * 165
+        lung = min(960, int(len(r) * 82))
+        attr = f'x="20" y="{y}" textLength="{lung}" lengthAdjust="spacingAndGlyphs"'
+        testo += (f'<text {attr} fill="{INK}" stroke="{INK}" stroke-width="14" stroke-linejoin="round">{_e(r)}</text>'
+                  f'<text {attr} fill="url(#m-{colori[i % 2]})">{_e(r)}</text>')
+    alto = 150 + (len(righe) - 1) * 165 + 50
+    return (f'<h1 class="titolo-matita"><span class="solo-lettori">{_e(nome)}</span>'
+            f'<svg viewBox="0 0 1000 {alto}" aria-hidden="true" focusable="false"><g filter="url(#mosso)" '
+            f'font-family="Bricolage, sans-serif" font-weight="800" font-size="168">{testo}</g></svg></h1>')
+
+
 FAVICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" '
            'fill="#fffdf8"/><path d="M10 50V12M10 50h44" stroke="#17151c" stroke-width="5" stroke-linecap="round"/>'
-           '<path d="M33 14v34" stroke="#17151c" stroke-width="3" stroke-dasharray="4 4"/><path d="M15 22l5 4 5-6 4 3" '
+           '<path d="M33 14v34" stroke="#17151c" stroke-width="3" stroke-dasharray="4 4"/><path d="M15 34l5 3 5-4" '
            'fill="none" stroke="#17151c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
-           '<path d="M37 38l5 3 5-2 5 4" fill="none" stroke="#b9a6f5" stroke-width="4" stroke-linecap="round" '
-           'stroke-linejoin="round"/></svg>')
+           '<circle cx="15" cy="34" r="4" fill="#cdbcff" stroke="#17151c" stroke-width="2.5"/>'
+           '<circle cx="25" cy="33" r="4" fill="#cdbcff" stroke="#17151c" stroke-width="2.5"/>'
+           '<path d="M38 30l6-8 6-4" fill="none" stroke="#17151c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+           '<circle cx="44" cy="22" r="4" fill="#ffc9a6" stroke="#17151c" stroke-width="2.5"/>'
+           '<circle cx="51" cy="18" r="4" fill="#ffc9a6" stroke="#17151c" stroke-width="2.5"/></svg>')
 
 
 def _pagina(pref: dict, radice: str, titolo: str, contenuto: str, descrizione: str = "", canonico: str = "",
@@ -385,7 +469,7 @@ def _pagina(pref: dict, radice: str, titolo: str, contenuto: str, descrizione: s
     if canonico:
         meta += f'<link rel="canonical" href="{_e(canonico)}">\n<meta property="og:url" content="{_e(canonico)}">\n'
     ig = pref.get("instagram")
-    piede_ig = (f'<a href="https://www.instagram.com/{_e(ig)}/">Instagram @{_e(ig)}</a> · ' if ig else "")
+    piede_ig = (f'<a href="https://www.instagram.com/{_e(ig)}/">@{_e(ig)}</a>' if ig else "")
     piva = f" · P.IVA {_e(pref['piva'])}" if pref.get("piva") else ""
     autore = _e(pref.get("autore") or nome)
     return f"""<!DOCTYPE html>
@@ -406,56 +490,64 @@ def _pagina(pref: dict, radice: str, titolo: str, contenuto: str, descrizione: s
 <link rel="stylesheet" href="{radice}stile.css">
 </head>
 <body>
+{_defs()}
 <header class="testata"><div class="largo">
-  <a class="marchio" href="{radice}"><span class="tratteggio">{_e(nome)}</span></a>
+  <a class="marchio" href="{radice}">{_grafico()}<span class="evidenzia">{_e(nome)}</span></a>
   <nav><a href="{radice}">Articoli</a><a href="{radice}chi-sono/">Chi sono</a></nav>
 </div></header>
 <main class="largo">
 {contenuto}
 </main>
 <footer class="piede"><div class="largo">
-  <p>{piede_ig}<a href="{radice}feed.xml">Feed RSS</a> · <a href="{radice}note/">Note legali e privacy</a></p>
-  <p class="muto">© {date.today().year} {autore}{piva}. Contenuti divulgativi: non sostituiscono una valutazione o una consulenza professionale.</p>
+  {_sottolineo("lilla")}
+  <div class="piede-righe">
+    <p class="piede-link">{piede_ig}<a href="{radice}feed.xml">Feed RSS</a><a href="{radice}note/">Note legali e privacy</a></p>
+    <p class="muto">© {date.today().year} {autore}{piva}. Contenuti divulgativi: non sostituiscono una valutazione o una consulenza professionale.</p>
+  </div>
 </div></footer>
 </body>
 </html>
 """
 
 
-def _badge(a: dict) -> str:
+def _pillola(a: dict) -> str:
     p = a.get("post") or {}
     nome = p.get("rubrica_nome") or ""
     if not nome:
         return ""
-    return f'<span class="rubrica">{_e(nome)}{" · N°" + _e(p["numero"]) if p.get("numero") else ""}</span>'
+    return f'<span class="pillola">{_e(nome)}{" · N°" + _e(p["numero"]) if p.get("numero") else ""}</span>'
 
 
-def _scheda(a: dict, radice: str) -> str:
-    return (f'<article class="scheda"><a href="{radice}articoli/{_e(a["slug"])}/">'
-            f'<div class="sopra">{_badge(a)}<time datetime="{_e(a["data"])}">{data_estesa(a["data"])}</time></div>'
+def _scheda(a: dict, radice: str, i: int) -> str:
+    c = colore_di(a, i)
+    return (f'<article class="scheda giro-{i % 4}">{_carta(c)}<a href="{radice}articoli/{_e(a["slug"])}/">'
+            f'<div class="sopra">{_pillola(a)}<time datetime="{_e(a["data"])}">{data_estesa(a["data"])}</time></div>'
             f'<h2>{_e(a["titolo"])}</h2><p>{_e(a.get("sottotitolo"))}</p>'
-            f'<span class="leggi">{_lettura(a["testo"])}</span></a></article>')
+            f'<span class="leggi">{_lettura(a["testo"])} <span aria-hidden="true">→</span></span></a></article>')
 
 
 def _pagina_articolo(a: dict, pref: dict, radice: str, url: str) -> str:
+    c = colore_di(a)
     fonti = a.get("fonti") or []
     bib = ""
     if fonti:
         voci = "".join(f'<li id="fonte-{i}">{citazione_html(f)}</li>' for i, f in enumerate(fonti, 1))
-        bib = f'<section class="fonti"><h2>Fonti</h2><ol>{voci}</ol></section>'
+        bib = f'<section class="fonti">{_carta("cielo", fine=True)}<h2>Fonti</h2><ol>{voci}</ol></section>'
     ig = pref.get("instagram")
     carosello = (f'<p class="nota">Questo articolo approfondisce il carosello «{_e(a["post"].get("gancio"))}» '
-                 f'pubblicato su <a href="https://www.instagram.com/{_e(ig)}/">Instagram</a>.</p>'
+                 f'pubblicato su Instagram, <a href="https://www.instagram.com/{_e(ig)}/">@{_e(ig)}</a>.</p>'
                  if ig and a.get("post", {}).get("gancio") else "")
     aggiornato = ""
     if a.get("pubblicato") and a.get("aggiornato", "")[:10] > a.get("pubblicato", "")[:10]:
         aggiornato = f' · aggiornato il {data_estesa(a["aggiornato"])}'
     firma = _e(pref.get("autore") or pref["nome"])
-    contenuto = f"""<article class="articolo">
-<header>
-  <div class="sopra">{_badge(a)}</div>
-  <h1>{_e(a["titolo"])}</h1>
-  {f'<p class="sottotitolo">{_e(a["sottotitolo"])}</p>' if a.get("sottotitolo") else ''}
+    contenuto = f"""<article class="articolo colore-{c}">
+<header class="testa-articolo">
+  <div class="copertina">{_carta(c)}
+    <div class="sopra">{_pillola(a)}{_grafico(c, "grafico-piccolo")}</div>
+    <h1>{_e(a["titolo"])}</h1>
+    {f'<p class="sottotitolo">{_e(a["sottotitolo"])}</p>' if a.get("sottotitolo") else ''}
+  </div>
   <p class="firma">{firma} · <time datetime="{_e(a["data"])}">{data_estesa(a["data"])}</time>{aggiornato} · {_lettura(a["testo"])}</p>
 </header>
 <div class="testo">
@@ -464,19 +556,22 @@ def _pagina_articolo(a: dict, pref: dict, radice: str, url: str) -> str:
 {bib}
 <p class="nota">Gli esempi clinici sono casi composti a scopo illustrativo e non si riferiscono a persone reali. I contenuti sono divulgativi e non sostituiscono una valutazione o una consulenza professionale.</p>
 {carosello}
+<p class="torna"><a href="{radice}">← Tutti gli articoli</a></p>
 </article>"""
     return _pagina(pref, radice, a["titolo"], contenuto, a.get("descrizione") or a.get("sottotitolo"), url, "article")
 
 
 def _pagina_indice(arts: list[dict], pref: dict, radice: str, url: str) -> str:
     if arts:
-        lista = "\n".join(_scheda(a, radice) for a in arts)
+        lista = "\n".join(_scheda(a, radice, i) for i, a in enumerate(arts))
     else:
         lista = '<p class="vuoto">I primi articoli arrivano a breve.</p>'
     contenuto = f"""<section class="apertura">
-  <h1><span class="evidenzia">{_e(pref["nome"])}</span></h1>
-  <p>{_e(pref["descrizione"])}</p>
+  {_titolo_matita(pref["nome"])}
+  {_sottolineo("lilla")}
+  <p class="descrizione">{_e(pref["descrizione"])}</p>
 </section>
+<h2 class="titoletto"><span class="evidenzia">Gli articoli</span></h2>
 <section class="elenco">
 {lista}
 </section>"""
@@ -502,7 +597,7 @@ def _pagina_chi_sono(pref: dict, radice: str, url: str) -> str:
         dati.append(f"<dt>Partita IVA</dt><dd>{_e(pref['piva'])}</dd>")
     if pref.get("email"):
         dati.append(f'<dt>Contatti</dt><dd><a href="mailto:{_e(pref["email"])}">{_e(pref["email"])}</a></dd>')
-    contenuto = (f'<article class="articolo"><header><h1>Chi sono</h1></header>'
+    contenuto = (f'<article class="articolo"><header class="testa-articolo"><h1><span class="evidenzia">Chi sono</span></h1></header>'
                  f'<div class="testo">{corpo_html(testo_chi_sono(pref))}</div>'
                  + (f'<dl class="dati">{"".join(dati)}</dl>' if dati else "") + "</article>")
     return _pagina(pref, radice, "Chi sono", contenuto, canonico=url)
@@ -512,7 +607,7 @@ def _pagina_note(pref: dict, radice: str, url: str) -> str:
     titolare = _e(pref.get("autore") or pref["nome"])
     contatto = (f' Per qualsiasi richiesta: <a href="mailto:{_e(pref["email"])}">{_e(pref["email"])}</a>.'
                 if pref.get("email") else "")
-    contenuto = f"""<article class="articolo"><header><h1>Note legali e privacy</h1></header><div class="testo">
+    contenuto = f"""<article class="articolo"><header class="testa-articolo"><h1><span class="evidenzia">Note legali e privacy</span></h1></header><div class="testo">
 <h2>Contenuti</h2>
 <p>Gli articoli hanno scopo divulgativo e formativo e non sostituiscono una valutazione, una diagnosi o una consulenza professionale. Le fonti sono citate in fondo a ogni articolo. Gli esempi clinici sono casi composti a scopo illustrativo e non si riferiscono a persone reali.</p>
 <h2>Privacy e cookie</h2>
@@ -585,7 +680,7 @@ def costruisci(dest: Path, radice: str = "/", base: str = "", includi_bozze: boo
     scrivi("chi-sono/index.html", _pagina_chi_sono(pref, radice, f"{base}/chi-sono/"))
     scrivi("note/index.html", _pagina_note(pref, radice, f"{base}/note/"))
     scrivi("404.html", _pagina(pref, radice, "Pagina non trovata",
-                               f'<section class="apertura"><h1>Pagina non trovata</h1><p><a href="{radice}">Tutti gli articoli</a></p></section>'))
+                               f'<section class="apertura"><h1 class="titoletto"><span class="evidenzia">Pagina non trovata</span></h1><p><a href="{radice}">Tutti gli articoli</a></p></section>'))
     scrivi("feed.xml", _feed(arts, pref, base))
     scrivi("sitemap.xml", _sitemap(arts, base))
     scrivi("robots.txt", f"User-agent: *\nAllow: /\nSitemap: {base}/sitemap.xml\n")
