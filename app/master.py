@@ -1,6 +1,6 @@
 """Le slide del master di Andrea (Principi del comportamento) come riferimento per Claude nella Divulgazione.
 
-Andrea mette i file (PDF o PowerPoint .pptx; Keynote va esportato in PDF) nella cartella
+Andrea mette i file (PDF, PowerPoint .pptx o Word .docx; Keynote va esportato in PDF) nella cartella
 «Materiali del master» accanto alla libreria. Postilla ne estrae il testo slide per slide e lo tiene in
 dati/master.json (si rifà da solo quando i file cambiano). Per ogni post sceglie le slide più vicine al tema
 con un punteggio sulle parole in comune (niente Claude: costa zero) e le passa nel prompt come riferimento
@@ -10,6 +10,7 @@ per definizioni e terminologia coerenti con la formazione di Andrea. Non sono fo
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 import threading
@@ -20,10 +21,11 @@ from xml.etree import ElementTree
 
 import libreria as lib
 
-ESTENSIONI = {".pdf", ".pptx"}
+ESTENSIONI = {".pdf", ".pptx", ".docx"}
 MAX_RIFERIMENTI = 7000        # caratteri di slide nel prompt
 MAX_SLIDE = 14
 _blocco = threading.Lock()
+logging.getLogger("pypdf").setLevel(logging.ERROR)
 
 PAROLE_VUOTE = set("""
 a ad al alla alle allo agli ai anche che chi ci con come cosa da dal dalla dalle dei del della delle dello degli di
@@ -66,9 +68,40 @@ def _testo_pptx(f: Path) -> list[tuple[int, str]]:
     return slide
 
 
+def _testo_docx(f: Path) -> list[tuple[int, str]]:
+    """Un documento Word (per esempio una study guide): diviso in blocchi di circa 1200 caratteri, uno per «pagina»."""
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with zipfile.ZipFile(f) as z:
+        radice = ElementTree.fromstring(z.read("word/document.xml"))
+    blocchi, attuale = [], ""
+    for p in radice.iter(ns + "p"):
+        riga = "".join(t.text or "" for t in p.iter(ns + "t")).strip()
+        if not riga:
+            continue
+        if attuale and len(attuale) + len(riga) > 1200:
+            blocchi.append(attuale)
+            attuale = ""
+        attuale = f"{attuale}\n{riga}" if attuale else riga
+    if attuale:
+        blocchi.append(attuale)
+    return list(enumerate(blocchi, 1))
+
+
 def _testo_pdf(f: Path) -> list[tuple[int, str]]:
     from pypdf import PdfReader
     return [(n, (p.extract_text() or "").strip()) for n, p in enumerate(PdfReader(str(f)).pages, 1)]
+
+
+def _senza_ripetute(testi: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """Toglie le righe che si ripetono su molte slide dello stesso file (piè di pagina, avvisi, date) e i numeri soli."""
+    righe = [[r.strip() for r in t.splitlines()] for _, t in testi]
+    conta = Counter(r for rr in righe for r in set(rr) if r)
+    soglia = max(3, len(testi) * 0.3)
+    out = []
+    for (n, _), rr in zip(testi, righe):
+        tenute = [r for r in rr if r and conta[r] < soglia and not re.fullmatch(r"[\d/.\-\s]+", r)]
+        out.append((n, "\n".join(tenute)))
+    return out
 
 
 def _file() -> list[Path]:
@@ -93,10 +126,11 @@ def indice() -> dict:
         for f in file:
             nome = str(f.relative_to(cartella()))
             try:
-                testi = _testo_pptx(f) if f.suffix.lower() == ".pptx" else _testo_pdf(f)
+                testi = {".pptx": _testo_pptx, ".docx": _testo_docx}.get(f.suffix.lower(), _testo_pdf)(f)
             except Exception as e:  # un file rovinato non blocca gli altri
                 errori.append(f"{nome}: {e.__class__.__name__}")
                 continue
+            testi = _senza_ripetute([(n, t.encode("utf-8", "ignore").decode("utf-8")) for n, t in testi])
             for n, t in testi:
                 t = re.sub(r"[ \t]+", " ", t).strip()
                 if len(t) >= 40:

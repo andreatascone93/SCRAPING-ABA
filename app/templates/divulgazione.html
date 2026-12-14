@@ -45,7 +45,7 @@
     <div class="d-master">
       <div class="etichetta">Slide del master</div>
       {% if master.slide %}<div>Claude usa come riferimento <b>{{ master.slide }} slide</b> da {{ master.file }} {{ 'file' if master.file == 1 else 'file' }}: per ogni post prende solo quelle vicine al tema, per definizioni e terminologia coerenti con il tuo corso (non le cita come fonte).</div>
-      {% else %}<div>Metti le slide del master di Principi del comportamento (PDF o PowerPoint; da Keynote esporta in PDF) nella cartella «Materiali del master»: Claude le userà come riferimento per definizioni e terminologia.</div>{% endif %}
+      {% else %}<div>Metti le slide del master di Principi del comportamento (PDF, PowerPoint o Word; da Keynote esporta in PDF) nella cartella «Materiali del master»: Claude le userà come riferimento per definizioni e terminologia.</div>{% endif %}
       {% if master.errori %}<div class="muto piccolo">Non riesco a leggere: {{ master.errori|join(', ') }}</div>{% endif %}
       <button type="button" class="btn piccolo leggero" id="p-master">{{ icon('cartella') }}Apri la cartella «Materiali del master»</button>
       <small class="muto">{{ master.cartella }}</small>
