@@ -19,6 +19,8 @@ impostazioni.json
 dati/
 Report/
 Divulgazione/
+# slide e dispense del master di Andrea: materiale privato, mai nel repository (che è pubblico)
+Materiali del master/
 logs/
 
 # distribuzione: sito costruito, file delle copie installate dal sito
