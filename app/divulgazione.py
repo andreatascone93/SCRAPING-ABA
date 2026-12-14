@@ -96,7 +96,9 @@ GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato",
 REGOLE = ("Regole: tono chiaro, caldo e rigoroso; frasi brevi; niente promesse di cura né esagerazioni; niente "
           "linguaggio che patologizza; linguaggio rispettoso delle persone autistiche; spiega i termini tecnici ABA la "
           "prima volta. Riporta solo ciò che c'è nei testi forniti e non inventare mai riferimenti bibliografici, autori, "
-          "numeri o linee guida. ")
+          "numeri o linee guida. Scrivi per un pubblico, mai rivolgendoti a un singolo lettore né a un gruppo: niente "
+          "«tu», «voi», «ti», «vi», «tuo», «vostro» e niente imperativi rivolti a chi legge (salva, scorri, segui, "
+          "commenta, prova); usa forme impersonali o la prima persona di Andrea. ")
 ESEMPIO = (f"Una delle slide, intitolata \"{TITOLO_ESEMPIO}\", porta un esempio concreto di come si applica in terapia, "
            "a casa o a scuola (situazione, cosa fa l'operatore o il genitore, cosa succede), presentato come esempio "
            "illustrativo e non come dato degli studi, senza nomi reali. ")
@@ -432,7 +434,7 @@ FORMATO_USCITA = (
     "l'intervento), \"vero\", \"falso\", \"domanda\", \"attenzione\", \"idea\". Usa un grafico solo se "
     "l'andamento è proprio quello descritto dalle fonti: è un disegno illustrativo, non i dati dello studio}; "
     "\"in_pratica\": il messaggio da portarsi a casa, al massimo 30 parole; "
-    "\"didascalia\": la didascalia del post, 80-150 parole, che riassume e invita a salvare o commentare, senza "
+    "\"didascalia\": la didascalia del post, 80-150 parole, che riassume e chiude con un invito impersonale (per esempio «Da salvare per la prossima seduta»), senza "
     "hashtag e con al massimo 2 emoji; "
     "\"hashtag\": da 8 a 12 hashtag pertinenti, metà in italiano e metà in inglese, senza il simbolo #.")
 

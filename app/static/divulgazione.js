@@ -118,7 +118,7 @@ function copertina(c, p, col, tot) {
     : [p.articolo.rivista, p.articolo.anno].filter(Boolean).join(" · ");
   const basso = () => {
     if (fonte) pillola(c, fonte, 80, H - 150, { px: 26, peso: 600, fam: F_TXT, maxLarg: 640 });
-    pillola(c, "Scorri  →", W - 80, H - 150, { px: 28, fondo: INK, colore: "#fff", destra: true });
+    pillola(c, "→", W - 80, H - 150, { px: 28, fondo: INK, colore: "#fff", destra: true });
   };
 
   if (l === "poster") {
@@ -370,12 +370,12 @@ function fonti(c, p, col, n, tot) {
 
 function invito(c, p, col, yMin) {
   const x = 80, w = W - 160, pad = 64;
-  const inv = adatta(c, "Ti è stato utile? Salvalo e mandalo a chi lavora con te.", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.1 });
+  const inv = adatta(c, "Da salvare e condividere con chi lavora nello stesso campo.", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.1 });
   const hi = inv.r.length * inv.px * 1.1 + 2 * pad + (D.profilo ? 100 : 0);
   const yi = Math.min(Math.max(yMin, 720), H - 150 - hi);
   scatola(c, x, yi, w, hi, { fondo: col[0], r: 40, ombra: 16 });
   const yf = scrivi(c, inv, x + pad, yi + pad, 1.1);
-  if (D.profilo) pillola(c, "Segui @" + D.profilo, x + pad, yf + 40, { px: 30, fondo: INK, colore: "#fff" });
+  if (D.profilo) pillola(c, "@" + D.profilo, x + pad, yf + 40, { px: 30, fondo: INK, colore: "#fff" });
 }
 
 function fonte(c, p, col, n, tot) {
