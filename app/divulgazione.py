@@ -41,7 +41,7 @@ MAX_TESTO = 40_000            # caratteri dell'articolo letto passati a Claude p
 COLORI = ["lilla", "menta", "pesca", "limone", "cielo", "rosa"]
 STATI = {"bozza", "approvato", "pubblicato"}
 TITOLO_ESEMPIO = "Un esempio dalla pratica"
-PUBBLICO_PREDEFINITO = "genitori, insegnanti e colleghi che lavorano con l'ABA"
+PUBBLICO_PREDEFINITO = "studenti e professionisti dell'analisi del comportamento"
 MAX_IMMAGINE = 8 * 1024 * 1024
 MAX_DEL_GRUPPO = 25           # articoli del gruppo mostrati a Claude
 MIN_GRUPPO = 2
@@ -93,7 +93,10 @@ def _valido(sid: str) -> bool:
 # --------------------------------------------------------------------------- #
 
 GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
-REGOLE = ("Regole: tono chiaro, caldo e rigoroso; frasi brevi; niente promesse di cura né esagerazioni; niente "
+REGOLE = ("Linea del profilo: cura scientifica, bibliografia, esempi dalla pratica clinica e uno sguardo etico e "
+          "critico sulle procedure: quando ha senso, segnala i rischi di applicarle in modo meccanico o acritico, le "
+          "questioni di assenso, dignità e qualità della vita, e cosa serve per usarle bene. "
+          "Regole: tono chiaro, caldo e rigoroso; frasi brevi; niente promesse di cura né esagerazioni; niente "
           "linguaggio che patologizza; linguaggio rispettoso delle persone autistiche; spiega i termini tecnici ABA la "
           "prima volta. Riporta solo ciò che c'è nei testi forniti e non inventare mai riferimenti bibliografici, autori, "
           "numeri o linee guida. Scrivi per un pubblico, mai rivolgendoti a un singolo lettore né a un gruppo: niente "
@@ -434,7 +437,8 @@ FORMATO_USCITA = (
     "l'intervento), \"vero\", \"falso\", \"domanda\", \"attenzione\", \"idea\". Usa un grafico solo se "
     "l'andamento è proprio quello descritto dalle fonti: è un disegno illustrativo, non i dati dello studio}; "
     "\"in_pratica\": il messaggio da portarsi a casa, al massimo 30 parole; "
-    "\"didascalia\": la didascalia del post, 80-150 parole, che riassume e chiude con un invito impersonale (per esempio «Da salvare per la prossima seduta»), senza "
+    "\"didascalia\": la didascalia del post, 80-150 parole, che riassume e chiude con una domanda aperta e impersonale che inviti studenti e professionisti al confronto nei "
+    "commenti (per esempio «Nella pratica clinica, dove si rischia di applicarla in modo meccanico?»), senza "
     "hashtag e con al massimo 2 emoji; "
     "\"hashtag\": da 8 a 12 hashtag pertinenti, metà in italiano e metà in inglese, senza il simbolo #.")
 

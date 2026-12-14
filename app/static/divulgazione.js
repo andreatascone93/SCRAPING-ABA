@@ -86,8 +86,7 @@ function pillola(c, testo, x, y, { fondo = "#fff", colore = INK, px = 30, peso =
 }
 function piede(c, p, n, tot, colore = INK) {
   font(c, 700, 30, F_TIT); c.fillStyle = colore; c.textBaseline = "alphabetic";
-  if (D.profilo) c.fillText("@" + D.profilo, 80, H - 70);
-  const t = `${n} / ${tot}`; c.fillText(t, W - 80 - c.measureText(t).width, H - 70);
+  if (D.profilo) c.fillText("@" + D.profilo, 80, H - 70);    // niente numero di pagina: Instagram mostra già i pallini
 }
 function testa(c, p) {
   if (!D.profilo) return;
@@ -388,7 +387,7 @@ function fonti(c, p, col, n, tot) {
 
 function invito(c, p, col, yMin) {
   const x = 80, w = W - 160, pad = 64;
-  const inv = adatta(c, "Da salvare e condividere con chi lavora nello stesso campo.", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.1 });
+  const inv = adatta(c, "Il confronto continua nei commenti.", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.1 });
   const hi = inv.r.length * inv.px * 1.1 + 2 * pad + (D.profilo ? 100 : 0);
   const yi = Math.min(Math.max(yMin, 720), H - 150 - hi);
   scatola(c, x, yi, w, hi, { fondo: col[0], r: 40, ombra: 16 });
