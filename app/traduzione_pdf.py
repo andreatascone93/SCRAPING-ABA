@@ -31,6 +31,8 @@ import libreria as lib
 import motori
 
 VERSIONE_BABELDOC = "0.8.2"
+VERSIONE_PYPHEN = "0.17.2"         # sillabe italiane per gli a capo (dizionario di LibreOffice)
+SILLABAZIONE = Path(__file__).with_name("sillabazione.py")
 CARTELLA = lib.BASE_DIR / ".traduttore"
 CANDIDATI = [CARTELLA / "bin" / "babeldoc"]
 LOG_FILE = "traduzione_pdf.log"
@@ -112,7 +114,8 @@ def _installa(avanzamento=None) -> dict:
     passi = [
         ("Preparo lo spazio del traduttore…", [uv, "venv", "--python", "3.12", "--allow-existing", str(CARTELLA)]),
         ("Scarico il traduttore (qualche minuto)…",
-         [uv, "pip", "install", "--python", str(CARTELLA / "bin" / "python"), f"babeldoc=={VERSIONE_BABELDOC}"]),
+         [uv, "pip", "install", "--python", str(CARTELLA / "bin" / "python"), f"babeldoc=={VERSIONE_BABELDOC}",
+          f"pyphen=={VERSIONE_PYPHEN}"]),
         ("Scarico i modelli per leggere l'impaginato (circa 350 MB)…", [str(CARTELLA / "bin" / "babeldoc"), "--warmup"]),
     ]
     with open(log_path, "a", encoding="utf-8") as out:
@@ -216,6 +219,108 @@ class Ponte:
 
 
 # --------------------------------------------------------------------------- #
+# Gli a capo: BabelDOC a volte spezza le parole a caso e senza trattino (vedi sillabazione.py)
+# --------------------------------------------------------------------------- #
+
+def _python(prog: str | None = None) -> Path | None:
+    prog = prog or programma()
+    if not prog:
+        return None
+    py = Path(prog).parent / "python"
+    return py if py.exists() else None
+
+
+def _pronto_per_sillabe(py: Path, out) -> bool:
+    """pyphen nello spazio del traduttore: c'è dalle installazioni nuove, a quelle di prima lo aggiungo ora."""
+    prova = [str(py), "-I", "-c", "import pyphen, pymupdf"]
+    if subprocess.run(prova, capture_output=True, timeout=60).returncode == 0:
+        return True
+    uv = _uv()
+    if not uv:
+        return False
+    out.write(f"{datetime.now():%F %T} aggiungo pyphen (sillabe italiane) al traduttore\n")
+    out.flush()
+    subprocess.run([uv, "pip", "install", "--python", str(py), f"pyphen=={VERSIONE_PYPHEN}"], stdout=out,
+                   stderr=subprocess.STDOUT, cwd=tempfile.gettempdir(), env=motori._ambiente(uv), timeout=600)
+    return subprocess.run(prova, capture_output=True, timeout=60).returncode == 0
+
+
+def sistema_a_capo(pdf: Path, tracking: Path | None = None, prog: str | None = None) -> dict | None:
+    """Ripassa il PDF tradotto e rimette a posto le parole spezzate male. Sovrascrive `pdf` solo se è andata bene;
+    ritorna il riepilogo (quante parole sistemate e come) o None se non si è potuto (il PDF resta com'era)."""
+    py = _python(prog)
+    if py is None or not SILLABAZIONE.is_file():
+        return None
+    log_path = motori.LOG / LOG_FILE
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    corretto = pdf.with_name(f".{pdf.stem}.a_capo.pdf")
+    with open(log_path, "a", encoding="utf-8") as out:
+        try:
+            if not _pronto_per_sillabe(py, out):
+                out.write(f"{datetime.now():%F %T} a capo: manca pyphen, lascio il PDF com'è\n")
+                return None
+            cmd = [str(py), "-I", str(SILLABAZIONE), str(pdf), str(corretto)] + ([str(tracking)] if tracking else [])
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, cwd=tempfile.gettempdir(),
+                               env=motori._ambiente(str(py)))
+            if r.returncode != 0 or not corretto.is_file():
+                out.write(f"{datetime.now():%F %T} a capo non riuscito per {pdf.name}:\n{r.stderr[-3000:]}\n")
+                return None
+            riepilogo = json.loads(r.stdout.strip().splitlines()[-1])
+            riepilogo.pop("esempi", None)
+            os.replace(corretto, pdf)
+            out.write(f"{datetime.now():%F %T} a capo: {pdf.name} {json.dumps(riepilogo)}\n")
+            return riepilogo
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
+            out.write(f"{datetime.now():%F %T} a capo non riuscito per {pdf.name}: {e!r}\n")
+            return None
+        finally:
+            corretto.unlink(missing_ok=True)
+
+
+def ripara_traduzioni_vecchie() -> int:
+    """Una volta sola: sistema gli a capo delle traduzioni fatte prima di questa correzione (Studio e ITA_ in
+    ARTICOLI, solo se il file ITA_ c'è ancora). Le parole tradotte le prende dalla memoria di BabelDOC."""
+    if not programma():
+        return 0
+    import studio
+    fatte = 0
+    for it in sorted(lib.LIBRERIA.glob(f"*/*/{studio.CARTELLA}/{studio.FILE_ITALIANO}")):
+        cartella = it.parent.parent
+        meta = lib.leggi_meta(cartella)
+        info = meta.get("traduzione_pdf")
+        if not isinstance(info, dict) or "a_capo" in info:
+            continue
+        if not _uno_alla_volta.acquire(blocking=False):      # c'è una traduzione in corso: riprovo al prossimo avvio
+            break
+        try:
+            riepilogo = sistema_a_capo(it)
+            if riepilogo is None:
+                break
+            a_dir = articoli.cartella()
+            ita = info.get("articoli") or ""
+            if riepilogo["spezzate"] and a_dir is not None and ita and (a_dir / ita).is_file():
+                articoli.pubblica_traduzione(cartella, it)
+            meta = lib.leggi_meta(cartella)
+            meta.setdefault("traduzione_pdf", {})["a_capo"] = riepilogo
+            lib.scrivi_meta(cartella, meta)
+            fatte += 1
+        finally:
+            _uno_alla_volta.release()
+    if fatte:
+        log.info("A capo sistemati in %d traduzioni fatte prima", fatte)
+    return fatte
+
+
+def ripara_in_sottofondo() -> None:
+    def corri():
+        try:
+            ripara_traduzioni_vecchie()
+        except Exception:
+            log.exception("Riparazione degli a capo non riuscita")
+    threading.Thread(target=corri, name="a-capo-vecchie", daemon=True).start()
+
+
+# --------------------------------------------------------------------------- #
 # La traduzione di un articolo
 # --------------------------------------------------------------------------- #
 
@@ -308,6 +413,10 @@ def _traduci(uid: str, cartella: Path, pdf: Path, prog: str, avanzamento) -> dic
             log.error("Traduzione PDF non riuscita per %s:\n%s", uid, dettaglio)
             raise ErroreTraduzione(f"La traduzione non è riuscita. I dettagli sono in logs/{LOG_FILE}.")
         tradotto = uscite[0]
+        if avanzamento:
+            avanzamento(0.97, "Sistemo gli a capo (sillabe italiane e trattino)…")
+        tracking = next(iter(sorted((tmp / "lavoro").glob("*/translate_tracking.json"))), None)
+        a_capo = sistema_a_capo(tradotto, tracking, prog)
 
         # 1) per lo Studio
         import studio
@@ -327,6 +436,8 @@ def _traduci(uid: str, cartella: Path, pdf: Path, prog: str, avanzamento) -> dic
     meta["traduzione_pdf"] = {"creato": datetime.now().isoformat(timespec="seconds"), "motore": motori.attivo().nome,
                               "pagine": pagine, "parti": ponte.chiamate, "secondi": round(durata),
                               "articoli": nome_ita or ""}
+    if a_capo is not None:
+        meta["traduzione_pdf"]["a_capo"] = a_capo
     lib.scrivi_meta(cartella, meta)
     lib.registra(cartella, meta)   # la libreria mostra subito «In italiano» sulla scheda dell'articolo
     if avanzamento:
