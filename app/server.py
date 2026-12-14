@@ -225,6 +225,8 @@ import bibliografia  # noqa: E402  (bibliografia come lista di controllo, nello 
 app.include_router(bibliografia.crea_router(T, lambda *x, **k: lavoro(*x, **k)))
 import divulgazione  # noqa: E402  (post per Instagram: tre caroselli a settimana)
 app.include_router(divulgazione.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
+import blog  # noqa: E402  (blog «Variabile indipendente»: gli approfondimenti dei caroselli, su Cloudflare Pages)
+app.include_router(blog.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 
 
 # --------------------------------------------------------------------------- #
@@ -255,6 +257,8 @@ def _esito_ia(info: dict, risultato) -> dict:
                 "risposta": (risultato or {}).get("risposta", "")}
     if tipo == "divulgazione":
         return {"messaggio": "Post per Instagram pronti da rivedere", "link": "/divulgazione"}
+    if tipo == "blog":
+        return blog.esito_attivita(risultato)
     if tipo in ("bibliografia", "bibliografia_aggiungi"):
         return bibliografia.esito_attivita(tipo, uid, risultato)
     return {"messaggio": "Fatto"}
@@ -287,7 +291,7 @@ def lavoro(funzione, *args, ia_info: dict | None = None, **kwargs) -> str:
                 attivita.concludi(jid, "errore", e.messaggio, e.dettaglio)
             stato["dettaglio"] = e.dettaglio
             stato["stato"], stato["messaggio"] = "errore", e.messaggio
-        except divulgazione.NonSiPuo as e:   # un limite spiegato ad Andrea, non un guasto
+        except divulgazione.NonSiPuo as e:   # un limite spiegato ad Andrea, non un guasto (anche quelli del blog)
             if ia_info:
                 attivita.concludi(jid, "errore", str(e))
             stato["stato"], stato["messaggio"] = "errore", str(e)

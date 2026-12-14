@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, vuoto %}
+{% block titolo %}Blog · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/blog.css?v=1">
+<div class="pagina blog">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">Divulgazione · sito</div>
+      <h1>Blog</h1>
+      <div class="sottotitolo">Gli approfondimenti dei caroselli, sul sito «{{ pref.nome }}». Li scrive Claude dalle stesse fonti del carosello, tu li rivedi e li approvi; poi «Pubblica il sito» li mette online, su un indirizzo gratuito di Cloudflare.</div>
+    </div>
+    <a class="btn" href="/blog/anteprima/" target="_blank" rel="noopener">{{ icon('occhio') }}Anteprima del sito</a>
+    <button class="btn" type="button" onclick="document.getElementById('b-pref').toggleAttribute('open')">{{ icon('ingranaggio') }}Impostazioni del sito</button>
+    <button class="btn primario" type="button" id="b-pubblica" {{ 'disabled' if not n_online }}>{{ icon('carica') }}Pubblica il sito</button>
+  </div>
+
+  <div class="riquadro b-stato" id="b-stato">
+    <div class="b-stato-riga">
+      {% if pref.indirizzo %}
+      <span>{{ icon('esterno') }}Online su <a href="{{ pref.indirizzo }}" target="_blank" rel="noopener"><b>{{ pref.indirizzo.replace('https://', '') }}</b></a></span>
+      {% else %}
+      <span>{{ icon('esterno') }}Il sito non è ancora online.</span>
+      {% endif %}
+      <span class="muto">{{ n_online }} {{ 'articolo approvato' if n_online == 1 else 'articoli approvati' }}{% if pref.pubblicato_il %} · ultima pubblicazione {{ pref.pubblicato_il[:10] }}{% endif %}</span>
+      <span class="b-cf muto" id="b-cf">Controllo Cloudflare…</span>
+      <button class="btn piccolo nascosto" type="button" id="b-collega">{{ icon('lucchetto') }}Collega Cloudflare</button>
+    </div>
+    <div class="avanzamento nascosto" id="b-av"></div>
+  </div>
+
+  <details class="riquadro b-pref" id="b-pref" {{ 'open' if not articoli }}>
+    <summary>{{ icon('ingranaggio') }}Impostazioni del sito</summary>
+    <div class="b-campi">
+      <label>Nome del sito<input type="text" id="bp-nome" value="{{ pref.nome }}"></label>
+      <label>Descrizione<input type="text" id="bp-descrizione" value="{{ pref.descrizione }}"><small>Sotto il nome in prima pagina e nei risultati di Google.</small></label>
+      <label>Nome e cognome<input type="text" id="bp-autore" value="{{ pref.autore }}" placeholder="Come firmi gli articoli"></label>
+      <label>Ruolo<input type="text" id="bp-ruolo" value="{{ pref.ruolo }}"><small>Solo titoli che hai già: «in formazione» finché non hai la certificazione.</small></label>
+      <label>Iscrizione all'Albo<input type="text" id="bp-ordine" value="{{ pref.ordine }}" placeholder="Ordine degli Psicologi della …, n. …"></label>
+      <label>Partita IVA<input type="text" id="bp-piva" value="{{ pref.piva }}" inputmode="numeric" placeholder="11 cifre"><small>Per legge va sul sito di chi ha la partita IVA.</small></label>
+      <label>Email per i contatti<input type="email" id="bp-email" value="{{ pref.email }}" placeholder="facoltativa"></label>
+      <label>Nome su Cloudflare<input type="text" id="bp-progetto" value="{{ pref.progetto }}" {{ 'disabled' if pref.indirizzo }}><small>{% if pref.indirizzo %}Fissato alla prima pubblicazione.{% else %}Diventa l'indirizzo: {{ pref.progetto }}.pages.dev (se è libero).{% endif %}</small></label>
+      <label class="b-largo">Pagina «Chi sono»<textarea id="bp-chi" rows="6" placeholder="{{ chi_sono_predefinito }}">{{ pref.chi_sono }}</textarea><small>Vuota: usa il testo grigio qui sopra. Puoi usare il Markdown (**grassetto**, elenchi).</small></label>
+    </div>
+    {% if not pref.piva or not pref.ordine or not pref.autore %}
+    <div class="avviso giallo">{{ icon('attenzione') }}<div>Prima di pubblicare conviene completare nome, iscrizione all'Albo e partita IVA: vanno nella pagina «Chi sono» e in fondo a ogni pagina.</div></div>
+    {% endif %}
+    <button class="btn piccolo primario" type="button" id="bp-salva">{{ icon('spunta') }}Salva</button>
+  </details>
+
+  {% if not articoli %}
+    {% call vuoto('documento', 'Ancora nessun approfondimento', 'Apri Divulgazione e, su un carosello, scegli «Scrivi l\'approfondimento per il blog» dal menù Claude. Ci vogliono un paio di minuti.') %}{% endcall %}
+  {% endif %}
+
+  <div class="b-elenco">
+  {% for a in articoli %}
+    <a class="riquadro b-voce" href="/blog/{{ a.id }}">
+      <div class="d-etichette">
+        {% if a.post.rubrica_nome %}<span class="badge b-neutro">{{ a.post.rubrica_nome }}{% if a.post.numero %} · N°{{ a.post.numero }}{% endif %}</span>{% endif %}
+        <span class="badge b-stato-art" data-stato="{{ 'online' if a.pubblicato and a.stato == 'approvato' else a.stato }}">{{ 'Online' if a.pubblicato and a.stato == 'approvato' else {'bozza': 'Da rivedere', 'approvato': 'Approvato'}[a.stato] }}</span>
+        <span class="muto piccolo">{{ a.parole }} parole · {{ a.fonti|length }} {{ 'fonte' if a.fonti|length == 1 else 'fonti' }}{% if a.quando %} · {{ a.quando }}{% endif %}</span>
+      </div>
+      <h2>{{ a.titolo }}</h2>
+      {% if a.sottotitolo %}<p class="muto">{{ a.sottotitolo }}</p>{% endif %}
+    </a>
+  {% endfor %}
+  </div>
+</div>
+{% endblock %}
+{% block script %}
+<script src="/static/blog.js?v=1"></script>
+{% endblock %}

@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=5">
+<link rel="stylesheet" href="/static/divulgazione.css?v=6">
 <div class="pagina divulga">
   <div class="intestazione">
     <div class="titoli">
@@ -93,7 +93,7 @@
     <div class="avanzamento nascosto d-av-post"></div>
   </section>
   {% else %}
-  <section class="riquadro d-post" data-pid="{{ p.id }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
+  <section class="riquadro d-post" id="{{ p.id }}" data-pid="{{ p.id }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
     <div class="d-testa">
       <span class="d-numero">{{ loop.index }}</span>
       <div class="d-titoli">
@@ -155,6 +155,9 @@
       <details class="d-altro">
         <summary class="btn leggero">{{ icon('scintilla') }}Claude</summary>
         <div class="d-menu">
+          {% set approf = approfondimenti.get(sid ~ '/' ~ p.id) %}
+          {% if approf %}<a href="/blog/{{ approf }}">Apri l'approfondimento per il blog</a>
+          {% else %}<button type="button" data-azione="blog">Scrivi l'approfondimento per il blog</button>{% endif %}
           <button type="button" data-azione="rifai">{{ 'Riscrivi la sintesi' if p.tipo == 'gruppo' else 'Riscrivi questo post' }}</button>
           {% if candidati and p.tipo != 'gruppo' %}
           <label>Usa un altro articolo
@@ -180,5 +183,5 @@ window.DIVULGA = {{ {"sid": sid, "post": post, "profilo": pref.profilo, "lavoro"
                      "gruppi": gruppi, "giorni": giorni, "tipi": tipi,
                      "fonti": fonti_rubriche}|tojson }};
 </script>
-<script src="/static/divulgazione.js?v=6"></script>
+<script src="/static/divulgazione.js?v=7"></script>
 {% endblock %}

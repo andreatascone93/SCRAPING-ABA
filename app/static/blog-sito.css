@@ -1,0 +1,103 @@
+/* Sito del blog «Variabile indipendente»: carta, inchiostro, tratteggio a matita. Nessuna risorsa esterna. */
+@font-face { font-family: "Bricolage"; font-weight: 800; font-display: swap; src: url("font/bricolage-800.woff2") format("woff2"); }
+@font-face { font-family: "Bricolage"; font-weight: 600; font-display: swap; src: url("font/bricolage-600.woff2") format("woff2"); }
+
+:root {
+  --carta: #fffdf8;
+  --inchiostro: #17151c;
+  --testo-2: #45414f;
+  --testo-3: #77727f;
+  --lilla: #b9a6f5; --lilla-tenue: #f6f1ff;
+  --pesca: #ffb98c; --pesca-tenue: #fff4ec;
+  --cielo: #8fc3fb; --cielo-tenue: #eef6ff;
+  --limone: #ffd84d;
+  --titoli: "Bricolage", ui-rounded, -apple-system, system-ui, sans-serif;
+  --corpo: "Iowan Old Style", "Charter", "Palatino", Georgia, serif;
+  /* tratteggio obliquo, come il riempimento a matita dei caroselli */
+  --matita-lilla: repeating-linear-gradient(-35deg, var(--lilla-tenue) 0 6px, #e2d8fc 6px 8px, var(--lilla-tenue) 8px 11px);
+  --matita-limone: repeating-linear-gradient(-35deg, transparent 0 5px, var(--limone) 5px 9px, transparent 9px 12px);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--carta); color: var(--inchiostro);
+  font: 19px/1.65 var(--corpo);
+  background-image: radial-gradient(rgba(23, 21, 28, .035) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--lilla); }
+a:hover { text-decoration-color: var(--inchiostro); }
+::selection { background: var(--limone); }
+:focus-visible { outline: 3px solid var(--inchiostro); outline-offset: 2px; }
+.largo { max-width: 760px; margin: 0 auto; padding: 0 22px; }
+.muto { color: var(--testo-3); }
+
+/* testata */
+.testata { border-bottom: 3px solid var(--inchiostro); background: var(--carta); }
+.testata .largo { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; padding-bottom: 14px; flex-wrap: wrap; }
+.marchio { font: 800 22px/1.1 var(--titoli); text-decoration: none; letter-spacing: -.3px; }
+.tratteggio { background: var(--matita-limone); background-size: 100% 44%; background-repeat: no-repeat; background-position: 0 92%; padding: 0 3px; }
+.testata nav { display: flex; gap: 18px; font: 600 15px var(--titoli); }
+.testata nav a { text-decoration: none; }
+.testata nav a:hover { text-decoration: underline; text-decoration-color: var(--lilla); }
+
+/* home */
+.apertura { padding: 54px 0 26px; }
+.apertura h1 { font: 800 clamp(38px, 7vw, 58px)/1.02 var(--titoli); letter-spacing: -1px; margin: 0 0 14px; }
+.evidenzia { background: var(--matita-limone); background-size: 100% 40%; background-repeat: no-repeat; background-position: 0 88%; }
+.apertura p { color: var(--testo-2); max-width: 36em; margin: 0; }
+.elenco { display: grid; gap: 22px; padding: 10px 0 60px; }
+.vuoto { color: var(--testo-3); font-style: italic; }
+.scheda a {
+  display: block; text-decoration: none; background: #fff; border: 3px solid var(--inchiostro); border-radius: 18px;
+  padding: 20px 22px 18px; box-shadow: 5px 5px 0 var(--inchiostro); transition: transform .12s, box-shadow .12s;
+}
+.scheda a:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--inchiostro); }
+.scheda h2 { font: 800 26px/1.15 var(--titoli); margin: 10px 0 6px; letter-spacing: -.3px; }
+.scheda p { margin: 0 0 10px; color: var(--testo-2); font-size: 17px; }
+.sopra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font: 600 13px var(--titoli); color: var(--testo-3); }
+.rubrica {
+  display: inline-block; border: 2px solid var(--inchiostro); border-radius: 99px; padding: 1px 10px;
+  background: var(--matita-lilla); color: var(--inchiostro); text-transform: uppercase; letter-spacing: .5px; font-size: 12px;
+}
+.leggi { font: 600 13px var(--titoli); color: var(--testo-3); }
+
+/* articolo */
+.articolo { padding: 46px 0 50px; }
+.articolo header h1 { font: 800 clamp(32px, 6vw, 46px)/1.07 var(--titoli); letter-spacing: -.8px; margin: 14px 0 12px; }
+.sottotitolo { font-size: 21px; color: var(--testo-2); margin: 0 0 14px; }
+.firma { font: 600 14px var(--titoli); color: var(--testo-3); margin: 0 0 30px; padding-bottom: 18px; border-bottom: 2px dashed rgba(23, 21, 28, .25); }
+.testo h2 { font: 800 25px/1.2 var(--titoli); margin: 40px 0 10px; letter-spacing: -.3px; }
+.testo h3 { font: 800 20px/1.25 var(--titoli); margin: 28px 0 8px; }
+.testo p, .testo ul, .testo ol { margin: 0 0 18px; }
+.testo li { margin-bottom: 6px; }
+.testo blockquote { margin: 0 0 18px; padding: 4px 0 4px 18px; border-left: 4px solid var(--lilla); color: var(--testo-2); }
+.testo strong { font-weight: 700; }
+.rimando { font: 600 .66em var(--titoli); margin-left: 1px; }
+.rimando a { text-decoration: none; background: var(--lilla-tenue); border-radius: 4px; padding: 0 3px; }
+.fonti { margin-top: 40px; padding: 18px 22px 6px; background: #fff; border: 3px solid var(--inchiostro); border-radius: 18px; box-shadow: 5px 5px 0 var(--inchiostro); }
+.fonti h2 { font: 800 20px var(--titoli); margin: 0 0 8px; }
+.fonti ol { font-size: 16px; line-height: 1.5; padding-left: 22px; }
+.fonti li { margin-bottom: 10px; scroll-margin-top: 20px; }
+.fonti li:target { background: var(--matita-limone); }
+.nota { font-size: 15px; color: var(--testo-3); margin-top: 26px; }
+.dati { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 17px; margin-top: 26px;
+  border-top: 2px dashed rgba(23, 21, 28, .25); padding-top: 18px; }
+.dati dt { font: 600 14px/1.9 var(--titoli); color: var(--testo-3); }
+.dati dd { margin: 0; }
+
+/* piede */
+.piede { border-top: 3px solid var(--inchiostro); padding: 20px 0 34px; font: 500 14px/1.6 var(--titoli); }
+.piede p { margin: 4px 0; }
+
+@media (max-width: 560px) {
+  body { font-size: 18px; }
+  .apertura { padding-top: 36px; }
+  .scheda h2 { font-size: 22px; }
+  .dati { grid-template-columns: 1fr; }
+}
+@media print {
+  .testata nav, .piede { display: none; }
+  body { background: #fff; }
+}
