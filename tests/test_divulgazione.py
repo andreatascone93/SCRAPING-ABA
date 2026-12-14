@@ -187,10 +187,127 @@ class Divulgazione(unittest.TestCase):
         self.assertEqual(r.status_code, 400)
 
     def test_settimana_automatica_col_report(self):
+        self.assertFalse(dv.preferenze()["auto"])         # spenta finché Andrea non la accende
+        self.assertIsNone(dv.prepara_se_serve())
+        impostazioni.salva({"divulgazione_auto": True})   # la vecchia impostazione non la riaccende
+        self.assertIsNone(dv.prepara_se_serve())
+        self.c.post("/api/divulgazione/preferenze", json={"auto": True})
         self.assertIsNotNone(dv.prepara_se_serve())
         self.assertIsNone(dv.prepara_se_serve())          # già fatta questa settimana
-        impostazioni.salva({"divulgazione_auto": False})
-        self.assertFalse(dv.preferenze()["auto"])
+
+    def test_opus_per_la_divulgazione(self):
+        visti = []
+        vero = motori.Simulato.chiedi
+
+        def spia(self_, prompt, **kw):
+            visti.append((kw.get("modello"), kw.get("sforzo"), prompt))
+            return vero(self_, prompt, **kw)
+        with mock.patch.object(motori.Simulato, "chiedi", spia):
+            self.prepara()
+        self.assertTrue(visti)
+        self.assertTrue(all(m == "opus" for m, _, _ in visti))
+        scrittura = [p for _, sf, p in visti if "FORMATO_JSON_DIVULGA_POST" in p]
+        self.assertTrue(scrittura and all("COME COSTRUIRE IL CAROSELLO" in p and "REGISTRO" in p for p in scrittura))
+
+    def test_settimana_a_mano(self):
+        r = self.c.post("/api/divulgazione/imposta", json={})
+        self.assertEqual(r.json()["post"], 3)
+        s = dv.leggi(dv.settimana_di())
+        self.assertEqual([p["stato"] for p in s["post"]], ["da_scrivere"] * 3)
+        self.assertFalse(any(v["tipo"] == "divulgazione" for v in attivita.elenco(n=10)))   # Claude non lavora
+        self.assertEqual(len(s["candidati"]), 4)
+        html = self.c.get("/divulgazione").text
+        self.assertIn("Scrivi questo post", html)
+        self.assertIn("Scrivi tutti i post vuoti (3)", html)
+        self.assertEqual(self.c.post("/api/divulgazione/imposta", json={}).status_code, 400)   # già tutti lì
+        # il primo (lunedì, articolo singolo): scelgo io l'articolo e scrivo un'indicazione
+        lun = s["post"][0]
+        k = next(i for i, c in enumerate(s["candidati"]) if c["doi"] == "10.2/n1")
+        visti = []
+        vero = motori.Simulato.chiedi
+
+        def spia(self_, prompt, **kw):
+            visti.append(prompt)
+            return vero(self_, prompt, **kw)
+        with mock.patch.object(motori.Simulato, "chiedi", spia):
+            r = self.c.post(f"/api/divulgazione/{s['id']}/{lun['id']}/scrivi",
+                            json={"candidato": str(k), "indicazioni": "Concentrati sull'assenso"})
+            self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        self.assertIn("INDICAZIONI DI ANDREA PER QUESTO POST", visti[-1])
+        self.assertIn("Concentrati sull'assenso", visti[-1])
+        s = dv.leggi(s["id"])
+        p = s["post"][0]
+        self.assertEqual((p["id"], p["stato"], p["articolo"]["doi"], p["slot"], p["perche"]),
+                         (lun["id"], "bozza", "10.2/n1", 0, "Scelto da te"))
+        self.assertEqual(p["numero"], 1)
+        self.assertNotIn("10.2/n1", [c["doi"] for c in s["candidati"]])
+        # già scritto: non si riscrive da qui
+        r = self.c.post(f"/api/divulgazione/{s['id']}/{lun['id']}/scrivi", json={})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "errore")
+        # «Scrivi tutti i post vuoti»: gli altri due, la bozza resta com'è
+        r = self.c.post("/api/divulgazione/prepara", json={"solo_da_scrivere": True})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        s = dv.leggi(s["id"])
+        self.assertEqual([x["stato"] for x in s["post"]], ["bozza"] * 3)
+        self.assertEqual(s["post"][0]["creato"], p["creato"])
+
+    def test_slide_del_master(self):
+        import zipfile
+        import master
+        self.assertEqual(master.stato()["slide"], 0)
+        self.assertEqual(master.blocco_prompt("stereotipia vocale"), "")
+        master.cartella().mkdir(parents=True)
+        a = '<p:sld xmlns:p="x" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>{}</a:t></a:r></a:p></p:sld>'
+        with zipfile.ZipFile(master.cartella() / "Lezione 3.pptx", "w") as z:
+            z.writestr("ppt/slides/slide1.xml", a.format("Rinforzo automatico: il comportamento produce da sé la sua conseguenza rinforzante"))
+            z.writestr("ppt/slides/slide2.xml", a.format("Estinzione: si interrompe il rinforzo che manteneva il comportamento"))
+            z.writestr("ppt/slides/slide10.xml", a.format("Stereotipia vocale e rinforzo automatico: perché l'estinzione sociale non basta"))
+        (master.cartella() / "rotto.pdf").write_bytes(b"non un pdf")
+        st = master.stato()
+        self.assertEqual((st["file"], st["slide"]), (2, 3))
+        self.assertEqual(st["errori"], ["rotto.pdf: " + st["errori"][0].split(": ")[1]])
+        scelte = master.pertinenti("Response interruption for vocal stereotypy: stereotipia vocale")
+        self.assertEqual([x["n"] for x in scelte], [10])
+        self.assertIn("SLIDE DEL MASTER DI ANDREA", master.blocco_prompt("rinforzo automatico"))
+        visti = []
+        vero = motori.Simulato.chiedi
+
+        def spia(self_, prompt, **kw):
+            visti.append(prompt)
+            return vero(self_, prompt, **kw)
+        with mock.patch.object(motori.Simulato, "chiedi", spia):
+            self.prepara()      # il letto parla di «vocal stereotypy»
+        self.assertTrue(any("Lezione 3.pptx · slide 10" in p for p in visti if "FORMATO_JSON_DIVULGA_POST" in p))
+        self.assertIn("3 slide", self.c.get("/divulgazione").text)
+
+    def test_gruppo_scelto_in_un_post_vuoto(self):
+        self.c.post("/api/divulgazione/imposta", json={})
+        s = dv.leggi(dv.settimana_di())
+        ven = s["post"][2]
+        lib.aggiungi_articolo(None, {"title": "Secondo articolo", "year": 2025, "journal": "BAP", "authors": ["Ugo Neri"],
+                                     "abstract": "Un abstract.", "doi": "10.1/secondo"})
+        uids = [self.uid, lib.cerca_articoli(testo="Secondo articolo")[0]["uid"]]
+        r = self.c.post("/api/divulgazione/scelti", json={"uids": uids, "sostituisci": ven["id"], "indicazioni": "Confronta i due"})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        p = dv._trova(dv.leggi(s["id"]), ven["id"])
+        self.assertEqual((p["tipo"], p["stato"], p["slot"], p["giorno"], p["indicazioni"]),
+                         ("gruppo", "bozza", 2, ven["giorno"], "Confronta i due"))
+        self.assertTrue(p["articoli"])
+        self.assertIn("Oppure scegli tu uno o più articoli", self.c.get("/divulgazione").text)
+
+    def test_chiedi_una_modifica(self):
+        s = self.prepara()
+        p = s["post"][0]
+        self.c.post(f"/api/divulgazione/{s['id']}/{p['id']}", json={"stato": "approvato"})
+        r = self.c.post(f"/api/divulgazione/{s['id']}/{p['id']}/modifica", json={"richiesta": "  "})
+        self.assertEqual(r.status_code, 400)
+        r = self.c.post(f"/api/divulgazione/{s['id']}/{p['id']}/modifica", json={"richiesta": "Il gancio è vago"})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        q = dv._trova(dv.leggi(s["id"]), p["id"])
+        self.assertEqual(q["gancio"], "Gancio modificato")
+        self.assertEqual(q["slide"][-1]["testo"], "Con una fonte inventata.")        # [9] non esiste: tolto
+        self.assertEqual(q["slide"][0]["testo"], p["slide"][0]["testo"])            # il resto resta
+        self.assertEqual((q["stato"], q.get("articoli"), q["revisioni"][-1]["richiesta"]), ("bozza", p.get("articoli"), "Il gancio è vago"))
 
     def test_niente_da_raccontare(self):
         self.letti.stop()
