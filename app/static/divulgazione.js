@@ -458,11 +458,18 @@ async function segui(jid, box) {
 
 const btnPrepara = document.getElementById("d-prepara");
 if (btnPrepara) btnPrepara.addEventListener("click", async () => {
-  if (btnPrepara.dataset.rifai && !confirm("Claude riscrive le bozze di questa settimana (i post approvati restano). Procedo?")) return;
+  if (btnPrepara.dataset.rifai && !confirm("Claude riscrive tutte le bozze di questa settimana (i post approvati restano) e le tue modifiche alle bozze andranno perse. Procedo?")) return;
+  if (btnPrepara.dataset.solo && !confirm("Claude scrive tutti i post ancora vuoti, scegliendo da solo articoli e temi (le indicazioni scritte nei riquadri non contano). Procedo?")) return;
   btnPrepara.disabled = true;
-  try { const r = await api("/api/divulgazione/prepara", { settimana: D.sid }); await segui(r.lavoro, document.getElementById("d-av")); }
+  try { const r = await api("/api/divulgazione/prepara", { settimana: D.sid, solo_da_scrivere: !!btnPrepara.dataset.solo }); await segui(r.lavoro, document.getElementById("d-av")); }
   catch (e) { toast(e.message, 6000); }
   btnPrepara.disabled = false;
+});
+const btnImposta = document.getElementById("d-imposta");
+if (btnImposta) btnImposta.addEventListener("click", async () => {
+  btnImposta.disabled = true;
+  try { await api("/api/divulgazione/imposta", { settimana: D.sid }); location.reload(); }
+  catch (e) { toast(e.message, 6000); btnImposta.disabled = false; }
 });
 if (D.lavoro) segui(D.lavoro, document.getElementById("d-av"));
 
@@ -602,6 +609,24 @@ function sceglitore(box) {
 }
 document.querySelectorAll(".d-scegli").forEach(sceglitore);
 
+// ---------------------------------------------------------------- un post vuoto del piano: lo scrive Claude
+document.querySelectorAll(".d-vuoto").forEach(sez => {
+  const arg = sez.querySelector(".d-slot-argomento");
+  if (arg) arg.innerHTML = opzioniArgomento(sez.dataset.argomento, true);
+  const btn = sez.querySelector(".d-slot-scrivi");
+  btn.addEventListener("click", async () => {
+    const corpo = { indicazioni: sez.querySelector(".d-slot-indicazioni").value };
+    const cand = sez.querySelector(".d-slot-candidato"), tema = sez.querySelector(".d-slot-tema");
+    if (cand) corpo.candidato = cand.value;
+    if (arg) corpo.argomento = arg.value;
+    if (tema) corpo.tema = tema.value;
+    btn.disabled = true;
+    try { const r = await api(`/api/divulgazione/${D.sid}/${sez.dataset.pid}/scrivi`, corpo); await segui(r.lavoro, sez.querySelector(".d-av-post")); }
+    catch (e) { toast(e.message, 6000); }
+    btn.disabled = false;
+  });
+});
+
 function attesa(f, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; }
 
 function avviaPost(sez, p) {
@@ -614,6 +639,11 @@ function avviaPost(sez, p) {
     catch (e) { toast(e.message, 5000); }
   }, 800);
   const cambia = (campo, valore) => { modifiche[campo] = valore; salva(); ridisegna(); };
+  const salvaSubito = async () => {         // prima di «Chiedi la modifica»: Claude deve vedere le correzioni a mano
+    if (!Object.keys(modifiche).length) return;
+    const m = modifiche; modifiche = {};
+    try { await api(`/api/divulgazione/${D.sid}/${p.id}`, m); } catch (e) { toast(e.message, 5000); }
+  };
 
   sez.querySelectorAll("[data-campo]").forEach(el => el.addEventListener("input", () => {
     const v = el.value;
@@ -682,9 +712,14 @@ function avviaPost(sez, p) {
       copia(sez.querySelector(".d-da-copiare").value);
     } else if (a === "immagini") {
       esporta(sez, p, el);
+    } else if (a === "modifica") {
+      const richiesta = sez.querySelector(".d-richiesta").value.trim();
+      if (!richiesta) return toast("Scrivi prima cosa cambiare");
+      await salvaSubito();
+      lavoroPost(`/api/divulgazione/${D.sid}/${p.id}/modifica`, { richiesta });
     } else if (a === "rifai") {
-      if (confirm("Claude riscrive slide e didascalia di questo post. Le tue modifiche andranno perse. Procedo?"))
-        lavoroPost(`/api/divulgazione/${D.sid}/${p.id}/rifai`, {});
+      if (confirm("Claude riscrive slide e didascalia di questo post da capo, rileggendo le fonti. Le tue modifiche andranno perse. Procedo?"))
+        lavoroPost(`/api/divulgazione/${D.sid}/${p.id}/rifai`, { indicazioni: sez.querySelector(".d-richiesta").value.trim() });
     } else if (a === "cambia" && el.value !== "") {
       if (confirm("Claude scrive un nuovo post sull'articolo scelto, al posto di questo. Procedo?"))
         lavoroPost(`/api/divulgazione/${D.sid}/${p.id}/rifai`, { candidato: +el.value });

@@ -205,7 +205,7 @@ class Gemini:
         return env
 
     def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "",
-               regole: str | None = None) -> str:
+               regole: str | None = None, modello: str = "", sforzo: str = "") -> str:
         if not self.eseguibile():
             raise ErroreMotore("non_collegato", "Gemini CLI non è installato su questo Mac.")
         cwd = _cartella_vuota()
@@ -369,8 +369,10 @@ class Claude:
         return d, letti
 
     def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "richiesta",
-               regole: str | None = None) -> str:
-        """`regole`: istruzioni fisse diverse da REGOLE (per esempio per la traduzione dei PDF)."""
+               regole: str | None = None, modello: str = "", sforzo: str = "") -> str:
+        """`regole`: istruzioni fisse diverse da REGOLE (per esempio per la traduzione dei PDF).
+        `modello`/`sforzo`: per un lavoro che chiede un modello preciso (per esempio Opus per la Divulgazione),
+        al posto di quello scelto nelle Impostazioni."""
         programma = self.eseguibile()
         log = registro()
         if not programma:
@@ -378,7 +380,8 @@ class Claude:
             raise ErroreMotore("non_collegato", "Claude Code non è installato su questo Mac.",
                                "programma 'claude' non trovato in " + ", ".join(PATH_BASE))
         cmd = self._comando(programma, regole or REGOLE)
-        modello, sforzo = scelta_claude()
+        if not modello:
+            modello, sforzo = scelta_claude()
         if modello:
             cmd += ["--model", modello]
         if sforzo:
@@ -450,7 +453,7 @@ class Simulato:
         return {"installato": True, "collegato": True, "dettaglio": "Motore di prova"}
 
     def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "",
-               regole: str | None = None) -> str:
+               regole: str | None = None, modello: str = "", sforzo: str = "") -> str:
         time.sleep(float(os.environ.get("ABA_SIMULATO_ATTESA", "0.2")))
         if os.environ.get("ABA_SIMULATO_ERRORE"):
             raise _errore(self.nome, os.environ["ABA_SIMULATO_ERRORE"], "errore di prova")
@@ -515,6 +518,11 @@ class Simulato:
                           {"titolo": "Cosa non sappiamo", "testo": "Numero inventato [99]."},
                           {"titolo": "I limiti", "testo": "Pochi studi."}],
                 "in_pratica": "Messaggio di prova.", "didascalia": "Didascalia di prova.", "hashtag": ["ABA"]})
+        if "FORMATO_JSON_DIVULGA_REVISIONE" in prompt:
+            attuale = json.loads(prompt.split("<documento>")[1].split("</documento>")[0])
+            attuale["gancio"] = "Gancio modificato"
+            attuale["slide"] = attuale["slide"] + [{"titolo": "Slide aggiunta", "testo": "Con una fonte inventata [9]."}]
+            return json.dumps(attuale)
         if "FORMATO_JSON_DIVULGA_POST" in prompt:
             titolo = prompt.split("\n", 1)[0].replace("Titolo: ", "")[:40]
             return json.dumps({

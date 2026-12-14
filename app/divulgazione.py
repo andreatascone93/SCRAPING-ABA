@@ -93,20 +93,54 @@ def _valido(sid: str) -> bool:
 # --------------------------------------------------------------------------- #
 
 GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
-REGOLE = ("Linea del profilo: cura scientifica, bibliografia, esempi dalla pratica clinica e uno sguardo etico e "
-          "critico sulle procedure: quando ha senso, segnala i rischi di applicarle in modo meccanico o acritico, le "
-          "questioni di assenso, dignità e qualità della vita, e cosa serve per usarle bene. "
-          "Regole: linguaggio tecnico e preciso dell'analisi del comportamento (per esempio «la variabile indipendente "
-          "viene manipolata», «comportamento target», «funzione»), con un'esposizione comunque leggera e scorrevole; "
-          "il pubblico conosce le basi, quindi spiega in breve solo i termini meno comuni; frasi brevi; niente "
-          "promesse di cura né esagerazioni; niente linguaggio che patologizza; linguaggio rispettoso delle persone "
-          "autistiche. Riporta solo ciò che c'è nei testi forniti e non inventare mai riferimenti bibliografici, autori, "
-          "numeri o linee guida. Scrivi per un pubblico, mai rivolgendoti a un singolo lettore né a un gruppo: niente "
-          "«tu», «voi», «ti», «vi», «tuo», «vostro» e niente imperativi rivolti a chi legge (salva, scorri, segui, "
-          "commenta, prova); usa forme impersonali o la prima persona di Andrea. ")
-ESEMPIO = (f"Una delle slide, intitolata \"{TITOLO_ESEMPIO}\", porta un esempio concreto di come si applica in terapia, "
-           "a casa o a scuola (situazione, cosa fa l'operatore o il genitore, cosa succede), presentato come esempio "
-           "illustrativo e non come dato degli studi, senza nomi reali. ")
+# Le istruzioni sono divise in blocchi con un titolo: un unico paragrafo lungo faceva perdere a Claude
+# la struttura del carosello (Andrea, 14/12: bozze «incomprensibili e mal strutturate»).
+REGOLE = (
+    "\n\nLINEA DEL PROFILO\n"
+    "Cura scientifica, bibliografia, esempi dalla pratica clinica e uno sguardo etico e critico sulle procedure: "
+    "quando ha senso, i rischi di applicarle in modo meccanico o acritico, le questioni di assenso, dignità e "
+    "qualità della vita, e cosa serve per usarle bene. Lo sguardo critico si mostra con un dubbio concreto e "
+    "argomentato, mai con slogan o frasi a effetto.\n"
+    "\nREGISTRO\n"
+    "- Tecnico ma leggero: il lessico preciso dell'analisi del comportamento (variabile indipendente, comportamento "
+    "target, funzione, rinforzo, baseline, disegno a soggetto singolo), dentro frasi semplici e scorrevoli.\n"
+    "- Il pubblico conosce le basi: spiega in poche parole, tra parentesi o in una frase, solo i termini meno "
+    "comuni. Le sigle inglesi (RIRD, FCT, NCR…) alla prima comparsa vanno sciolte: nome per esteso e cosa fa.\n"
+    "- Frasi complete, con soggetto e verbo, al massimo 20-25 parole. Niente stile telegrafico, niente elenchi di "
+    "parole separati da virgole o barre, niente frecce.\n"
+    "- Una slide = un'idea sola. Ogni slide si capisce da sola, ma riprende il filo della precedente.\n"
+    "- Niente promesse di cura né esagerazioni, niente linguaggio che patologizza, linguaggio rispettoso delle "
+    "persone autistiche. Niente giochi di parole e niente battute.\n"
+    "- Scrivi per un pubblico, mai rivolgendoti a chi legge: niente «tu», «voi», «ti», «vi», «tuo», «vostro» e "
+    "niente imperativi (salva, scorri, segui, commenta, prova). Usa forme impersonali o la prima persona di "
+    "Andrea.\n"
+    "- Niente numeri di slide o di pagina nel testo («slide 3», «1/7», «nella prossima»): li gestisce la grafica.\n"
+    "- Riporta solo ciò che c'è nei testi forniti: mai inventare riferimenti bibliografici, autori, numeri, "
+    "percentuali o linee guida. Se un dato non c'è, non scriverlo.\n")
+ESEMPIO = (f"\nESEMPIO DALLA PRATICA\nUna delle slide, con il titolo \"{TITOLO_ESEMPIO}\", porta un esempio concreto e "
+           "breve (situazione, cosa fa l'operatore, cosa succede al comportamento), in terapia, a casa o a scuola. È "
+           "illustrativo, non un dato degli studi: dillo con una formula come «Per esempio» o «Immaginiamo», senza "
+           "nomi reali. Mettila dove serve al ragionamento, di solito dopo i risultati.\n")
+STRUTTURA = (
+    "\nCOME COSTRUIRE IL CAROSELLO\n"
+    "1. Prima di scrivere, decidi l'idea centrale: una sola frase che dice cosa deve restare a chi arriva in "
+    "fondo. Tutto il carosello serve a quell'idea; ciò che non serve resta fuori.\n"
+    "2. Copertina: il gancio nomina l'argomento in modo concreto (la procedura, il comportamento, il dubbio), "
+    "comprensibile senza aver letto altro. Niente domande vaghe («Funziona davvero?») e niente titoli generici.\n"
+    "3. Titoli delle slide: frasi informative che dicono il punto della slide, non etichette. Sì: «Interrompere "
+    "la stereotipia ha ridotto le vocalizzazioni». No: «Cosa hanno trovato», «Di cosa parliamo», «Il punto». "
+    "Letti uno dopo l'altro, i soli titoli devono raccontare tutto il carosello.\n"
+    "4. Testo delle slide: spiega e motiva il titolo, con il dettaglio che serve (chi, quanti, cosa è cambiato, "
+    "rispetto a cosa). Non ripetere il titolo con altre parole.\n"
+    "5. Una slide verso la fine è critica: un limite preciso dello studio o una domanda etica concreta "
+    "(per esempio l'assenso, la generalizzazione, chi decide il comportamento target), non una frase di rito.\n"
+    "6. «In pratica»: una conclusione operativa per chi lavora, una o due frasi, coerente con l'idea centrale.\n"
+    "7. Didascalia: prima riga che riprende il gancio; poi 2-4 frasi che contestualizzano e dicono cosa aggiunge "
+    "il post; poi il limite principale; chiude con una domanda aperta e impersonale che inviti studenti e "
+    "professionisti al confronto nei commenti (per esempio «Nella pratica clinica, dove si rischia di applicarla "
+    "in modo meccanico?»).\n"
+    "8. Prima di rispondere rileggi: i titoli in fila raccontano la storia? Ci sono «tu», «voi» o imperativi? "
+    "Ogni numero è nel materiale? Ogni sigla è sciolta? Correggi, poi rispondi.\n")
 
 # Le rubriche del profilo. fonte: da dove vengono i testi che Claude legge
 #   articolo  un articolo singolo (letti nello Studio + novità)       procedura  un articolo con una procedura
@@ -217,14 +251,14 @@ def preferenze() -> dict:
     s = impostazioni.leggi()
     return {"profilo": str(s.get("divulgazione_profilo") or "").strip(),
             "pubblico": str(s.get("divulgazione_pubblico") or "").strip() or PUBBLICO_PREDEFINITO,
-            "auto": bool(s.get("divulgazione_auto", True)),
+            "auto": bool(s.get("divulgazione_automatica", False)),
             "piano": piano_pulito(s.get("divulgazione_piano")) or [dict(v) for v in PIANO_PREDEFINITO]}
 
 
 def salva_preferenze(d: dict) -> dict:
     profilo = re.sub(r"[^\w.]", "", str(d.get("profilo") or "").strip().lstrip("@"))[:30]
     valori = {"divulgazione_profilo": profilo, "divulgazione_pubblico": str(d.get("pubblico") or "").strip()[:200],
-              "divulgazione_auto": bool(d.get("auto", True))}
+              "divulgazione_automatica": bool(d.get("auto", False))}
     if "piano" in d:
         piano = piano_pulito(d["piano"])
         if not piano:
@@ -385,11 +419,11 @@ def scegli(cands: list[dict], n: int = N_POST, motore=None) -> list[dict]:
     prompt = ("<documento>\n" + "\n\n".join(voci) + "\n</documento>\n\n"
               "FORMATO_JSON_DIVULGA_SCELTA. Andrea è un analista del comportamento italiano e cura un profilo Instagram "
               f"divulgativo sull'ABA, seguito da {pref['pubblico']}. Questa settimana pubblica {n} caroselli, uno per "
-              f"articolo. Scegli i {n} articoli più adatti: utili nella pratica, con risultati chiari, comprensibili "
-              "anche a chi non è del mestiere, e diversi tra loro per tema." + regola_mix +
-              " Evita articoli troppo tecnici o di nicchia metodologica. Rispondi SOLO con un oggetto JSON valido: "
+              f"articolo. Scegli i {n} articoli più adatti: utili nella pratica clinica, con risultati chiari e un "
+              "disegno solido, che offrano uno spunto critico o etico, diversi tra loro per tema." + regola_mix +
+              " Evita gli articoli di nicchia metodologica che non dicono nulla a chi lavora. Rispondi SOLO con un oggetto JSON valido: "
               "{\"scelte\": [{\"n\": numero, \"perche\": \"una frase in italiano\"}]}")
-    dati = _json(motore.chiedi(prompt, timeout=600, etichetta="divulgazione · scelta degli articoli"))
+    dati = _chiedi(motore, prompt, 600, "divulgazione · scelta degli articoli", scrittura=False)
     scelte, presi = [], set()
     for s in dati.get("scelte") or []:
         try:
@@ -430,28 +464,44 @@ def _pulisci(x, massimo: int) -> str:
 
 
 FORMATO_USCITA = (
-    "\"gancio\": titolo della copertina, una domanda o affermazione che incuriosisce, al massimo 9 parole; "
-    "\"sottotitolo\": al massimo 16 parole, cosa si impara; "
-    "\"slide\": da 4 a 6 oggetti {\"titolo\": al massimo 6 parole, \"testo\": al massimo 40 parole, \"visivo\": "
-    "facoltativo, un disegno stilizzato accanto al testo, in 2 o 3 slide al massimo: \"calo\" (grafico a fasi, "
-    "baseline e intervento, con un comportamento che diminuisce), \"aumento\" (un'abilità che aumenta con "
-    "l'intervento), \"alternanza\" (disegno ABAB: il comportamento cambia quando si introduce e si toglie "
-    "l'intervento), \"vero\", \"falso\", \"domanda\", \"attenzione\", \"idea\". Usa un grafico solo se "
-    "l'andamento è proprio quello descritto dalle fonti: è un disegno illustrativo, non i dati dello studio}; "
-    "\"in_pratica\": il messaggio da portarsi a casa, al massimo 30 parole; "
-    "\"didascalia\": la didascalia del post, 80-150 parole, che riassume e chiude con una domanda aperta e impersonale che inviti studenti e professionisti al confronto nei "
-    "commenti (per esempio «Nella pratica clinica, dove si rischia di applicarla in modo meccanico?»), senza "
-    "hashtag e con al massimo 2 emoji; "
-    "\"hashtag\": da 8 a 12 hashtag pertinenti, metà in italiano e metà in inglese, senza il simbolo #.")
+    "\"idea\": l'idea centrale del carosello, una frase (non va sulle slide, serve ad Andrea per la revisione); "
+    "\"gancio\": titolo della copertina, al massimo 10 parole; "
+    "\"sottotitolo\": al massimo 18 parole, cosa si capisce leggendo il carosello; "
+    "\"slide\": da 4 a 6 oggetti {\"titolo\": una frase informativa di al massimo 9 parole, \"testo\": 25-45 "
+    "parole in 2-3 frasi complete, \"visivo\": facoltativo, un disegno stilizzato accanto al testo, in 2 slide al "
+    "massimo: \"calo\" (grafico a fasi, baseline e intervento, con un comportamento che diminuisce), \"aumento\" "
+    "(un'abilità che aumenta con l'intervento), \"alternanza\" (disegno ABAB: il comportamento cambia quando si "
+    "introduce e si toglie l'intervento), \"vero\", \"falso\", \"domanda\", \"attenzione\", \"idea\". Usa un "
+    "grafico solo se l'andamento è proprio quello descritto dalle fonti: è un disegno illustrativo, non i dati "
+    "dello studio. Il grafico occupa metà slide: lì il testo sta sotto le 20 parole}; "
+    "\"in_pratica\": al massimo 30 parole; "
+    "\"didascalia\": 90-160 parole, costruita come detto sopra, senza hashtag e con al massimo 1 emoji; "
+    "\"hashtag\": 5 hashtag pertinenti, in italiano e in inglese, senza il simbolo #.")
+
+# Il modello per la Divulgazione: Opus, indipendente dalla velocità scelta nelle Impostazioni (lì di solito c'è
+# Sonnet, giusto per riassunti e traduzioni). Scegliere gli articoli o un tema è un lavoro più semplice.
+MODELLO_SCRITTURA = ("opus", "high")
+MODELLO_SCELTA = ("opus", "medium")
+
+
+def _chiedi(motore, prompt: str, timeout: int, etichetta: str, scrittura: bool = True) -> dict:
+    modello, sforzo = MODELLO_SCRITTURA if scrittura else MODELLO_SCELTA
+    return _json(motore.chiedi(prompt, timeout=timeout, etichetta=etichetta, modello=modello, sforzo=sforzo))
+
+
+def _indicazioni(testo: str) -> str:
+    """Le indicazioni che Andrea scrive per un post («concentrati sull'assenso»): vengono prima delle altre."""
+    testo = _pulisci(testo, 600)
+    return f"\nINDICAZIONI DI ANDREA PER QUESTO POST (hanno la precedenza)\n{testo}\n" if testo else ""
 
 
 def _compito(rubrica: str, tema: str = "") -> str:
     r = RUBRICHE.get(rubrica) or RUBRICHE["singolo"]
-    return (f"Rubrica «{r['nome']}»: " + r["compito"].replace("{tema}", tema or "il tema") + " "
+    return ("\n\nCOMPITO\n" + f"Rubrica «{r['nome']}»: " + r["compito"].replace("{tema}", tema or "il tema") + "\n"
             + (ESEMPIO if r["esempio"] else ""))
 
 
-def scrivi(c: dict, motore=None, rubrica: str = "singolo") -> dict:
+def scrivi(c: dict, motore=None, rubrica: str = "singolo", indicazioni: str = "") -> dict:
     """Testo del carosello per un articolo: copertina, slide, «In pratica», didascalia, hashtag."""
     motore = motore or _motore()
     pref = preferenze()
@@ -461,13 +511,14 @@ def scrivi(c: dict, motore=None, rubrica: str = "singolo") -> dict:
         f"Titolo: {c['titolo']}\nAutori: {', '.join(c['autori'][:6]) or 'non indicati'}\n"
         f"Rivista: {c['rivista'] or 'non indicata'} ({c.get('anno') or 's.d.'})\n\n<documento>\n{materiale}\n</documento>\n\n"
         "FORMATO_JSON_DIVULGA_POST. Scrivi in italiano un carosello Instagram divulgativo su questo articolo per il "
-        f"profilo di Andrea, analista del comportamento. Pubblico: {pref['pubblico']}. " + _compito(rubrica) + REGOLE
-        + "Numeri di partecipanti e risultati solo se presenti; se lo studio ha pochi partecipanti dillo. "
+        f"profilo di Andrea, analista del comportamento in formazione. Pubblico: {pref['pubblico']}. "
+        + _compito(rubrica) + REGOLE + STRUTTURA + _indicazioni(indicazioni)
+        + "\nNumeri di partecipanti e risultati solo se presenti; se lo studio ha pochi partecipanti dillo. "
         + ("Hai solo l'abstract: resta sulle informazioni dell'abstract e non inventare dettagli della procedura. "
            if solo_abstract else "")
-        + "Rispondi SOLO con un oggetto JSON valido con questi campi: " + FORMATO_USCITA
+        + "\n\nFORMATO\nRispondi SOLO con un oggetto JSON valido con questi campi: " + FORMATO_USCITA
     )
-    dati = _json(motore.chiedi(prompt, timeout=900, etichetta=f"divulgazione · {RUBRICHE[rubrica]['nome']} · {c['titolo'][:50]}"))
+    dati = _chiedi(motore, prompt, 1200, f"divulgazione · {RUBRICHE[rubrica]['nome']} · {c['titolo'][:50]}")
     return {**_testo_post(dati, motore), "basato_su": fonte}
 
 
@@ -481,7 +532,8 @@ def _testo_post(dati: dict, motore) -> dict:
         h = re.sub(r"[^\w]", "", str(h).lstrip("#"))
         if h and h.lower() not in {x.lower() for x in hashtag}:
             hashtag.append(h)
-    return {"gancio": _pulisci(dati["gancio"], 90), "sottotitolo": _pulisci(dati.get("sottotitolo"), 160),
+    return {"idea": _pulisci(dati.get("idea"), 300),
+            "gancio": _pulisci(dati["gancio"], 90), "sottotitolo": _pulisci(dati.get("sottotitolo"), 160),
             "slide": slide, "in_pratica": _pulisci(dati.get("in_pratica"), 260),
             "didascalia": str(dati.get("didascalia") or "").strip()[:2000], "hashtag": hashtag[:15],
             "motore": motore.nome}
@@ -584,7 +636,7 @@ def scegli_tema(rubrica: str, argomento: str, motore) -> tuple[str, list[str]]:
            + (", ".join(tg.interessi()["tag"]) or "analisi del comportamento applicata") + ". ")
         + "Rispondi SOLO con un oggetto JSON valido: {\"tema\": \"il tema in italiano, al massimo 6 parole\", "
           "\"parole\": [3-6 parole chiave in inglese e in italiano per cercare articoli su questo tema]}")
-    dati = _json(motore.chiedi(prompt, timeout=300, etichetta=f"divulgazione · tema · {r['nome']}"))
+    dati = _chiedi(motore, prompt, 300, f"divulgazione · tema · {r['nome']}", scrittura=False)
     tema = argomento or _pulisci(dati.get("tema"), 80)
     if not tema:
         raise ErroreMotore("altro", "Claude non ha proposto un tema: riprova.", str(dati)[:300])
@@ -596,7 +648,7 @@ def _temi_usati(rubrica: str) -> set[str]:
     out = set()
     for f in cartella().glob("*-W*.json"):
         for x in (leggi(f.stem) or {}).get("post") or []:
-            if rubrica_di(x) == rubrica and x.get("stato") != "da_scegliere":
+            if rubrica_di(x) == rubrica and x.get("stato") not in ("da_scegliere", "da_scrivere"):
                 out.add(x["articolo"].get("titolo") or "")
     return out - {""}
 
@@ -675,7 +727,8 @@ def _rinumera(testo: str, mappa: dict[int, int]) -> str:
     return re.sub(r"\s?\[(\d+(?:\s*[,;]\s*\d+)*)\]", lambda m: (" " + sost(m)) if sost(m) else "", testo).strip()
 
 
-def scrivi_gruppo(nome: str, arts: list[dict], motore=None, rubrica: str = "argomento") -> tuple[dict, list[dict]]:
+def scrivi_gruppo(nome: str, arts: list[dict], motore=None, rubrica: str = "argomento",
+                  indicazioni: str = "") -> tuple[dict, list[dict]]:
     """Carosello su più articoli (sintesi, rubriche a tema, uscite, letture), con le fonti numerate.
     `arts` può essere vuoto per le rubriche a tema senza fonti in libreria: allora niente citazioni.
     Ritorna (testo, articoli usati in ordine)."""
@@ -690,12 +743,13 @@ def scrivi_gruppo(nome: str, arts: list[dict], motore=None, rubrica: str = "argo
     prompt = (
         ("<documento>\n" + "\n\n".join(voci) + "\n</documento>\n\n" if arts else "")
         + f"FORMATO_JSON_DIVULGA_GRUPPO. Tema: «{nome}». Scrivi in italiano un carosello Instagram per il profilo di "
-        f"Andrea, analista del comportamento. Pubblico: {pref['pubblico']}. " + _compito(rubrica, nome) + REGOLE + fonti
-        + "Rispondi SOLO con un oggetto JSON valido con: "
+        f"Andrea, analista del comportamento in formazione. Pubblico: {pref['pubblico']}. " + _compito(rubrica, nome)
+        + REGOLE + STRUTTURA + "\nFONTI\n" + fonti + "\n" + _indicazioni(indicazioni)
+        + "\nFORMATO\nRispondi SOLO con un oggetto JSON valido con: "
         "\"usati\": i numeri N degli articoli citati, in ordine di importanza (vuoto se non ne citi); "
         "\"tema\": il tema del post, al massimo 6 parole; " + FORMATO_USCITA
     )
-    dati = _json(motore.chiedi(prompt, timeout=900, etichetta=f"divulgazione · {RUBRICHE[rubrica]['nome']} · {nome[:50]}"))
+    dati = _chiedi(motore, prompt, 1200, f"divulgazione · {RUBRICHE[rubrica]['nome']} · {nome[:50]}")
     usati = []
     for x in dati.get("usati") or []:
         try:
@@ -775,14 +829,15 @@ def fonte_procedura(argomento: str, escludi: set[str]) -> dict:
     return _articolo_da_libreria(righe[0], "procedura")
 
 
-def scrivi_rubrica(rubrica: str, argomento: str = "", motore=None, gruppo: tuple | None = None) -> dict:
+def scrivi_rubrica(rubrica: str, argomento: str = "", motore=None, gruppo: tuple | None = None,
+                   indicazioni: str = "") -> dict:
     """Scrive un post di una rubrica (tutte tranne «singolo» e «scelti», che passano dai candidati o dalla scelta).
     `gruppo`: per «argomento», (spec, nome, articoli) già scelti. Ritorna il post (senza colore né posto nel piano)."""
     motore = motore or _motore()
     r = RUBRICHE[rubrica]
     if r["fonte"] == "procedura":
         c = fonte_procedura(argomento, {x for x in _usati_in_rubrica("procedura")})
-        return _nuovo_post(c, scrivi(c, motore, "procedura"), "Dalla tua libreria", "", "procedura")
+        return _nuovo_post(c, scrivi(c, motore, "procedura", indicazioni), "Dalla tua libreria", "", "procedura")
     if r["fonte"] == "gruppo":
         spec, nome, arts = gruppo or (spec_argomento(argomento), *articoli_del_gruppo(spec_argomento(argomento)))
     elif r["fonte"] == "tema":
@@ -794,7 +849,7 @@ def scrivi_rubrica(rubrica: str, argomento: str = "", motore=None, gruppo: tuple
         nome, arts = articoli_del_gruppo(spec, minimo=1)
     else:
         raise NonSiPuo("Rubrica non valida")
-    testo, usati = scrivi_gruppo(nome, arts, motore, rubrica)
+    testo, usati = scrivi_gruppo(nome, arts, motore, rubrica, indicazioni)
     perche = ("Tema scelto da te" if argomento else "Tema proposto da Claude") if r["fonte"] == "tema" else ""
     return _nuovo_post_gruppo(spec, nome, testo, usati, perche, "", rubrica)
 
@@ -810,7 +865,7 @@ def _usati_in_rubrica(rubrica: str) -> set[str]:
 
 def _numera(s: dict, post: dict) -> None:
     """Numero progressivo della rubrica (N°), contando tutte le settimane."""
-    if post.get("numero") or post.get("stato") == "da_scegliere":
+    if post.get("numero") or post.get("stato") in ("da_scegliere", "da_scrivere"):
         return
     rubrica = rubrica_di(post)
     altri = [x for f in cartella().glob("*-W*.json") if f.stem != s["id"] for x in (leggi(f.stem) or {}).get("post") or []]
@@ -893,9 +948,10 @@ def _segnaposto(slot: int, giorno: int, colore: str) -> dict:
             "gancio": "", "sottotitolo": "", "slide": [], "in_pratica": "", "didascalia": "", "hashtag": []}
 
 
-def prepara(sid: str | None = None, avanzamento=None) -> dict:
+def prepara(sid: str | None = None, avanzamento=None, solo_da_scrivere: bool = False) -> dict:
     """Prepara la settimana seguendo il piano editoriale. Rifà solo le bozze: i post approvati, quelli sugli
-    articoli scelti da Andrea e quelli aggiunti a mano restano."""
+    articoli scelti da Andrea e quelli aggiunti a mano restano. `solo_da_scrivere`: scrive solo i post ancora
+    vuoti («Scrivi tutti i post»), le bozze restano come sono."""
     sid = sid or settimana_di()
     piano = preferenze()["piano"]
     with _blocco:
@@ -903,12 +959,15 @@ def prepara(sid: str | None = None, avanzamento=None) -> dict:
         vecchi = vecchia.get("post") or []
         extra = [p for p in vecchi if p.get("slot") is None]
         tenuti = {p["slot"]: p for p in vecchi if p.get("slot") is not None and p["slot"] < len(piano)
-                  and (p.get("stato") in ("approvato", "pubblicato") or (piano[p["slot"]]["tipo"] == "scelti"))}
+                  and (p.get("stato") in ("approvato", "pubblicato") or (piano[p["slot"]]["tipo"] == "scelti")
+                       or (solo_da_scrivere and p.get("stato") != "da_scrivere"))}
         escludi = _gia_usati(tranne=sid) | {k for p in [*tenuti.values(), *extra] if p.get("tipo") != "gruppo"
                                             for k in (p["articolo"].get("doi"), p["articolo"].get("uid")) if k}
     da_fare = [i for i in range(len(piano)) if i not in tenuti]
     if not da_fare:
-        raise NonSiPuo("I post del piano di questa settimana sono già tutti approvati o scelti da te.")
+        raise NonSiPuo("Non c'è nessun post da scrivere: le bozze si riscrivono una per una dal tasto Claude."
+                       if solo_da_scrivere else
+                       "I post del piano di questa settimana sono già tutti approvati o scelti da te.")
     if avanzamento:
         avanzamento(0.05, "Guardo il piano editoriale e raccolgo gli articoli…")
     errori, argomenti, singoli, rubriche = [], [], [], []
@@ -992,6 +1051,158 @@ def prepara(sid: str | None = None, avanzamento=None) -> dict:
     return {"settimana": sid, "post": len(s["post"]), "errori": errori}
 
 
+# --------------------------------------------------------------------------- #
+# Settimana gestita a mano: prima i post vuoti, poi Claude li scrive uno alla volta
+# --------------------------------------------------------------------------- #
+# Andrea (14/12): con Opus si spende di più, quindi niente preparazione automatica e più controllo. «Prepara la
+# settimana» mette un riquadro vuoto per ogni post del piano, senza chiamare Claude; in ognuno Andrea sceglie
+# l'articolo, l'argomento o il tema, scrive le sue indicazioni e fa scrivere quel post solo.
+
+def _da_scrivere(slot: int, v: dict, colore: str) -> dict:
+    return {"id": uuid.uuid4().hex[:8], "slot": slot, "giorno": v["giorno"], "tipo": "slot", "stato": "da_scrivere",
+            "rubrica": v["tipo"], "argomento": v.get("argomento") or "", "colore": colore, "creato": _ora(),
+            "articolo": {"fonte": "", "titolo": "", "autori": []},
+            "gancio": "", "sottotitolo": "", "slide": [], "in_pratica": "", "didascalia": "", "hashtag": []}
+
+
+def imposta(sid: str | None = None) -> dict:
+    """Mette nella settimana un post vuoto per ogni voce del piano che non ha ancora il suo post. Non usa Claude."""
+    sid = sid or settimana_di()
+    piano = preferenze()["piano"]
+    with _blocco:
+        vecchia = leggi(sid) or {}
+        vecchi = vecchia.get("post") or []
+        presenti = {p["slot"] for p in vecchi if p.get("slot") is not None and p["slot"] < len(piano)}
+        mancanti = [i for i in range(len(piano)) if i not in presenti]
+        if not mancanti:
+            raise NonSiPuo("Tutti i post del piano di questa settimana ci sono già.")
+        cands = vecchia.get("candidati") or []
+        if any(piano[i]["tipo"] == "singolo" for i in mancanti):
+            escludi = _gia_usati(tranne=sid) | {k for p in vecchi if p.get("tipo") not in ("gruppo", "slot")
+                                                for k in (p["articolo"].get("doi"), p["articolo"].get("uid")) if k}
+            cands = candidati(lunedi(sid) + timedelta(days=6) if sid != settimana_di() else None, escludi) or cands
+        presi = {p.get("colore") for p in vecchi}
+        colori = iter([c for c in COLORI if c not in presi] + COLORI * 2)
+        nuovi = [(_segnaposto(i, piano[i]["giorno"], next(colori)) if piano[i]["tipo"] == "scelti"
+                  else _da_scrivere(i, piano[i], next(colori))) for i in mancanti]
+        tutti = sorted([*vecchi, *nuovi], key=lambda p: (p.get("slot") is None, p.get("slot") or 0))
+        s = {"id": sid, "creata": vecchia.get("creata") or _ora(), "post": tutti, "candidati": cands[:20],
+             "errori": [] if cands or not any(piano[i]["tipo"] == "singolo" for i in mancanti) else
+             ["Per i post su un articolo singolo non ho candidati: servono letture terminate nello Studio o novità "
+              "dalle riviste con l'abstract (ultime due settimane)."]}
+        _scrivi(s)
+    return {"settimana": sid, "post": len(nuovi)}
+
+
+def scrivi_slot(sid: str, pid: str, scelta: dict, avanzamento=None) -> dict:
+    """Scrive un solo post vuoto della settimana. `scelta`: {"candidato": indice o None (lo sceglie Claude),
+    "argomento": "tag|Nome"… o "" (lo sceglie Postilla), "tema": testo o "" (lo propone Claude), "indicazioni": testo}."""
+    s = leggi(sid)
+    if not s:
+        raise NonSiPuo("Settimana non trovata")
+    p = _trova(s, pid)
+    if p.get("stato") != "da_scrivere":
+        raise NonSiPuo("Questo post è già scritto: per cambiarlo usa «Chiedi una modifica» o «Riscrivi».")
+    rub = p.get("rubrica") if p.get("rubrica") in RUBRICHE else "singolo"
+    ind = str(scelta.get("indicazioni") or "")
+    motore = _motore()
+    usato = None
+    if avanzamento:
+        avanzamento(0.2, f"{motore.nome} (Opus) legge le fonti e scrive il post…")
+    if RUBRICHE[rub]["fonte"] == "articolo":
+        cands = s.get("candidati") or []
+        try:
+            k = int(scelta["candidato"]) if str(scelta.get("candidato", "")).isdigit() else None
+            c, perche = (cands[k], "Scelto da te") if k is not None else (None, "")
+        except IndexError:
+            raise NonSiPuo("Articolo non trovato tra i candidati")
+        if c is None:
+            if not cands:
+                raise NonSiPuo("Non ho articoli candidati: servono letture terminate nello Studio o novità dalle riviste.")
+            sc = scegli(cands, 1, motore)[0]
+            c, perche = cands[sc["n"]], sc["perche"]
+        post, usato = _nuovo_post(c, scrivi(c, motore, rub, ind), perche, p["colore"], rub), c
+    elif RUBRICHE[rub]["fonte"] == "gruppo":
+        spec = spec_argomento(str(scelta.get("argomento") if "argomento" in scelta else p.get("argomento") or ""))
+        g = (spec, *articoli_del_gruppo(spec)) if spec else scegli_argomento_auto(_gruppi_recenti(tranne=sid))
+        if not g:
+            raise NonSiPuo("Nessuna raccolta con almeno 3 articoli da raccontare: scegline una tu.")
+        post = scrivi_rubrica("argomento", "", motore, g, ind)
+        post["perche"] = "Argomento scelto da te" if spec else "Una raccolta dei tuoi interessi che non raccontavi da un po'."
+    else:
+        tema = re.sub(r"\s+", " ", str(scelta.get("tema") if "tema" in scelta else p.get("argomento") or "")).strip()[:120]
+        post = scrivi_rubrica(rub, tema, motore, indicazioni=ind)
+    post["colore"] = p["colore"]
+    if ind.strip():
+        post["indicazioni"] = _pulisci(ind, 600)
+    with _blocco:
+        s = leggi(sid)
+        vecchio = _trova(s, pid)
+        post.update({k: vecchio.get(k) for k in ("id", "slot", "giorno")})
+        s["post"] = [post if x["id"] == pid else x for x in s["post"]]
+        _numera(s, post)
+        if usato:
+            s["candidati"] = [x for x in s.get("candidati") or [] if x.get("titolo") != usato.get("titolo")]
+        _scrivi(s)
+    if avanzamento:
+        avanzamento(1, "Fatto")
+    return {"settimana": sid, "post": pid}
+
+
+CAMPI_TESTO = ("idea", "gancio", "sottotitolo", "slide", "in_pratica", "didascalia", "hashtag")
+
+
+def revisiona(sid: str, pid: str, richiesta: str, avanzamento=None) -> dict:
+    """«Chiedi una modifica»: Claude corregge il post com'è adesso (con le modifiche di Andrea) seguendo la sua
+    richiesta, senza riscriverlo da capo né rileggere le fonti."""
+    richiesta = _pulisci(richiesta, 800)
+    if not richiesta:
+        raise NonSiPuo("Scrivi cosa cambiare.")
+    s = leggi(sid)
+    if not s:
+        raise NonSiPuo("Settimana non trovata")
+    p = _trova(s, pid)
+    if not p.get("slide"):
+        raise NonSiPuo("Questo post non ha ancora un testo da modificare.")
+    motore = _motore()
+    if avanzamento:
+        avanzamento(0.2, f"{motore.nome} (Opus) applica la modifica…")
+    attuale = {k: p.get(k) for k in CAMPI_TESTO}
+    n_fonti = len(p.get("articoli") or [])
+    prompt = (
+        "<documento>\n" + json.dumps(attuale, ensure_ascii=False, indent=1) + "\n</documento>\n\n"
+        "FORMATO_JSON_DIVULGA_REVISIONE. Questo è un carosello Instagram già scritto per il profilo di Andrea, "
+        f"analista del comportamento in formazione (pubblico: {preferenze()['pubblico']}). Andrea lo ha riletto e "
+        f"chiede questa modifica:\n«{richiesta}»\n\nApplica la richiesta e lascia il resto com'è, salvo ciò che "
+        "va adattato per coerenza. Non aggiungere fatti, numeri o studi che non sono già nel testo."
+        + (f" I rimandi alle fonti tra parentesi quadre vanno da [1] a [{n_fonti}]: tienili e non crearne di nuovi."
+           if n_fonti else "")
+        + REGOLE + "\nFORMATO\nRispondi SOLO con il carosello completo, come oggetto JSON valido con questi campi: "
+        + FORMATO_USCITA)
+    dati = _chiedi(motore, prompt, 900, f"divulgazione · modifica · {(p.get('gancio') or '')[:50]}")
+    mappa = {i: i for i in range(1, n_fonti + 1)}      # rimandi a fonti che non ci sono: tolti
+    for sl in dati.get("slide") or []:
+        if isinstance(sl, dict):
+            sl["testo"] = _rinumera(str(sl.get("testo") or ""), mappa)
+    testo = _testo_post(dati, motore)
+    vecchie = {(x.get("titolo") or ""): x.get("visivo") for x in p.get("slide") or []}
+    for sl in testo["slide"]:          # il disegno scelto da Andrea resta sulla slide con lo stesso titolo
+        if "visivo" not in sl and vecchie.get(sl["titolo"]):
+            sl["visivo"] = vecchie[sl["titolo"]]
+    with _blocco:
+        s = leggi(sid)
+        p = _trova(s, pid)
+        p.update({k: testo[k] for k in CAMPI_TESTO if k in testo})
+        p["revisioni"] = [*(p.get("revisioni") or []), {"richiesta": richiesta, "il": _ora()}][-10:]
+        p["modificato"] = _ora()
+        if p.get("stato") == "approvato":
+            p["stato"] = "bozza"
+        _scrivi(s)
+    if avanzamento:
+        avanzamento(1, "Fatto")
+    return {"settimana": sid, "post": pid}
+
+
 def _prova(f):
     try:
         return f()
@@ -1006,7 +1217,7 @@ def _trova(s: dict, pid: str) -> dict:
     raise NonSiPuo("Post non trovato")
 
 
-def rifai(sid: str, pid: str, candidato: int | None = None, avanzamento=None) -> dict:
+def rifai(sid: str, pid: str, candidato: int | None = None, avanzamento=None, indicazioni: str = "") -> dict:
     """Riscrive un post: sullo stesso articolo, o su un altro dei candidati (indice in s['candidati'])."""
     s = leggi(sid)
     if not s:
@@ -1017,7 +1228,7 @@ def rifai(sid: str, pid: str, candidato: int | None = None, avanzamento=None) ->
             avanzamento(0.3, "Claude riscrive la sintesi…")
         rub = rubrica_di(p)
         nome, arts = articoli_del_gruppo(p["gruppo"], minimo=0 if RUBRICHE[rub]["fonte"] == "tema" else 1)
-        testo, usati = scrivi_gruppo(nome, arts, _motore(), rub)
+        testo, usati = scrivi_gruppo(nome, arts, _motore(), rub, indicazioni)
         with _blocco:
             s = leggi(sid)
             vecchio = _trova(s, pid)
@@ -1042,7 +1253,7 @@ def rifai(sid: str, pid: str, candidato: int | None = None, avanzamento=None) ->
     if avanzamento:
         avanzamento(0.3, "Claude riscrive il carosello…")
     rub = rubrica_di(p)
-    testo = scrivi(c, _motore(), rub)
+    testo = scrivi(c, _motore(), rub, indicazioni)
     with _blocco:
         s = leggi(sid)
         vecchio = _trova(s, pid)
@@ -1251,13 +1462,26 @@ def crea_router(pagina, lavoro, solo_mac):
         if sid in in_corso:
             return {"lavoro": in_corso[sid]}
 
+        solo = bool(d.get("solo_da_scrivere"))
+
         def esegui(avanzamento=None):
             try:
-                return prepara(sid, avanzamento)
+                return prepara(sid, avanzamento, solo_da_scrivere=solo)
             finally:
                 in_corso.pop(sid, None)
         in_corso[sid] = jid = lavoro(esegui, ia_info=info_attivita(f"Post Instagram della settimana {etichetta_settimana(sid)}"))
         return {"lavoro": jid}
+
+    @r.post("/api/divulgazione/imposta")
+    async def imposta_settimana(request: Request):
+        d = await request.json() if (await request.body()) else {}
+        sid = str(d.get("settimana") or settimana_di())
+        if not _valido(sid):
+            return errore(NonSiPuo("Settimana non valida"))
+        try:
+            return imposta(sid)
+        except NonSiPuo as e:
+            return errore(e)
 
     @r.post("/api/divulgazione/gruppo")
     async def gruppo_nuovo(request: Request):
@@ -1331,7 +1555,30 @@ def crea_router(pagina, lavoro, solo_mac):
         cand = d.get("candidato")
         cand = int(cand) if str(cand).isdigit() else None
         etichetta = "Riscrittura di un post Instagram" if cand is None else "Nuovo articolo per un post Instagram"
-        return {"lavoro": lavoro(rifai, sid, pid, cand, ia_info=info_attivita(etichetta))}
+        return {"lavoro": lavoro(rifai, sid, pid, cand, indicazioni=str(d.get("indicazioni") or "")[:600],
+                                 ia_info=info_attivita(etichetta))}
+
+    def _post_esiste(sid: str, pid: str) -> bool:
+        s = leggi(sid) if _valido(sid) else None
+        return bool(s and any(p["id"] == pid for p in s.get("post") or []))
+
+    @r.post("/api/divulgazione/{sid}/{pid}/scrivi")
+    async def scrivi_post(sid: str, pid: str, request: Request):
+        d = await request.json() if (await request.body()) else {}
+        if not _post_esiste(sid, pid):
+            return errore(NonSiPuo("Post non trovato"))
+        scelta = {k: d[k] for k in ("candidato", "argomento", "tema", "indicazioni") if k in d}
+        return {"lavoro": lavoro(scrivi_slot, sid, pid, scelta, ia_info=info_attivita("Un post Instagram del piano"))}
+
+    @r.post("/api/divulgazione/{sid}/{pid}/modifica")
+    async def modifica_con_claude(sid: str, pid: str, request: Request):
+        d = await request.json() if (await request.body()) else {}
+        if not _post_esiste(sid, pid):
+            return errore(NonSiPuo("Post non trovato"))
+        richiesta = str(d.get("richiesta") or "").strip()
+        if not richiesta:
+            return errore(NonSiPuo("Scrivi cosa cambiare."))
+        return {"lavoro": lavoro(revisiona, sid, pid, richiesta, ia_info=info_attivita("Modifica di un post Instagram"))}
 
     @r.post("/api/divulgazione/{sid}/{pid}/immagini", dependencies=[Depends(solo_mac)])
     async def immagini(sid: str, pid: str, request: Request):
