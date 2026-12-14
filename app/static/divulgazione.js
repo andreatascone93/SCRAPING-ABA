@@ -8,6 +8,24 @@ const COLORI = {
   lilla: ["#cdbcff", "#efe9ff"], menta: ["#a6e8c8", "#e3f8ee"], pesca: ["#ffc9a6", "#fff0e5"],
   limone: ["#ffe57f", "#fff8d9"], cielo: ["#a9d4ff", "#e6f2ff"], rosa: ["#ffb3c8", "#ffe8ee"],
 };
+// Il «riempimento a matita»: tratteggio obliquo di un pastello un po' più carico, su fondo tenue o trasparente
+const MATITA = { lilla: "#b9a6f5", menta: "#7fd6ad", pesca: "#ffb98c", limone: "#f2cd45", cielo: "#8fc3fb", rosa: "#ff9db8" };
+const nomeColore = hex => Object.keys(COLORI).find(k => COLORI[k][0] === hex || COLORI[k][1] === hex) || "lilla";
+const _matite = {};
+function matita(c, nome, conFondo = true) {
+  const k = nome + conFondo;
+  if (!_matite[k]) {
+    const t = document.createElement("canvas"); t.width = t.height = 18;
+    const x = t.getContext("2d");
+    if (conFondo) { x.fillStyle = COLORI[nome][1]; x.fillRect(0, 0, 18, 18); }
+    x.strokeStyle = MATITA[nome]; x.lineWidth = conFondo ? 4.5 : 6; x.lineCap = "round";
+    x.beginPath(); x.moveTo(-2, 5); x.lineTo(20, 5); x.stroke();
+    _matite[k] = t;
+  }
+  const pat = c.createPattern(_matite[k], "repeat");
+  try { pat.setTransform(new DOMMatrix().rotate(-35)); } catch (e) { /* vecchi browser: tratteggio dritto */ }
+  return pat;
+}
 const F_TIT = 'Bricolage, "Helvetica Neue", Arial, sans-serif';
 const F_TXT = '-apple-system, "SF Pro Text", system-ui, "Helvetica Neue", Arial, sans-serif';
 
@@ -87,7 +105,7 @@ function sfondo(c, p, col, copertina = false, { passo = 64, inizio = 230 } = {})
   const l = layout(p);
   if (l === "quaderno") {
     c.fillStyle = "#fffdf6"; c.fillRect(0, 0, W, H);
-    c.fillStyle = col[0]; c.fillRect(0, 0, 36, H);
+    c.fillStyle = matita(c, nomeColore(col[0])); c.fillRect(0, 0, 36, H);
     c.lineWidth = 3; c.strokeStyle = col[0];
     let y0 = inizio; while (y0 - passo > 150) y0 -= passo;
     for (let y = y0; y < H - 110; y += passo) { c.beginPath(); c.moveTo(36, y); c.lineTo(W, y); c.stroke(); }
@@ -103,7 +121,7 @@ function sfondo(c, p, col, copertina = false, { passo = 64, inizio = 230 } = {})
 }
 // Evidenziatore sotto ogni riga (o solo sotto l'ultima)
 function evidenzia(c, blocco, x, y, interlinea, colore, tutte) {
-  font(c, 800, blocco.px, F_TIT); c.fillStyle = colore;
+  font(c, 800, blocco.px, F_TIT); c.fillStyle = matita(c, nomeColore(colore), false);
   blocco.r.forEach((t, i) => {
     if (!tutte && i < blocco.r.length - 1) return;
     tracciato(c, x - 14, y + i * blocco.px * interlinea + blocco.px * .42, c.measureText(t).width + 30, blocco.px * .62, 10); c.fill();
@@ -198,7 +216,7 @@ function ruota(c, cx, cy, gradi) { c.translate(cx, cy); c.rotate(gradi * Math.PI
 // Un post-it della tavolozza, un po' storto, col nastro adesivo
 function postit(c, x, y, w, h, fondo, gradi) {
   c.save(); ruota(c, x + w / 2, y + h / 2, gradi);
-  scatola(c, x, y, w, h, { fondo, r: 14, ombra: 16, bordo: 5 });
+  scatola(c, x, y, w, h, { fondo: matita(c, nomeColore(fondo)), r: 14, ombra: 16, bordo: 5 });
   c.translate(x + w / 2, y + 4); c.rotate(3 * Math.PI / 180);
   c.fillStyle = "rgba(255,255,255,.75)"; c.fillRect(-95, -28, 190, 52);
   c.lineWidth = 3; c.strokeStyle = INK; c.strokeRect(-95, -28, 190, 52);
@@ -233,7 +251,7 @@ function grafico(c, tipo, x, y, w, h, col, fondo = "#fff") {
 }
 
 function icona(c, tipo, cx, cy, r) {
-  const fondo = tipo === "vero" ? COLORI.menta[0] : tipo === "falso" ? COLORI.rosa[0] : COLORI.limone[0];
+  const fondo = matita(c, tipo === "vero" ? "menta" : tipo === "falso" ? "rosa" : "limone");
   c.beginPath(); c.arc(cx + 8, cy + 8, r, 0, 7); c.fillStyle = INK; c.fill();
   c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fillStyle = fondo; c.fill(); c.lineWidth = 5; c.strokeStyle = INK; c.stroke();
   c.lineWidth = r * .17; c.lineCap = "round"; c.lineJoin = "round"; c.beginPath();
