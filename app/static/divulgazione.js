@@ -486,40 +486,146 @@ function opzioniArgomento(scelto, conAuto) {
   return o.join("");
 }
 
-const piano = D.piano.map(v => ({ ...v }));
-const boxPiano = document.getElementById("p-piano");
-function disegnaPiano() {
-  boxPiano.innerHTML = piano.map((v, i) => `
+// Editor delle voci di una settimana (piano fisso o una settimana del calendario). Una voce può essere una serie.
+function editorVoci(box, voci, aggiungi) {
+  const valTipo = v => v.tipo === "serie" ? `serie:${v.serie}` : v.tipo;
+  const disegna = () => {
+    box.innerHTML = voci.map((v, i) => `
     <div class="d-piano-riga" data-i="${i}">
       <span class="d-slide-num">${i + 1}</span>
       <select data-k="giorno" aria-label="Giorno">${D.giorni.map((g, k) => `<option value="${k}" ${k === v.giorno ? "selected" : ""}>${g[0].toUpperCase() + g.slice(1)}</option>`).join("")}</select>
-      <select data-k="tipo" aria-label="Tipo di post">${Object.entries(D.tipi).map(([k, t]) => `<option value="${k}" ${k === v.tipo ? "selected" : ""}>${t}</option>`).join("")}</select>
-      ${D.fonti[v.tipo] === "gruppo" ? `<select data-k="argomento" aria-label="Argomento">${opzioniArgomento(v.argomento, true)}</select>`
+      <select data-k="tipo" aria-label="Tipo di post">
+        <optgroup label="Formati">${Object.entries(D.tipi).map(([k, t]) => `<option value="${k}" ${k === valTipo(v) ? "selected" : ""}>${t}</option>`).join("")}</optgroup>
+        ${D.serie.length ? `<optgroup label="Le tue serie (episodio successivo)">${D.serie.map(x => `<option value="serie:${x.id}" ${`serie:${x.id}` === valTipo(v) ? "selected" : ""}>Serie · ${esc(x.nome)}</option>`).join("")}</optgroup>` : ""}
+      </select>
+      ${v.tipo === "serie" ? `<span class="d-piano-vuoto muto piccolo">${esc(D.nomi_rubriche[(D.serie.find(x => x.id === v.serie) || {}).rubrica] || "")}</span>`
+        : D.fonti[v.tipo] === "gruppo" ? `<select data-k="argomento" aria-label="Argomento">${opzioniArgomento(v.argomento, true)}</select>`
         : ["tema", "procedura"].includes(D.fonti[v.tipo]) ? `<input type="text" data-k="argomento" value="${esc(v.argomento || "")}" placeholder="Tema (vuoto: lo sceglie Claude)" aria-label="Tema">`
         : `<span class="d-piano-vuoto"></span>`}
-      <button type="button" class="d-piano-via" title="Togli dal piano" aria-label="Togli dal piano" ${piano.length < 2 ? "disabled" : ""}>×</button>
+      <button type="button" class="d-piano-via" title="Togli" aria-label="Togli" ${voci.length < 2 ? "disabled" : ""}>×</button>
     </div>`).join("");
+  };
+  disegna();
+  box.addEventListener("input", e => {
+    if (e.target.tagName !== "INPUT") return;
+    voci[+e.target.closest(".d-piano-riga").dataset.i].argomento = e.target.value;
+  });
+  box.addEventListener("change", e => {
+    if (e.target.tagName === "INPUT") return;
+    const r = e.target.closest(".d-piano-riga"); if (!r) return;
+    const v = voci[+r.dataset.i], k = e.target.dataset.k;
+    if (k === "giorno") v.giorno = +e.target.value;
+    else if (k === "tipo") {
+      const [t, id] = e.target.value.split(":");
+      v.tipo = t; v.argomento = ""; if (t === "serie") v.serie = id; else delete v.serie;
+      disegna();
+    } else v[k] = e.target.value;
+  });
+  box.addEventListener("click", e => {
+    if (!e.target.closest(".d-piano-via")) return;
+    voci.splice(+e.target.closest(".d-piano-riga").dataset.i, 1); disegna();
+  });
+  if (aggiungi) aggiungi.addEventListener("click", () => {
+    if (voci.length >= 7) return toast("Al massimo 7 post a settimana");
+    const liberi = [0, 1, 2, 3, 4, 5, 6].filter(g => !voci.some(v => v.giorno === g));
+    voci.push({ giorno: liberi[0] ?? 0, tipo: "singolo", argomento: "" }); disegna();
+  });
+  return voci;
 }
-disegnaPiano();
-boxPiano.addEventListener("input", e => {
-  if (e.target.tagName !== "INPUT") return;
-  piano[+e.target.closest(".d-piano-riga").dataset.i].argomento = e.target.value;
+const piano = editorVoci(document.getElementById("p-piano"), D.piano.map(v => ({ ...v })), document.getElementById("p-piano-aggiungi"));
+
+// ---------------------------------------------------------------- linea editoriale: serie
+const STATI_EP = { pubblicato: "pubblicato", approvato: "approvato", bozza: "bozza", da_scrivere: "in calendario" };
+function schedaSerie(x) {
+  const el = document.createElement("details");
+  el.className = "d-serie";
+  if (!x.id) el.open = true;
+  const n = (x.episodi || []).length, fatti = (x.stati || []).filter(Boolean).length;
+  el.innerHTML = `
+    <summary><b>${esc(x.nome || "Nuova serie")}</b>${x.id ? ` <span class="muto">· ${esc(x.formato || D.nomi_rubriche[x.rubrica] || "")} · ${n} episodi${fatti ? `, ${fatti} già in calendario o scritti` : ""}${x.pubblicati ? `, ${x.pubblicati} pubblicati` : ""}</span>` : ""}</summary>
+    <div class="d-serie-testa">
+      <input type="text" class="s-nome" value="${esc(x.nome || "")}" placeholder="Nome della serie (per esempio Operanti verbali)" aria-label="Nome della serie">
+      <select class="s-formato" aria-label="Formato">${D.formati.map(k => `<option value="${k}" ${k === x.rubrica ? "selected" : ""}>${esc(D.nomi_rubriche[k])}</option>`).join("")}</select>
+    </div>
+    <input type="text" class="s-desc" value="${esc(x.descrizione || "")}" placeholder="Di cosa parla, in una frase (facoltativo: aiuta Claude)" aria-label="Descrizione">
+    <div class="d-serie-corpo">
+      <label class="d-campo">Episodi, uno per riga, in ordine
+        <textarea class="s-episodi" rows="6" placeholder="Mand (richiesta)&#10;Tatto (tact)&#10;Ecoico&#10;Intraverbale">${esc((x.episodi || []).join("\n"))}</textarea></label>
+      <div class="d-serie-stato">${(x.episodi || []).length ? (x.episodi || []).map((e, i) => `<div><span class="d-ep-n">${i + 1}</span> ${esc(e)}${x.stati && x.stati[i] ? ` <span class="badge b-neutro">${STATI_EP[x.stati[i]] || x.stati[i]}</span>` : ""}</div>`).join("") : `<span class="muto piccolo">Ancora nessun episodio: scrivili tu o falli proporre a Claude.</span>`}</div>
+    </div>
+    <div class="d-serie-tasti">
+      <button type="button" class="btn piccolo primario s-salva">${'Salva la serie'}</button>
+      <button type="button" class="btn piccolo s-proponi">Fai proporre gli episodi a Claude</button>
+      ${x.id ? `<button type="button" class="btn piccolo leggero rosso s-elimina">Elimina</button>` : ""}
+    </div>
+    <div class="avanzamento nascosto s-av"></div>`;
+  const dati = () => ({ id: x.id || "", nome: el.querySelector(".s-nome").value, rubrica: el.querySelector(".s-formato").value,
+    descrizione: el.querySelector(".s-desc").value, episodi: el.querySelector(".s-episodi").value.split("\n") });
+  el.querySelector(".s-salva").addEventListener("click", async () => {
+    try { await api("/api/divulgazione/serie", dati()); location.href = `/divulgazione?s=${D.sid}&linea=1`; } catch (e) { toast(e.message, 5000); }
+  });
+  el.querySelector(".s-proponi").addEventListener("click", async () => {
+    const d = dati();
+    if (!d.nome.trim()) return toast("Scrivi prima il nome della serie");
+    const b = el.querySelector(".s-proponi"); b.disabled = true;
+    try {
+      const r = await api("/api/divulgazione/serie-proponi", d);
+      const esito = await seguiLavoro(r.lavoro, el.querySelector(".s-av"));
+      const ris = esito;
+      if (ris && ris.episodi) {
+        el.querySelector(".s-episodi").value = ris.episodi.join("\n");
+        if (ris.descrizione && !el.querySelector(".s-desc").value) el.querySelector(".s-desc").value = ris.descrizione;
+        toast("Episodi proposti: correggili come vuoi, poi «Salva la serie»", 6000);
+      }
+    } catch (e) { toast(e.message, 6000); }
+    b.disabled = false;
+  });
+  const elim = el.querySelector(".s-elimina");
+  if (elim) elim.addEventListener("click", async () => {
+    if (!confirm(`Elimino la serie «${x.nome}»? I post già scritti restano; la serie sparisce dal piano e dal calendario.`)) return;
+    try { await api(`/api/divulgazione/serie/${x.id}/elimina`, {}); location.href = `/divulgazione?s=${D.sid}&linea=1`; } catch (e) { toast(e.message, 5000); }
+  });
+  return el;
+}
+const boxSerie = document.getElementById("l-serie");
+D.serie.forEach(x => boxSerie.appendChild(schedaSerie(x)));
+document.getElementById("l-serie-nuova").addEventListener("click", e => {
+  const el = schedaSerie({ rubrica: "glossario", episodi: [] });
+  boxSerie.appendChild(el); el.querySelector(".s-nome").focus(); e.target.hidden = true;
 });
-boxPiano.addEventListener("change", e => {
-  if (e.target.tagName === "INPUT") return;
-  const r = e.target.closest(".d-piano-riga"); if (!r) return;
-  const v = piano[+r.dataset.i], k = e.target.dataset.k;
-  v[k] = k === "giorno" ? +e.target.value : e.target.value;
-  if (k === "tipo") { v.argomento = ""; disegnaPiano(); }
-});
-boxPiano.addEventListener("click", e => {
-  if (!e.target.closest(".d-piano-via")) return;
-  piano.splice(+e.target.closest(".d-piano-riga").dataset.i, 1); disegnaPiano();
-});
-document.getElementById("p-piano-aggiungi").addEventListener("click", () => {
-  if (piano.length >= 7) return toast("Al massimo 7 post a settimana");
-  const liberi = [0, 1, 2, 3, 4, 5, 6].filter(g => !piano.some(v => v.giorno === g));
-  piano.push({ giorno: liberi[0] ?? 0, tipo: "singolo", argomento: "" }); disegnaPiano();
+
+// ---------------------------------------------------------------- linea editoriale: calendario
+const boxCal = document.getElementById("l-calendario");
+boxCal.innerHTML = D.calendario.map((w, k) => `
+  <div class="d-sett ${w.personalizzata ? "personalizzata" : ""}" data-k="${k}">
+    <div class="d-sett-testa">
+      <a href="/divulgazione?s=${w.id}" class="d-sett-nome">${esc(w.etichetta)}</a>
+      ${w.preparata ? `<span class="badge b-pdf">Preparata</span>` : w.personalizzata ? `<span class="badge d-rubrica">Settimana su misura</span>` : `<span class="badge b-neutro">Piano fisso</span>`}
+      <span class="d-spazio"></span>
+      ${w.preparata ? "" : `<button type="button" class="btn piccolo leggero c-modifica">Cambia questa settimana</button>`}
+      ${w.personalizzata && !w.preparata ? `<button type="button" class="btn piccolo leggero c-fisso">Torna al piano fisso</button>` : ""}
+    </div>
+    <ul class="d-sett-voci">${w.voci.map(v => `<li><b>${esc(v.quando)}</b> ${esc(v.testo)}</li>`).join("")}</ul>
+    <div class="d-sett-editor" hidden></div>
+  </div>`).join("");
+boxCal.addEventListener("click", async e => {
+  const w = e.target.closest(".d-sett"); if (!w) return;
+  const sett = D.calendario[+w.dataset.k];
+  if (e.target.closest(".c-fisso")) {
+    try { await api("/api/divulgazione/calendario", { settimana: sett.id, piano: null }); location.href = `/divulgazione?s=${D.sid}&linea=1`; } catch (er) { toast(er.message, 5000); }
+  } else if (e.target.closest(".c-modifica")) {
+    const ed = w.querySelector(".d-sett-editor");
+    if (!ed.hidden) { ed.hidden = true; return; }
+    ed.hidden = false;
+    ed.innerHTML = `<div class="d-piano"></div>
+      <div class="d-serie-tasti"><button type="button" class="btn piccolo leggero c-agg">+ Aggiungi un post</button>
+      <button type="button" class="btn piccolo primario c-salva">Salva questa settimana</button></div>`;
+    const voci = editorVoci(ed.querySelector(".d-piano"), sett.piano.map(v => ({ ...v })), ed.querySelector(".c-agg"));
+    ed.querySelector(".c-salva").addEventListener("click", async () => {
+      try { await api("/api/divulgazione/calendario", { settimana: sett.id, piano: voci }); location.href = `/divulgazione?s=${D.sid}&linea=1`; }
+      catch (er) { toast(er.message, 5000); }
+    });
+  }
 });
 
 document.getElementById("p-salva").addEventListener("click", async () => {

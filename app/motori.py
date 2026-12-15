@@ -529,6 +529,9 @@ class Simulato:
                                 "descrizione": "Descrizione di prova.", "parole_chiave": ["ABA", "prova"]})
                     + "\n---TESTO---\n# Titolo da togliere\n\nApertura di prova." + cita + "\n\n" + sezioni
                     + "\n\n## Un esempio dalla pratica\n\nCaso composto.\n\nQuale criterio è più difendibile?")
+        if "FORMATO_JSON_DIVULGA_SERIE" in prompt:
+            return json.dumps({"episodi": ["Mand (richiesta)", "Tatto (tact)", "Ecoico", "Intraverbale"],
+                               "descrizione": "Gli operanti verbali di Skinner, uno alla volta."})
         if "FORMATO_JSON_DIVULGA_REVISIONE" in prompt:
             attuale = json.loads(prompt.split("<documento>")[1].split("</documento>")[0])
             attuale["gancio"] = "Gancio modificato"

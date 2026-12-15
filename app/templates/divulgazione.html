@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=8">
+<link rel="stylesheet" href="/static/divulgazione.css?v=19">
 <div class="pagina divulga">
   <div class="intestazione">
     <div class="titoli">
@@ -15,6 +15,7 @@
       {% for x in settimane %}<option value="{{ x.id }}" {{ 'selected' if x.id == sid }}>{{ x.etichetta }}{% if x.n %} · {{ x.approvati }}/{{ x.n }} approvati{% endif %}</option>{% endfor %}
     </select>
     {% endif %}
+    <button class="btn" type="button" onclick="document.getElementById('d-linea').toggleAttribute('open')">{{ icon('calendario') }}Linea editoriale</button>
     <button class="btn" type="button" onclick="document.getElementById('d-pref').toggleAttribute('open')">{{ icon('ingranaggio') }}Piano editoriale</button>
     <button class="btn" type="button" onclick="document.getElementById('d-nuovo').toggleAttribute('open')">{{ icon('piu') }}Post in più</button>
     {% set da_scrivere = post|selectattr('stato', 'equalto', 'da_scrivere')|list %}
@@ -27,6 +28,16 @@
     {% endif %}
   </div>
 
+  <details class="riquadro d-pref d-linea" id="d-linea" {{ 'open' if linea_aperta }}>
+    <summary>{{ icon('calendario') }}Linea editoriale: serie e calendario</summary>
+    <p class="muto piccolo">Una <b>serie</b> è un percorso su un tema, con gli episodi in ordine (per esempio «Operanti verbali» nel formato Glossario: mand, tatto, ecoico…). Nel calendario metti la serie in un giorno: ogni volta Postilla prende l'episodio successivo. Le settimane che non tocchi seguono il piano fisso.</p>
+    <div class="etichetta">Le serie</div>
+    <div id="l-serie" class="d-serie-elenco"></div>
+    <button type="button" class="btn piccolo leggero" id="l-serie-nuova">{{ icon('piu') }}Nuova serie</button>
+    <div class="etichetta d-cal-titolo">Le prossime {{ calendario|length }} settimane</div>
+    <div id="l-calendario" class="d-calendario"></div>
+  </details>
+
   <details class="riquadro d-pref" id="d-pref" {{ 'open' if not pref.profilo and not post }}>
     <summary>{{ icon('ingranaggio') }}Piano editoriale</summary>
     <div class="d-pref-campi">
@@ -35,7 +46,7 @@
       <label>A chi parli<input type="text" id="p-pubblico" value="{{ pref.pubblico }}">
         <small>Claude adatta il linguaggio a queste persone.</small></label>
     </div>
-    <div class="etichetta d-piano-titolo">I post di ogni settimana</div>
+    <div class="etichetta d-piano-titolo">Il piano fisso: i post di ogni settimana (le settimane del calendario che cambi hanno il loro)</div>
     <div class="d-piano" id="p-piano"></div>
     <button type="button" class="btn piccolo leggero" id="p-piano-aggiungi">{{ icon('piu') }}Aggiungi un post al piano</button>
     <details class="d-piano-legenda muto piccolo"><summary>Cosa fa ogni rubrica</summary>
@@ -231,7 +242,8 @@
 <script>
 window.DIVULGA = {{ {"sid": sid, "post": post, "profilo": pref.profilo, "lavoro": lavoro_in_corso, "piano": pref.piano,
                      "gruppi": gruppi, "giorni": giorni, "tipi": tipi,
-                     "fonti": fonti_rubriche}|tojson }};
+                     "fonti": fonti_rubriche, "serie": serie, "calendario": calendario, "formati": formati_serie,
+                     "nomi_rubriche": rubriche_nomi}|tojson }};
 </script>
-<script src="/static/divulgazione.js?v=9"></script>
+<script src="/static/divulgazione.js?v=11"></script>
 {% endblock %}

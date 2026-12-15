@@ -132,3 +132,29 @@ details.d-piano-legenda li { margin: 3px 0; }
 .d-master { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin: 14px 0; font-size: 14px; line-height: 1.4; max-width: 760px; }
 .d-slot-gruppo { margin-top: 10px; }
 .d-slot-gruppo summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 6px 0; }
+
+/* Linea editoriale: serie e calendario */
+.d-linea > p { max-width: 820px; line-height: 1.45; }
+.d-serie-elenco { display: flex; flex-direction: column; gap: 14px; margin: 8px 0 10px; }
+.d-serie { border: 2px solid var(--inchiostro); border-radius: 14px; padding: 14px; background: #fff; max-width: 980px; }
+.d-serie[open] > * + * { margin-top: 8px; }
+.d-serie-testa { display: flex; gap: 8px; flex-wrap: wrap; }
+.d-serie-testa > * { width: auto; }
+.d-serie-testa .s-nome { flex: 1 1 260px; font-weight: 700; }
+.d-serie > summary { cursor: pointer; font-size: 15px; padding: 2px 0; }
+.d-serie:not([open]) { padding: 10px 14px; }
+.d-serie-corpo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.d-serie-corpo textarea { width: 100%; }
+.d-serie-stato { font-size: 14px; line-height: 1.6; padding-top: 22px; }
+.d-ep-n { display: inline-block; min-width: 20px; font-weight: 700; color: var(--muto, #6b6577); }
+.d-serie-tasti { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.d-cal-titolo { margin-top: 18px; }
+.d-calendario { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin-top: 8px; }
+.d-sett { border: 2px solid var(--inchiostro); border-radius: 12px; padding: 10px 12px; background: #fff; }
+.d-sett.personalizzata { background: var(--lilla-tenue); }
+.d-sett-testa { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.d-sett-nome { font-weight: 700; }
+.d-sett-voci { margin: 8px 0 0; padding-left: 0; list-style: none; font-size: 13.5px; line-height: 1.5; }
+.d-sett-editor { margin-top: 8px; grid-column: 1 / -1; }
+.d-sett:has(.d-sett-editor:not([hidden])) { grid-column: 1 / -1; }
+@media (max-width: 760px) { .d-serie-corpo { grid-template-columns: 1fr; } .d-serie-stato { padding-top: 0; } }

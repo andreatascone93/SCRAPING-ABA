@@ -295,6 +295,59 @@ class Divulgazione(unittest.TestCase):
         self.assertTrue(p["articoli"])
         self.assertIn("Oppure scegli tu uno o più articoli", self.c.get("/divulgazione").text)
 
+    def test_serie_e_calendario(self):
+        r = self.c.post("/api/divulgazione/serie", json={"nome": "Operanti verbali", "rubrica": "glossario",
+                                                          "episodi": ["1. Mand", "", "- Tatto", "Ecoico"]})
+        se = r.json()
+        self.assertEqual(se["episodi"], ["Mand", "Tatto", "Ecoico"])
+        self.assertEqual(self.c.post("/api/divulgazione/serie", json={"nome": " "}).status_code, 400)
+        # proposta di Claude
+        r = self.c.post("/api/divulgazione/serie-proponi", json={"nome": "Operanti verbali", "rubrica": "glossario"})
+        st = self.aspetta(r.json()["lavoro"])
+        self.assertEqual(st["risultato"]["episodi"][1], "Tatto (tact)")
+        # piano fisso: lunedì la serie, mercoledì un mito; la settimana prossima solo la serie due volte
+        self.c.post("/api/divulgazione/preferenze", json={"piano": [{"giorno": 0, "tipo": "serie", "serie": se["id"]},
+                                                                      {"giorno": 2, "tipo": "mito", "argomento": "x"},
+                                                                      {"giorno": 4, "tipo": "serie", "serie": "inesistente"}]})
+        self.assertEqual([v["tipo"] for v in dv.preferenze()["piano"]], ["serie", "mito"])
+        prossima = dv.settimana_di(date.today() + timedelta(weeks=1))
+        r = self.c.post("/api/divulgazione/calendario", json={"settimana": prossima, "piano": [
+            {"giorno": 1, "tipo": "serie", "serie": se["id"]}, {"giorno": 3, "tipo": "serie", "serie": se["id"]}]})
+        self.assertEqual(r.status_code, 200)
+        cal = dv.calendario(3)
+        self.assertEqual([v["testo"] for v in cal[0]["voci"]], ["Operanti verbali · ep. 1: Mand", "Mito o evidenza?: x"])
+        self.assertEqual([v["testo"] for v in cal[1]["voci"]], ["Operanti verbali · ep. 2: Tatto", "Operanti verbali · ep. 3: Ecoico"])
+        self.assertEqual(cal[2]["voci"][0]["testo"], "Operanti verbali: episodi finiti")
+        self.assertTrue(cal[1]["personalizzata"])
+        # preparo e scrivo questa settimana: il post della serie porta il suo episodio e il suo numero
+        self.c.post("/api/divulgazione/imposta", json={})
+        s = dv.leggi(dv.settimana_di())
+        lun = s["post"][0]
+        self.assertEqual((lun["rubrica"], lun["argomento"], lun["serie"], lun["episodio"]), ("glossario", "Mand", se["id"], 0))
+        visti = []
+        vero = motori.Simulato.chiedi
+
+        def spia(self_, prompt, **kw):
+            visti.append(prompt)
+            return vero(self_, prompt, **kw)
+        with mock.patch.object(motori.Simulato, "chiedi", spia):
+            r = self.c.post(f"/api/divulgazione/{s['id']}/{lun['id']}/scrivi", json={})
+            self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
+        self.assertTrue(any("«Mand»" in p for p in visti))
+        p = dv._trova(dv.leggi(s["id"]), lun["id"])
+        self.assertEqual((p["serie"], p["episodio"], p["numero"]), (se["id"], 0, 1))
+        html = self.c.get("/divulgazione").text
+        self.assertIn("Glossario ABA · Operanti verbali", html)
+        self.assertIn("Linea editoriale", html)
+        # la settimana prossima ora parte dall'episodio 2 (il primo è usato) e la serie mostra lo stato
+        self.assertEqual(dv.calendario(2)[1]["voci"][0]["testo"], "Operanti verbali · ep. 2: Tatto")
+        self.assertEqual(dv.stato_serie()[0]["stati"][:2], ["bozza", ""])
+        # torno al piano fisso ed elimino la serie: sparisce dal piano
+        self.c.post("/api/divulgazione/calendario", json={"settimana": prossima, "piano": None})
+        self.assertFalse(dv.calendario(2)[1]["personalizzata"])
+        self.c.post(f"/api/divulgazione/serie/{se['id']}/elimina", json={})
+        self.assertEqual([v["tipo"] for v in dv.preferenze()["piano"]], ["mito"])
+
     def test_chiedi_una_modifica(self):
         s = self.prepara()
         p = s["post"][0]
