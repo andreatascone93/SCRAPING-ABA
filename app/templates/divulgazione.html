@@ -2,13 +2,13 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=6">
+<link rel="stylesheet" href="/static/divulgazione.css?v=8">
 <div class="pagina divulga">
   <div class="intestazione">
     <div class="titoli">
       <div class="sopratitolo">Instagram · settimana {{ etichetta }}{% if not corrente %} (archivio){% endif %}</div>
       <h1>Divulgazione</h1>
-      <div class="sottotitolo">Il tuo piano editoriale: ogni settimana Claude prepara i caroselli, con le fonti e un esempio dalla pratica. Tu li rivedi, li approvi e li pubblichi dal telefono.</div>
+      <div class="sottotitolo">Il tuo piano editoriale: per ogni post scegli tu l'articolo o il tema e le indicazioni, Claude (Opus) scrive il carosello con le fonti. Poi lo rivedi, chiedi le modifiche e lo approvi.</div>
     </div>
     {% if settimane|length > 1 %}
     <select class="d-settimana" aria-label="Settimana" onchange="location.href='/divulgazione?s=' + this.value">
@@ -17,10 +17,13 @@
     {% endif %}
     <button class="btn" type="button" onclick="document.getElementById('d-pref').toggleAttribute('open')">{{ icon('ingranaggio') }}Piano editoriale</button>
     <button class="btn" type="button" onclick="document.getElementById('d-nuovo').toggleAttribute('open')">{{ icon('piu') }}Post in più</button>
-    {% if post %}
-    <button class="btn" type="button" id="d-prepara" data-rifai="1" title="Riscrive le bozze del piano; i post approvati e quelli sugli articoli scelti da te restano">{{ icon('aggiorna') }}Rifai le bozze</button>
+    {% set da_scrivere = post|selectattr('stato', 'equalto', 'da_scrivere')|list %}
+    {% if not post %}
+    <button class="btn primario" type="button" id="d-imposta" title="Mette un riquadro per ogni post del piano: Claude non scrive ancora niente">{{ icon('scintilla') }}Prepara la settimana</button>
+    {% elif da_scrivere %}
+    <button class="btn" type="button" id="d-prepara" data-solo="1" title="Claude scrive tutti i post ancora vuoti, scegliendo da solo articoli e temi; le bozze già scritte restano">{{ icon('scintilla') }}Scrivi tutti i post vuoti ({{ da_scrivere|length }})</button>
     {% else %}
-    <button class="btn primario" type="button" id="d-prepara">{{ icon('scintilla') }}Prepara la settimana</button>
+    <button class="btn" type="button" id="d-prepara" data-rifai="1" title="Riscrive tutte le bozze del piano; i post approvati e quelli sugli articoli scelti da te restano">{{ icon('aggiorna') }}Rifai tutte le bozze</button>
     {% endif %}
   </div>
 
@@ -39,7 +42,15 @@
       <ul>{% for k, r in rubriche.items() %}<li><b>{{ tipi[k] }}</b>: {{ r.descrizione }}</li>{% endfor %}</ul>
       <p>Per i temi puoi scrivere tu l'argomento (per esempio «estinzione» o «token economy») o lasciarlo vuoto: lo sceglie Claude, senza ripetere quelli già usati. Ogni rubrica ha il suo numero progressivo (N°1, N°2…).</p>
     </details>
-    <label class="spunta d-auto"><input type="checkbox" id="p-auto" {{ 'checked' if pref.auto }}><span>Ogni lunedì sera, col report delle riviste, preparami la settimana</span></label>
+    <div class="d-master">
+      <div class="etichetta">Slide del master</div>
+      {% if master.slide %}<div>Claude usa come riferimento <b>{{ master.slide }} slide</b> da {{ master.file }} {{ 'file' if master.file == 1 else 'file' }}: per ogni post prende solo quelle vicine al tema, per definizioni e terminologia coerenti con il tuo corso (non le cita come fonte).</div>
+      {% else %}<div>Metti le slide del master di Principi del comportamento (PDF, PowerPoint o Word; da Keynote esporta in PDF) nella cartella «Materiali del master»: Claude le userà come riferimento per definizioni e terminologia.</div>{% endif %}
+      {% if master.errori %}<div class="muto piccolo">Non riesco a leggere: {{ master.errori|join(', ') }}</div>{% endif %}
+      <button type="button" class="btn piccolo leggero" id="p-master">{{ icon('cartella') }}Apri la cartella «Materiali del master»</button>
+      <small class="muto">{{ master.cartella }}</small>
+    </div>
+    <label class="spunta d-auto"><input type="checkbox" id="p-auto" {{ 'checked' if pref.auto }}><span>Ogni lunedì sera, col report delle riviste, fai scrivere a Claude tutti i post della settimana da solo (spento: li fai scrivere tu, uno alla volta)</span></label>
     <button class="btn piccolo primario" type="button" id="p-salva">{{ icon('spunta') }}Salva il piano</button>
   </details>
 
@@ -75,7 +86,7 @@
   {% endif %}
 
   {% if not post %}
-    {% call vuoto('megafono', 'Ancora nessun post per questa settimana', 'Claude prepara i post del tuo piano editoriale: articoli singoli tra quelli letti e le novità, sintesi sugli argomenti di cui hai letteratura, e i post sugli articoli che scegli tu. Ci vogliono un paio di minuti.') %}{% endcall %}
+    {% call vuoto('megafono', 'Ancora nessun post per questa settimana', '«Prepara la settimana» mette un riquadro per ogni post del tuo piano editoriale. In ognuno scegli articolo o tema, aggiungi le tue indicazioni se vuoi, e fai scrivere a Claude solo quel post: un paio di minuti ciascuno.') %}{% endcall %}
   {% endif %}
 
   {% for p in post %}
@@ -89,7 +100,42 @@
         <div class="muto piccolo">Cerca nella libreria e spunta gli articoli: con uno solo Claude racconta quell'articolo, con due o più scrive una sintesi.</div>
       </div>
     </div>
+    <label class="d-campo d-slot">Indicazioni per Claude (facoltative)
+      <textarea class="d-slot-indicazioni" rows="2" placeholder="Per esempio: confronta i risultati sui ragazzi e sugli adulti"></textarea></label>
     <div class="d-scegli" data-sostituisci="{{ p.id }}"></div>
+    <div class="avanzamento nascosto d-av-post"></div>
+  </section>
+  {% elif p.stato == 'da_scrivere' %}
+  {% set fonte = fonti_rubriche.get(p.rubrica, 'articolo') %}
+  <section class="riquadro d-post d-attesa d-vuoto" data-pid="{{ p.id }}" data-fonte="{{ fonte }}" data-argomento="{{ p.argomento or '' }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
+    <div class="d-testa">
+      <span class="d-numero">{{ loop.index }}</span>
+      <div class="d-titoli">
+        <div class="d-etichette">{% if p.quando %}<span class="badge b-neutro">{{ p.quando }}</span>{% endif %}<span class="badge d-rubrica">{{ p.rubrica_nome }}</span><span class="badge b-verificare">Da scrivere</span></div>
+        <h2>{{ rubriche[p.rubrica].descrizione if p.rubrica in rubriche else 'Un post del piano' }}</h2>
+      </div>
+    </div>
+    <div class="d-slot">
+      {% if fonte == 'articolo' %}
+      <label class="d-campo">Articolo
+        <select class="d-slot-candidato"><option value="">Lo sceglie Claude tra i candidati</option>
+          {% for c in candidati %}<option value="{{ loop.index0 }}">{{ '📖 ' if c.fonte == 'letto' }}{{ c.titolo[:110] }}{% if c.rivista %} · {{ c.rivista }}{% endif %}</option>{% endfor %}
+        </select>
+        <small>📖 = letto da te nello Studio (Claude legge tutto il PDF); gli altri sono novità delle riviste (solo abstract).</small></label>
+      {% elif fonte == 'gruppo' %}
+      <label class="d-campo">Argomento<select class="d-slot-argomento"></select></label>
+      {% elif fonte in ('tema', 'procedura') %}
+      <label class="d-campo">Tema<input type="text" class="d-slot-tema" value="{{ p.argomento or '' }}" placeholder="Per esempio «estinzione» (vuoto: lo propone Claude)"></label>
+      {% endif %}
+      <label class="d-campo">Indicazioni per Claude (facoltative)
+        <textarea class="d-slot-indicazioni" rows="3" placeholder="Per esempio: concentrati sull'assenso; usa un esempio con un ragazzo adolescente; meno tecnico sulla parte del metodo"></textarea></label>
+      <div class="d-scegli-tasti"><button type="button" class="btn primario d-slot-scrivi">{{ icon('scintilla') }}Scrivi questo post</button>
+        <span class="muto piccolo">Lo scrive Opus: un paio di minuti.</span></div>
+      <details class="d-slot-gruppo">
+        <summary>Oppure scegli tu uno o più articoli della libreria (con due o più Claude scrive una sintesi)</summary>
+        <div class="d-scegli" data-sostituisci="{{ p.id }}"></div>
+      </details>
+    </div>
     <div class="avanzamento nascosto d-av-post"></div>
   </section>
   {% else %}
@@ -109,6 +155,7 @@
         </div>
         <h2>{% if p.tipo == 'gruppo' and p.rubrica == 'argomento' %}Cosa dice la ricerca su «{{ p.articolo.titolo }}»{% elif p.tipo == 'gruppo' %}{{ p.articolo.titolo }}{% elif p.articolo.uid %}<a href="/articolo/{{ p.articolo.uid }}">{{ p.articolo.titolo }}</a>{% elif p.articolo.doi %}<a href="https://doi.org/{{ p.articolo.doi }}" target="_blank" rel="noopener">{{ p.articolo.titolo }}</a>{% else %}{{ p.articolo.titolo }}{% endif %}</h2>
         {% if p.perche %}<div class="muto piccolo">Perché questo: {{ p.perche }}</div>{% endif %}
+        {% if p.idea %}<div class="d-idea"><b>L'idea del post:</b> {{ p.idea }}</div>{% endif %}
       </div>
     </div>
 
@@ -158,7 +205,10 @@
           {% set approf = approfondimenti.get(sid ~ '/' ~ p.id) %}
           {% if approf %}<a href="/blog/{{ approf }}">Apri l'approfondimento per il blog</a>
           {% else %}<button type="button" data-azione="blog">Scrivi l'approfondimento per il blog</button>{% endif %}
-          <button type="button" data-azione="rifai">{{ 'Riscrivi la sintesi' if p.tipo == 'gruppo' else 'Riscrivi questo post' }}</button>
+          <label class="d-campo">Cosa cambiare
+            <textarea class="d-richiesta" rows="3" placeholder="Per esempio: il gancio è vago, nomina la procedura; la slide 3 è troppo densa; togli l'esempio a scuola"></textarea></label>
+          <button type="button" data-azione="modifica" class="d-modifica">Chiedi la modifica</button>
+          <button type="button" data-azione="rifai">{{ 'Riscrivi la sintesi da capo' if p.tipo == 'gruppo' else 'Riscrivi da capo' }}<small class="muto"> (con le indicazioni scritte sopra, se ci sono)</small></button>
           {% if candidati and p.tipo != 'gruppo' %}
           <label>Usa un altro articolo
             <select data-azione="cambia"><option value="">Scegli…</option>
@@ -183,5 +233,5 @@ window.DIVULGA = {{ {"sid": sid, "post": post, "profilo": pref.profilo, "lavoro"
                      "gruppi": gruppi, "giorni": giorni, "tipi": tipi,
                      "fonti": fonti_rubriche}|tojson }};
 </script>
-<script src="/static/divulgazione.js?v=7"></script>
+<script src="/static/divulgazione.js?v=9"></script>
 {% endblock %}
