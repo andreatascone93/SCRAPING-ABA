@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}{{ a.titolo }} · Blog · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/blog.css?v=1">
+<div class="pagina blog b-editor" data-id="{{ a.id }}">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo"><a href="/blog">Blog</a>{% if a.post.rubrica_nome %} · {{ a.post.rubrica_nome }}{% if a.post.numero %} · N°{{ a.post.numero }}{% endif %}{% endif %}</div>
+      <h1 id="b-titolo-vista">{{ a.titolo }}</h1>
+      <div class="sottotitolo">Approfondimento del carosello <a href="/divulgazione?s={{ a.post.sid }}#{{ a.post.pid }}">«{{ a.post.gancio }}»</a>. Scritto da {{ a.motore }}: controlla fonti, numeri ed esempi prima di approvarlo.</div>
+    </div>
+    <a class="btn" href="/blog/anteprima/articoli/{{ a.slug }}/" target="_blank" rel="noopener" id="b-vedi">{{ icon('occhio') }}Anteprima</a>
+    {% if a.stato == 'bozza' %}
+    <button class="btn primario" type="button" data-stato="approvato">{{ icon('spunta') }}Approva per il sito</button>
+    {% else %}
+    <button class="btn leggero" type="button" data-stato="bozza">Torna a bozza</button>
+    {% endif %}
+  </div>
+
+  <div class="b-colonne">
+    <div class="riquadro">
+      <label class="d-campo">Titolo<input type="text" data-campo="titolo" value="{{ a.titolo }}" class="b-titolo"></label>
+      <label class="d-campo">Sottotitolo<textarea data-campo="sottotitolo" rows="2">{{ a.sottotitolo }}</textarea></label>
+      <label class="d-campo">Descrizione per Google <span class="muto b-conta" data-per="descrizione"></span><input type="text" data-campo="descrizione" value="{{ a.descrizione }}" maxlength="170"></label>
+      <label class="d-campo">Testo <span class="muto b-conta" data-per="testo">{{ a.parole }} parole · {{ a.minuti }} min</span>
+        <textarea data-campo="testo" rows="28" class="b-testo" spellcheck="true">{{ a.testo }}</textarea>
+        <small class="muto">Markdown: «## » per i titoli di sezione, **grassetto**, elenchi con «- ». Le citazioni [1] diventano richiami alle fonti.</small></label>
+      <div class="b-salvataggio muto piccolo" id="b-salvato">Le modifiche si salvano da sole.</div>
+    </div>
+    <div class="b-lato">
+      <div class="riquadro">
+        <div class="etichetta">Stato</div>
+        <p><span class="badge b-stato-art" data-stato="{{ 'online' if a.pubblicato and a.stato == 'approvato' else a.stato }}">{{ 'Online' if a.pubblicato and a.stato == 'approvato' else {'bozza': 'Da rivedere', 'approvato': 'Approvato: va online alla prossima pubblicazione'}[a.stato] }}</span></p>
+        <p class="muto piccolo">Indirizzo: {{ (pref.indirizzo or ('https://' ~ pref.progetto ~ '.pages.dev')).replace('https://', '') }}/articoli/<b>{{ a.slug }}</b>/{% if a.pubblicato %} (fisso: è già online){% endif %}</p>
+      </div>
+      <div class="riquadro">
+        <div class="etichetta">Fonti ({{ a.fonti|length }})</div>
+        {% if a.fonti %}<ol class="b-fonti">{% for f in a.fonti_html %}<li>{{ f|safe }}</li>{% endfor %}</ol>
+        {% else %}<p class="muto piccolo">Nessuna fonte dalla libreria: il testo si basa su conoscenze generali, controllalo con cura.</p>{% endif %}
+        <p class="muto piccolo">Sono le fonti del carosello, numerate come nelle slide. La bibliografia sul sito la compone Postilla.</p>
+      </div>
+      <div class="riquadro b-azioni-lato">
+        <button type="button" class="btn" id="b-rifai">{{ icon('scintilla') }}Riscrivi con Claude</button>
+        <button type="button" class="btn leggero rosso" id="b-togli">{{ icon('cestino') }}Elimina</button>
+        <div class="avanzamento nascosto" id="b-av"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block script %}
+<script src="/static/blog.js?v=1"></script>
+{% endblock %}

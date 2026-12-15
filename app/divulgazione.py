@@ -1428,6 +1428,11 @@ def info_attivita(etichetta: str) -> dict:
     return {"tipo": "divulgazione", "etichetta": etichetta, "uid": None, "titolo": "", "motore": "Postilla"}
 
 
+def _approfondimenti() -> dict[str, str]:
+    import blog                      # qui dentro: blog importa questo modulo
+    return blog.per_post()
+
+
 def crea_router(pagina, lavoro, solo_mac):
     """`pagina` e `lavoro` sono le funzioni di server.py; `solo_mac` la dipendenza per le azioni sul Mac."""
     r = APIRouter()
@@ -1462,7 +1467,7 @@ def crea_router(pagina, lavoro, solo_mac):
                       pref=preferenze(), colori=COLORI, master=master.stato(), lavoro_in_corso=in_corso.get(sid), gruppi=gruppi_disponibili(),
                       giorni=GIORNI, tipi=TIPI_SLOT, rubriche=RUBRICHE, layout=LAYOUT,
                       fonti_rubriche={k: v["fonte"] for k, v in RUBRICHE.items()},
-                      candidati=(sett or {}).get("candidati") or [])
+                      candidati=(sett or {}).get("candidati") or [], approfondimenti=_approfondimenti())
 
     @r.post("/api/divulgazione/prepara")
     async def avvia(request: Request):

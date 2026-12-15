@@ -518,6 +518,17 @@ class Simulato:
                           {"titolo": "Cosa non sappiamo", "testo": "Numero inventato [99]."},
                           {"titolo": "I limiti", "testo": "Pochi studi."}],
                 "in_pratica": "Messaggio di prova.", "didascalia": "Didascalia di prova.", "hashtag": ["ABA"]})
+        if "FORMATO_JSON_BLOG_ARTICOLO" in prompt:
+            import re
+            numeri = [int(x) for x in re.findall(r"^N: (\d+)", prompt, re.MULTILINE)]
+            cita = f" [{numeri[0]}]" if numeri else ""
+            sezioni = "\n\n".join(f"## Sezione {i}\n\n" + ("Testo di prova sull'argomento, con parole tecniche. " * 12).strip()
+                                   + (cita if i == 1 else "") + (" Numero inventato [99]." if i == 2 else "")
+                                   for i in range(1, 5))
+            return (json.dumps({"titolo": "Un approfondimento di prova", "sottotitolo": "Cosa dice la letteratura.",
+                                "descrizione": "Descrizione di prova.", "parole_chiave": ["ABA", "prova"]})
+                    + "\n---TESTO---\n# Titolo da togliere\n\nApertura di prova." + cita + "\n\n" + sezioni
+                    + "\n\n## Un esempio dalla pratica\n\nCaso composto.\n\nQuale criterio è più difendibile?")
         if "FORMATO_JSON_DIVULGA_REVISIONE" in prompt:
             attuale = json.loads(prompt.split("<documento>")[1].split("</documento>")[0])
             attuale["gancio"] = "Gancio modificato"

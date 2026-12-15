@@ -1,0 +1,35 @@
+/* Blog «Variabile indipendente» in Postilla */
+.b-stato { margin-bottom: 22px; }
+.b-stato-riga { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; }
+.b-stato-riga > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.b-stato-riga a { color: inherit; }
+.b-pref { margin-bottom: 22px; }
+.b-pref:not([open]) { display: none; }
+.b-pref summary { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; list-style: none; margin-bottom: 14px; }
+.b-pref summary::-webkit-details-marker { display: none; }
+.b-campi { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin-bottom: 14px; }
+.b-campi > label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 14px; }
+.b-campi small { font-weight: 400; color: var(--testo-3); }
+.b-campi input, .b-campi textarea { font-weight: 400; }
+.b-largo { grid-column: 1 / -1; }
+.b-elenco { display: grid; gap: 16px; }
+.b-voce { display: block; color: inherit; text-decoration: none; transition: transform .12s, box-shadow .12s; }
+.b-voce:hover { transform: translate(-2px, -2px); box-shadow: var(--ombra-su); }
+.b-voce h2 { font-size: 20px; margin: 8px 0 4px; }
+.b-voce p { margin: 0; }
+.b-stato-art[data-stato="bozza"] { background: var(--limone); }
+.b-stato-art[data-stato="approvato"] { background: var(--menta); }
+.b-stato-art[data-stato="online"] { background: var(--inchiostro); color: #fff !important; }
+.b-colonne { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: 22px; align-items: start; }
+.b-lato { display: grid; gap: 16px; }
+.b-lato p { margin: 6px 0; }
+.b-titolo { font: 800 20px var(--font-titoli) !important; }
+.b-testo { font: 16px/1.6 "Iowan Old Style", Charter, Georgia, serif !important; min-height: 420px; }
+.b-conta { font-weight: 400; }
+.b-fonti { padding-left: 20px; font-size: 13px; line-height: 1.45; }
+.b-fonti li { margin-bottom: 8px; }
+.b-fonti a { word-break: break-all; }
+.b-azioni-lato { display: flex; flex-wrap: wrap; gap: 10px; }
+.b-azioni-lato .avanzamento { flex-basis: 100%; }
+.sopratitolo a { color: inherit; }
+@media (max-width: 900px) { .b-colonne, .b-campi { grid-template-columns: 1fr; } }

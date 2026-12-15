@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=7">
+<link rel="stylesheet" href="/static/divulgazione.css?v=8">
 <div class="pagina divulga">
   <div class="intestazione">
     <div class="titoli">
@@ -139,7 +139,7 @@
     <div class="avanzamento nascosto d-av-post"></div>
   </section>
   {% else %}
-  <section class="riquadro d-post" data-pid="{{ p.id }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
+  <section class="riquadro d-post" id="{{ p.id }}" data-pid="{{ p.id }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
     <div class="d-testa">
       <span class="d-numero">{{ loop.index }}</span>
       <div class="d-titoli">
@@ -202,6 +202,9 @@
       <details class="d-altro">
         <summary class="btn leggero">{{ icon('scintilla') }}Claude</summary>
         <div class="d-menu">
+          {% set approf = approfondimenti.get(sid ~ '/' ~ p.id) %}
+          {% if approf %}<a href="/blog/{{ approf }}">Apri l'approfondimento per il blog</a>
+          {% else %}<button type="button" data-azione="blog">Scrivi l'approfondimento per il blog</button>{% endif %}
           <label class="d-campo">Cosa cambiare
             <textarea class="d-richiesta" rows="3" placeholder="Per esempio: il gancio è vago, nomina la procedura; la slide 3 è troppo densa; togli l'esempio a scuola"></textarea></label>
           <button type="button" data-azione="modifica" class="d-modifica">Chiedi la modifica</button>
@@ -230,5 +233,5 @@ window.DIVULGA = {{ {"sid": sid, "post": post, "profilo": pref.profilo, "lavoro"
                      "gruppi": gruppi, "giorni": giorni, "tipi": tipi,
                      "fonti": fonti_rubriche}|tojson }};
 </script>
-<script src="/static/divulgazione.js?v=8"></script>
+<script src="/static/divulgazione.js?v=9"></script>
 {% endblock %}

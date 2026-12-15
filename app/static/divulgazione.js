@@ -731,6 +731,14 @@ function avviaPost(sez, p) {
       if (confirm("Claude scrive un nuovo post sull'articolo scelto, al posto di questo. Procedo?"))
         lavoroPost(`/api/divulgazione/${D.sid}/${p.id}/rifai`, { candidato: +el.value });
       el.value = "";
+    } else if (a === "blog") {
+      el.closest("details").removeAttribute("open");
+      const box = sez.querySelector(".d-av-post");
+      try {
+        const r = await api("/api/blog/da-post", { settimana: D.sid, post: p.id });
+        const esito = await seguiLavoro(r.lavoro, box, { suggerimento: "Puoi cambiare pagina: ti avviso quando ha finito." });
+        location.href = `/blog/${esito.articolo}`;
+      } catch (e) { toast(e.message, 6000); }
     } else if (a === "togli") {
       if (!confirm("Tolgo questo post dalla settimana? L'articolo torna tra quelli da scegliere.")) return;
       try { await api(`/api/divulgazione/${D.sid}/${p.id}/togli`, {}); location.reload(); } catch (e) { toast(e.message, 5000); }
