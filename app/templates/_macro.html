@@ -1,6 +1,7 @@
 {% macro icon(nome) -%}
 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
 {%- if nome == 'casa' -%}<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>
+{%- elif nome == 'calendario' -%}<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>
 {%- elif nome == 'libri' -%}<path d="M4 19.5V5a2 2 0 0 1 2-2h3v18H6a2 2 0 0 1-2-1.5Z"/><path d="M9 3h4v18H9"/><path d="m14.5 4.2 3.8-1 3.2 16.5-3.8 1z"/>
 {%- elif nome == 'megafono' -%}<path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/>
 {%- elif nome == 'cerca' -%}<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>

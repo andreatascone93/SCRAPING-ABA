@@ -232,13 +232,20 @@ def piano_pulito(x) -> list[dict]:
     """Il piano editoriale: un elemento per post della settimana, in ordine di giorno.
     argomento: "" (lo sceglie Claude tra i tuoi interessi) oppure "tag|Nome", "tema|id", "ricerca|id"."""
     out = []
+    ids_serie = {x["id"] for x in serie_tutte()}
     for v in x if isinstance(x, list) else []:
-        if not isinstance(v, dict) or v.get("tipo") not in RUBRICHE:
+        if not isinstance(v, dict):
             continue
         try:
             giorno = max(0, min(6, int(v.get("giorno") or 0)))
         except (TypeError, ValueError):
             giorno = 0
+        if v.get("tipo") == "serie":
+            if str(v.get("serie") or "") in ids_serie:
+                out.append({"giorno": giorno, "tipo": "serie", "argomento": "", "serie": str(v["serie"])})
+            continue
+        if v.get("tipo") not in RUBRICHE:
+            continue
         fonte = RUBRICHE[v["tipo"]]["fonte"]
         arg = re.sub(r"\s+", " ", str(v.get("argomento") or "")).strip() if fonte in ("gruppo", "tema", "procedura") else ""
         if fonte == "gruppo" and arg and arg.split("|", 1)[0] not in ("tag", "tema", "ricerca"):
@@ -267,6 +274,230 @@ def salva_preferenze(d: dict) -> dict:
         valori["divulgazione_piano"] = piano
     impostazioni.salva(valori)
     return preferenze()
+
+
+# --------------------------------------------------------------------------- #
+# Linea editoriale lunga: serie tematiche e calendario delle settimane
+# --------------------------------------------------------------------------- #
+# Andrea (15/12): non lo stesso formato ripetuto ogni settimana, ma una linea editoriale su più settimane, con
+# serie dedicate (per esempio «Operanti verbali» nel Glossario, «Programmi di rinforzo»).
+#   serie       impostazione divulgazione_serie: [{id, nome, rubrica (il formato), descrizione, episodi: [tema]}]
+#               Ogni post di una serie porta serie/episodio: l'episodio successivo è il primo non ancora usato.
+#   calendario  impostazione divulgazione_calendario: {"AAAA-Wnn": [voci come nel piano]} per le settimane
+#               diverse dal piano fisso. Una voce del piano può essere {"tipo": "serie", "serie": id}.
+
+FORMATI_SERIE = [k for k, v in RUBRICHE.items() if v["fonte"] in ("tema", "procedura")]
+MAX_EPISODI = 60
+SETTIMANE_CALENDARIO = 10
+
+
+def _serie_pulita(x: dict) -> dict | None:
+    if not isinstance(x, dict):
+        return None
+    nome = _pulisci(x.get("nome"), 60)
+    if not nome:
+        return None
+    sid = re.sub(r"[^a-z0-9]", "", str(x.get("id") or "").lower())[:16] or uuid.uuid4().hex[:8]
+    rubrica = x.get("rubrica") if x.get("rubrica") in FORMATI_SERIE else "glossario"
+    episodi = x.get("episodi")
+    if isinstance(episodi, str):
+        episodi = episodi.splitlines()
+    episodi = [e for e in (_pulisci(re.sub(r"^\s*(\d+[.)]|[-•*])\s*", "", str(e)), 120) for e in episodi or []) if e]
+    return {"id": sid, "nome": nome, "rubrica": rubrica, "descrizione": _pulisci(x.get("descrizione"), 400),
+            "episodi": episodi[:MAX_EPISODI]}
+
+
+def serie_tutte() -> list[dict]:
+    out = []
+    for x in impostazioni.leggi().get("divulgazione_serie") or []:
+        p = _serie_pulita(x)
+        if p and p["id"] not in {y["id"] for y in out}:
+            out.append(p)
+    return out
+
+
+def serie_di(sid_serie: str) -> dict | None:
+    return next((x for x in serie_tutte() if x["id"] == sid_serie), None)
+
+
+def salva_serie(d: dict) -> dict:
+    nuova = _serie_pulita(d)
+    if not nuova:
+        raise NonSiPuo("Dai un nome alla serie.")
+    tutte = serie_tutte()
+    if any(x["id"] == nuova["id"] for x in tutte):
+        tutte = [nuova if x["id"] == nuova["id"] else x for x in tutte]
+    else:
+        tutte.append(nuova)
+    impostazioni.salva({"divulgazione_serie": tutte})
+    return nuova
+
+
+def elimina_serie(sid_serie: str) -> None:
+    impostazioni.salva({"divulgazione_serie": [x for x in serie_tutte() if x["id"] != sid_serie]})
+    s = impostazioni.leggi()      # tolgo la serie dal piano fisso e dal calendario
+    impostazioni.salva({"divulgazione_piano": piano_pulito(s.get("divulgazione_piano")),
+                        "divulgazione_calendario": {k: piano_pulito(v) for k, v in (s.get("divulgazione_calendario") or {}).items()}})
+
+
+def episodi_usati() -> dict[str, dict[int, dict]]:
+    """{serie: {episodio: {"stato", "settimana"}}} da tutti i post di tutte le settimane (anche quelli da scrivere)."""
+    out: dict[str, dict[int, dict]] = {}
+    for f in sorted(cartella().glob("*-W*.json")):
+        for x in (leggi(f.stem) or {}).get("post") or []:
+            if x.get("serie") and isinstance(x.get("episodio"), int):
+                out.setdefault(x["serie"], {})[x["episodio"]] = {"stato": x.get("stato"), "settimana": f.stem}
+    return out
+
+
+def calendario_voci(sid: str) -> list[dict] | None:
+    v = (impostazioni.leggi().get("divulgazione_calendario") or {}).get(sid)
+    return piano_pulito(v) if isinstance(v, list) else None
+
+
+def salva_calendario(sid: str, voci) -> None:
+    """Le voci di una settimana diversa dal piano fisso; None torna al piano fisso."""
+    if not _valido(sid):
+        raise NonSiPuo("Settimana non valida")
+    cal = {k: v for k, v in (impostazioni.leggi().get("divulgazione_calendario") or {}).items()
+           if _valido(k) and lunedi(k) >= lunedi(settimana_di()) - timedelta(weeks=8)}
+    if voci is None:
+        cal.pop(sid, None)
+    else:
+        pulite = piano_pulito(voci)
+        if not pulite:
+            raise NonSiPuo("La settimana deve avere almeno un post.")
+        cal[sid] = pulite
+    impostazioni.salva({"divulgazione_calendario": cal})
+
+
+def _risolvi(voci: list[dict], usati: dict[str, set[int]]) -> list[dict]:
+    """Le voci «serie» diventano la rubrica della serie con il tema dell'episodio successivo (e lo segnano usato)."""
+    out = []
+    for v in voci:
+        if v.get("tipo") != "serie":
+            out.append(dict(v))
+            continue
+        se = serie_di(v["serie"])
+        presi = usati.setdefault(v["serie"], set())
+        i = next((k for k in range(len(se["episodi"])) if k not in presi), None) if se else None
+        if i is None:
+            out.append({"giorno": v["giorno"], "tipo": se["rubrica"] if se else "glossario", "argomento": "",
+                        "serie": v["serie"], "finita": True, "serie_nome": se["nome"] if se else ""})
+            continue
+        presi.add(i)
+        out.append({"giorno": v["giorno"], "tipo": se["rubrica"], "argomento": se["episodi"][i], "serie": se["id"],
+                    "episodio": i, "serie_nome": se["nome"]})
+    return out
+
+
+def piano_di(sid: str) -> list[dict]:
+    """Le voci della settimana: quelle del calendario se è diversa dal piano fisso, sennò il piano fisso.
+    Le voci «serie» restano da risolvere (vedi _risolvi)."""
+    return calendario_voci(sid) or preferenze()["piano"]
+
+
+def piano_risolto(sid: str) -> list[dict]:
+    """Il piano della settimana con l'episodio giusto per ogni serie, tenendo conto dei post già esistenti
+    (quelli di questa settimana che hanno già la loro serie restano con il loro episodio)."""
+    usati = {k: set(v) for k, v in episodi_usati().items()}
+    voci = piano_di(sid)
+    gia = {p.get("slot"): p for p in (leggi(sid) or {}).get("post") or [] if p.get("serie")}
+    out = []
+    for i, v in enumerate(voci):
+        p = gia.get(i)
+        if v.get("tipo") == "serie" and p and p.get("serie") == v.get("serie") and isinstance(p.get("episodio"), int):
+            se = serie_di(v["serie"]) or {}
+            out.append({"giorno": v["giorno"], "tipo": p.get("rubrica") or se.get("rubrica", "glossario"),
+                        "argomento": p.get("argomento") or "", "serie": v["serie"], "episodio": p["episodio"],
+                        "serie_nome": se.get("nome", "")})
+        else:
+            out.extend(_risolvi([v], usati))
+    return out
+
+
+def descrivi_voce(v: dict) -> str:
+    if v.get("serie") and not v.get("argomento") and isinstance(v.get("episodio"), int):
+        se = serie_di(v["serie"]) or {}
+        eps = se.get("episodi") or []
+        v = {**v, "argomento": eps[v["episodio"]] if v["episodio"] < len(eps) else "", "serie_nome": se.get("nome", "")}
+    if v.get("serie"):
+        if v.get("finita"):
+            return f"{v.get('serie_nome') or 'Serie'}: episodi finiti"
+        return f"{v.get('serie_nome')} · ep. {v['episodio'] + 1}: {v['argomento']}"
+    r = RUBRICHE.get(v.get("tipo")) or RUBRICHE["singolo"]
+    nome = TIPI_SLOT.get(v.get("tipo"), r["nome"])
+    arg = v.get("argomento") or ""
+    if arg and "|" in arg:
+        arg = arg.split("|", 1)[1]
+    return f"{nome}: {arg}" if arg else nome
+
+
+def calendario(settimane_avanti: int = SETTIMANE_CALENDARIO) -> list[dict]:
+    """Le prossime settimane: cosa esce ogni giorno, con gli episodi delle serie previsti in ordine."""
+    usati = {k: set(v) for k, v in episodi_usati().items()}
+    oggi = settimana_di()
+    out = []
+    for k in range(settimane_avanti):
+        sid = settimana_di(lunedi(oggi) + timedelta(weeks=k))
+        sett = leggi(sid)
+        if sett and sett.get("post"):
+            voci = [{"giorno": p.get("giorno"), "testo": descrivi_voce(
+                        {**p, "tipo": rubrica_di(p), "serie_nome": (serie_di(p["serie"]) or {}).get("nome", "")}
+                        if p.get("serie") else {"tipo": rubrica_di(p), "argomento": ""})
+                     + (f" ({p['articolo']['titolo'][:60]})" if p.get("stato") not in ("da_scrivere", "da_scegliere")
+                        and not p.get("serie") and p["articolo"].get("titolo") else ""),
+                     "stato": p.get("stato")} for p in sett["post"] if p.get("giorno") is not None]
+        else:
+            voci = [{"giorno": v["giorno"], "testo": descrivi_voce(v), "stato": ""} for v in _risolvi(piano_di(sid), usati)]
+        for v in voci:
+            d = data_slot(sid, v["giorno"])
+            v["quando"] = f"{GIORNI[v['giorno']][:3].capitalize()} {d.day}/{d.month}"
+        out.append({"id": sid, "etichetta": etichetta_settimana(sid), "preparata": bool(sett and sett.get("post")),
+                    "personalizzata": calendario_voci(sid) is not None, "voci": voci, "piano": piano_di(sid)})
+    return out
+
+
+def stato_serie() -> list[dict]:
+    usati = episodi_usati()
+    out = []
+    for se in serie_tutte():
+        u = usati.get(se["id"], {})
+        out.append({**se, "formato": RUBRICHE[se["rubrica"]]["nome"],
+                    "stati": [(u.get(i) or {}).get("stato") or "" for i in range(len(se["episodi"]))],
+                    "pubblicati": sum((u.get(i) or {}).get("stato") == "pubblicato" for i in range(len(se["episodi"])))})
+    return out
+
+
+def proponi_episodi(d: dict, avanzamento=None) -> dict:
+    """Claude (Opus) propone l'ordine degli episodi di una serie, partendo dalle slide del master se ci sono."""
+    se = _serie_pulita({**d, "nome": d.get("nome") or "Serie"})
+    motore = _motore()
+    if avanzamento:
+        avanzamento(0.2, f"{motore.nome} (Opus) progetta gli episodi della serie…")
+    r = RUBRICHE[se["rubrica"]]
+    quanti = max(4, min(20, int(d.get("quanti") or 8)))
+    prompt = (
+        "FORMATO_JSON_DIVULGA_SERIE. Andrea, analista del comportamento in formazione, progetta per il suo profilo "
+        f"Instagram divulgativo (pubblico: {preferenze()['pubblico']}) una serie di caroselli: «{se['nome']}», nel "
+        f"formato «{r['nome']}» ({r['descrizione']})."
+        + (f" Descrizione della serie: {se['descrizione']}." if se["descrizione"] else "")
+        + (" Episodi già previsti (tienili, nello stesso ordine, e completa la serie): " + "; ".join(se["episodi"]) + "."
+           if se["episodi"] else "")
+        + f" Proponi da {quanti - 2} a {quanti} episodi in un ordine didattico: dai concetti di base a quelli che "
+        "li presuppongono, ogni episodio un solo concetto, con il termine tecnico corretto (in italiano, con "
+        "l'inglese tra parentesi quando nel campo si usa quello, per esempio «Tatto (tact)»). Niente episodi "
+        "doppi o troppo generici."
+        + master.blocco_prompt(" ".join([se["nome"], se["descrizione"], *se["episodi"]]))
+        + "\nRispondi SOLO con un oggetto JSON valido: {\"episodi\": [\"tema dell'episodio, al massimo 8 parole\"], "
+          "\"descrizione\": \"la serie in una frase\"}")
+    dati = _chiedi(motore, prompt, 600, f"divulgazione · episodi della serie · {se['nome'][:40]}")
+    episodi = [_pulisci(e, 120) for e in dati.get("episodi") or [] if str(e).strip()][:MAX_EPISODI]
+    if not episodi:
+        raise ErroreMotore("altro", "Claude non ha proposto episodi: riprova.", str(dati)[:300])
+    if avanzamento:
+        avanzamento(1, "Fatto")
+    return {"episodi": episodi, "descrizione": _pulisci(dati.get("descrizione"), 400)}
 
 
 def spec_argomento(arg: str) -> dict | None:
@@ -870,9 +1101,12 @@ def _numera(s: dict, post: dict) -> None:
     """Numero progressivo della rubrica (N°), contando tutte le settimane."""
     if post.get("numero") or post.get("stato") in ("da_scegliere", "da_scrivere"):
         return
+    if post.get("serie") and isinstance(post.get("episodio"), int):
+        post["numero"] = post["episodio"] + 1
+        return
     rubrica = rubrica_di(post)
     altri = [x for f in cartella().glob("*-W*.json") if f.stem != s["id"] for x in (leggi(f.stem) or {}).get("post") or []]
-    massimo = max([0, *(x.get("numero") or 0 for x in [*altri, *s["post"]] if rubrica_di(x) == rubrica)])
+    massimo = max([0, *(x.get("numero") or 0 for x in [*altri, *s["post"]] if rubrica_di(x) == rubrica and not x.get("serie"))])
     post["numero"] = massimo + 1
 
 
@@ -896,7 +1130,7 @@ def _metti(sid: str, post: dict, slot: int | None, sostituisci: str | None = Non
             post["colore"] = next((c for c in COLORI if c not in presi), COLORI[len(s["post"]) % len(COLORI)])
         if slot is not None:
             post["slot"] = slot
-            piano = preferenze()["piano"]
+            piano = piano_di(sid)
             if slot < len(piano):
                 post["giorno"] = piano[slot]["giorno"]
         _numera(s, post)
@@ -964,7 +1198,7 @@ def prepara(sid: str | None = None, avanzamento=None, solo_da_scrivere: bool = F
     articoli scelti da Andrea e quelli aggiunti a mano restano. `solo_da_scrivere`: scrive solo i post ancora
     vuoti («Scrivi tutti i post»), le bozze restano come sono."""
     sid = sid or settimana_di()
-    piano = preferenze()["piano"]
+    piano = piano_risolto(sid)
     with _blocco:
         vecchia = leggi(sid) or {}
         vecchi = vecchia.get("post") or []
@@ -1041,6 +1275,8 @@ def prepara(sid: str | None = None, avanzamento=None, solo_da_scrivere: bool = F
                     post["perche"] = ("Argomento del piano editoriale" if spec_argomento(piano[i]["argomento"]) else
                                       "Una raccolta dei tuoi interessi che non raccontavi da un po'.")
             post["slot"], post["giorno"] = i, piano[i]["giorno"]
+            if isinstance(piano[i].get("episodio"), int):
+                post["serie"], post["episodio"] = piano[i]["serie"], piano[i]["episodio"]
             nuovi[i] = post
         if len(nuovi) == len(segnaposti) and not segnaposti:
             e = next((t for t in testi if isinstance(t, Exception)), None)
@@ -1072,6 +1308,7 @@ def prepara(sid: str | None = None, avanzamento=None, solo_da_scrivere: bool = F
 def _da_scrivere(slot: int, v: dict, colore: str) -> dict:
     return {"id": uuid.uuid4().hex[:8], "slot": slot, "giorno": v["giorno"], "tipo": "slot", "stato": "da_scrivere",
             "rubrica": v["tipo"], "argomento": v.get("argomento") or "", "colore": colore, "creato": _ora(),
+            **({"serie": v["serie"], "episodio": v["episodio"]} if isinstance(v.get("episodio"), int) else {}),
             "articolo": {"fonte": "", "titolo": "", "autori": []},
             "gancio": "", "sottotitolo": "", "slide": [], "in_pratica": "", "didascalia": "", "hashtag": []}
 
@@ -1079,7 +1316,7 @@ def _da_scrivere(slot: int, v: dict, colore: str) -> dict:
 def imposta(sid: str | None = None) -> dict:
     """Mette nella settimana un post vuoto per ogni voce del piano che non ha ancora il suo post. Non usa Claude."""
     sid = sid or settimana_di()
-    piano = preferenze()["piano"]
+    piano = piano_risolto(sid)
     with _blocco:
         vecchia = leggi(sid) or {}
         vecchi = vecchia.get("post") or []
@@ -1150,6 +1387,8 @@ def scrivi_slot(sid: str, pid: str, scelta: dict, avanzamento=None) -> dict:
         s = leggi(sid)
         vecchio = _trova(s, pid)
         post.update({k: vecchio.get(k) for k in ("id", "slot", "giorno")})
+        if vecchio.get("serie"):
+            post.update({"serie": vecchio["serie"], "episodio": vecchio.get("episodio")})
         s["post"] = [post if x["id"] == pid else x for x in s["post"]]
         _numera(s, post)
         if usato:
@@ -1442,7 +1681,7 @@ def crea_router(pagina, lavoro, solo_mac):
         return JSONResponse({"errore": str(e)}, status_code=400)
 
     @r.get("/divulgazione", response_class=HTMLResponse)
-    def pagina_divulgazione(request: Request, s: str = ""):
+    def pagina_divulgazione(request: Request, s: str = "", linea: str = ""):
         sid = s if _valido(s) else settimana_di()
         sett = leggi(sid)
         elenco = settimane()
@@ -1456,6 +1695,11 @@ def crea_router(pagina, lavoro, solo_mac):
             p["citazione"] = citazione(p["articolo"])
             p["rubrica"] = rubrica_di(p)
             p["rubrica_nome"] = RUBRICHE[p["rubrica"]]["nome"]
+            if p.get("serie"):
+                se = serie_di(p["serie"])
+                p["serie_nome"] = se["nome"] if se else p.get("serie_nome", "")
+                if p["serie_nome"]:
+                    p["rubrica_nome"] = f"{p['rubrica_nome']} · {p['serie_nome']}"
             p.setdefault("layout", RUBRICHE[p["rubrica"]]["layout"])
             if p["layout"] not in LAYOUT:
                 p["layout"] = "postit" if p["layout"] == "scheda" else "riquadro"
@@ -1467,7 +1711,9 @@ def crea_router(pagina, lavoro, solo_mac):
                       pref=preferenze(), colori=COLORI, master=master.stato(), lavoro_in_corso=in_corso.get(sid), gruppi=gruppi_disponibili(),
                       giorni=GIORNI, tipi=TIPI_SLOT, rubriche=RUBRICHE, layout=LAYOUT,
                       fonti_rubriche={k: v["fonte"] for k, v in RUBRICHE.items()},
-                      candidati=(sett or {}).get("candidati") or [], approfondimenti=_approfondimenti())
+                      candidati=(sett or {}).get("candidati") or [], approfondimenti=_approfondimenti(),
+                      serie=stato_serie(), calendario=calendario(), formati_serie=FORMATI_SERIE,
+                      rubriche_nomi={k: v["nome"] for k, v in RUBRICHE.items()}, linea_aperta=linea == "1")
 
     @r.post("/api/divulgazione/prepara")
     async def avvia(request: Request):
@@ -1487,6 +1733,32 @@ def crea_router(pagina, lavoro, solo_mac):
                 in_corso.pop(sid, None)
         in_corso[sid] = jid = lavoro(esegui, ia_info=info_attivita(f"Post Instagram della settimana {etichetta_settimana(sid)}"))
         return {"lavoro": jid}
+
+    @r.post("/api/divulgazione/serie")
+    async def serie_salva(request: Request):
+        try:
+            return salva_serie(await request.json())
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/divulgazione/serie/{sid_serie}/elimina")
+    def serie_elimina(sid_serie: str):
+        elimina_serie(sid_serie)
+        return {"ok": True}
+
+    @r.post("/api/divulgazione/serie-proponi")
+    async def serie_proponi(request: Request):
+        d = await request.json()
+        return {"lavoro": lavoro(proponi_episodi, d, ia_info=info_attivita("Episodi di una serie Instagram"))}
+
+    @r.post("/api/divulgazione/calendario")
+    async def calendario_salva(request: Request):
+        d = await request.json()
+        try:
+            salva_calendario(str(d.get("settimana") or ""), d.get("piano"))
+        except NonSiPuo as e:
+            return errore(e)
+        return {"ok": True}
 
     @r.post("/api/divulgazione/imposta")
     async def imposta_settimana(request: Request):
