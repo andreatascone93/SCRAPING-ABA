@@ -1,0 +1,638 @@
+"""Bozze e banco del post (sezione Divulgazione).
+
+Le bozze sono i post senza data: quelli che Andrea toglie da una settimana per rifinirli con calma, le varianti,
+le idee ancora da scrivere, le serie preparate fuori dall'app. Hanno la stessa forma di una settimana
+(dati/divulgazione/bozze.json, id «bozze»): così ogni azione sui post di divulgazione.py (correggere, chiedere una
+modifica, riscrivere, salvare le immagini) funziona uguale nelle bozze e nelle settimane.
+
+- «Sposta nelle bozze»: il post lascia la settimana; al suo posto torna il riquadro vuoto del piano.
+- «Programma»: dalle bozze a una settimana, al posto di un riquadro (o di un post, che va nelle bozze) o in più.
+  Il N° della rubrica lo prende lì (le serie hanno quello dell'episodio).
+- «Crea una variante»: una copia nelle bozze, per provare un'altra strada senza toccare l'originale.
+- Cestino: i post tolti restano 30 giorni (dati/divulgazione/cestino.json) e si rimettono nelle bozze.
+- Ritagli: slide o pezzi di testo messi da parte per riusarli in un altro post (dati/divulgazione/ritagli.json).
+- Banco del post (/divulgazione/post/{settimana o bozze}/{id}): un post solo, con le fonti, le slide grandi e le
+  azioni sulla singola slide (riscrivi solo questa, blocca, sposta, duplica, ai ritagli), le versioni precedenti.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import shutil
+import uuid
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+
+import divulgazione as dv
+import impostazioni
+import libreria as lib
+from divulgazione import BOZZE, CESTINO, NonSiPuo
+from motori import ErroreMotore
+
+GIORNI_CESTINO = 30
+MAX_RITAGLI = 200
+SETTIMANE_PROGRAMMA = 8
+STATI_BOZZE = {"idea": "Idea", "bozza": "Da rivedere", "approvato": "Pronto", "pubblicato": "Pubblicato"}
+
+
+def _vuoto(sid: str) -> dict:
+    return {"id": sid, "creata": dv._ora(), "post": [], "candidati": [], "errori": []}
+
+
+def bozze() -> dict:
+    return dv.leggi(BOZZE) or _vuoto(BOZZE)
+
+
+def cestino() -> dict:
+    return dv.leggi(CESTINO) or _vuoto(CESTINO)
+
+
+def svuota_cestino_vecchio() -> int:
+    """Toglie dal cestino i post che ci stanno da più di 30 giorni."""
+    with dv._blocco:
+        c = dv.leggi(CESTINO)
+        if not c:
+            return 0
+        tenuti = [p for p in c["post"] if not dv._piu_vecchio_di(p.get("cestinato_il"), GIORNI_CESTINO * 24 * 60)]
+        tolti = len(c["post"]) - len(tenuti)
+        if tolti:
+            c["post"] = tenuti
+            dv._scrivi(c)
+    return tolti
+
+
+def _per_le_bozze(p: dict, da: str = "") -> dict:
+    """Il post come sta nelle bozze: senza giorno né posto nel piano; il N° lo riprende quando lo programmi
+    (lo tengono le serie e i post importati, che hanno il numero dell'episodio)."""
+    p = copy.deepcopy(p)
+    for k in ("slot", "giorno", "quando", "cestinato_il", "cestinato_da"):
+        p.pop(k, None)
+    if not p.get("serie") and not p.get("importato") and p.get("numero"):
+        p["numero_era"] = p.pop("numero")       # se torna in calendario e il numero è ancora libero, lo riprende
+    if dv._valido(da):
+        p["da_settimana"] = da
+    if p.get("stato") == "pubblicato":
+        p["stato"] = "approvato"
+    return p
+
+
+def _numero_preso(s: dict, rubrica: str, numero: int, tranne: str) -> bool:
+    """C'è già un post della rubrica con quel N°, in questa settimana (`s`, non ancora salvata) o in un'altra?"""
+    altri = [x for sid in dv._file_con_post(con_bozze=False) if sid != s["id"] for x in (dv.leggi(sid) or {}).get("post") or []]
+    return any(x.get("numero") == numero and x["id"] != tranne and dv.rubrica_di(x) == rubrica and not x.get("serie")
+               for x in [*altri, *s["post"]])
+
+
+def _scheda_posto(sid: str, p: dict) -> dict:
+    """Un posto di una settimana, per il menu «Programma»."""
+    vuoto = p.get("stato") in ("da_scrivere", "da_scegliere")
+    if p.get("stato") == "da_scegliere":
+        testo = "Articoli che scegli tu"
+    elif vuoto:
+        testo = dv.descrivi_voce({"tipo": dv.rubrica_di(p), "argomento": p.get("argomento") or "",
+                                  **({"serie": p["serie"], "episodio": p.get("episodio")} if p.get("serie") else {})})
+    else:
+        testo = f"{dv.RUBRICHE[dv.rubrica_di(p)]['nome']}: {(p.get('gancio') or p['articolo'].get('titolo') or '')[:70]}"
+    return {"id": p["id"], "slot": p.get("slot"), "quando": _quando(sid, p.get("giorno")), "testo": testo,
+            "vuoto": vuoto, "pubblicato": p.get("stato") == "pubblicato"}
+
+
+def _quando(sid: str, giorno) -> str:
+    if not isinstance(giorno, int):
+        return "Fuori piano"
+    d = dv.data_slot(sid, giorno)
+    return f"{dv.GIORNI[giorno][:3].capitalize()} {d.day}/{d.month}"
+
+
+def settimane_per_programmare(n: int = SETTIMANE_PROGRAMMA) -> list[dict]:
+    """Questa settimana e le prossime, con i loro posti (o quelli del piano, se non è ancora preparata)."""
+    oggi = dv.settimana_di()
+    out = []
+    for k in range(n):
+        sid = dv.settimana_di(dv.lunedi(oggi) + timedelta(weeks=k))
+        s = dv.leggi(sid)
+        if s and s.get("post"):
+            posti = [_scheda_posto(sid, p) for p in s["post"]]
+        else:
+            posti = [{"id": "", "slot": i, "quando": _quando(sid, v["giorno"]), "testo": dv.descrivi_voce(v),
+                      "vuoto": True, "pubblicato": False} for i, v in enumerate(dv.piano_risolto(sid))]
+        out.append({"id": sid, "etichetta": dv.etichetta_settimana(sid), "preparata": bool(s and s.get("post")),
+                    "posti": posti})
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# Spostare i post
+# --------------------------------------------------------------------------- #
+
+def sposta_in_bozze(sid: str, pid: str) -> dict:
+    """Dalla settimana alle bozze. Se il post aveva un posto nel piano, lì torna il riquadro vuoto."""
+    if not dv._valido(sid):
+        raise NonSiPuo("Settimana non valida")
+    with dv._blocco:
+        s = dv.leggi(sid)
+        if not s:
+            raise NonSiPuo("Settimana non trovata")
+        p = dv._trova(s, pid)
+        if p.get("stato") in ("da_scrivere", "da_scegliere"):
+            raise NonSiPuo("Questo post è ancora vuoto: non c'è niente da mettere da parte.")
+        if p.get("stato") == "pubblicato":
+            raise NonSiPuo("Questo post è già pubblicato e resta nella sua settimana: per riusarlo crea una variante.")
+        b = bozze()
+        b["post"].insert(0, _per_le_bozze(p, sid))
+        dv._scrivi(b)
+        i = [x["id"] for x in s["post"]].index(pid)
+        s["post"].pop(i)
+        dv._scrivi(s)
+        nuovo = None
+        if p.get("slot") is not None:
+            piano = dv.piano_risolto(sid)          # l'episodio messo nelle bozze conta come già preso
+            if p["slot"] < len(piano) and not any(x.get("slot") == p["slot"] for x in s["post"]):
+                v = piano[p["slot"]]
+                nuovo = (dv._segnaposto(p["slot"], v["giorno"], p.get("colore") or "lilla") if v["tipo"] == "scelti"
+                         else dv._da_scrivere(p["slot"], v, p.get("colore") or "lilla"))
+                s["post"].insert(i, nuovo)
+                dv._scrivi(s)
+    return {"post": pid, "posto": nuovo["id"] if nuovo else None}
+
+
+def programma(pid: str, sid: str, al_posto_di: str | None = None, slot: int | None = None,
+              giorno: int | None = None) -> dict:
+    """Dalle bozze alla settimana `sid`: al posto di un riquadro o di un post (che va nelle bozze), al posto `slot`
+    del piano (la settimana si prepara da sola, senza Claude), oppure in più, fuori piano, nel giorno scelto."""
+    if not dv._valido(sid):
+        raise NonSiPuo("Scegli una settimana.")
+    if slot is not None and not al_posto_di:
+        s = dv.leggi(sid)
+        if not s or not any(x.get("slot") == slot for x in s.get("post") or []):
+            try:
+                dv.imposta(sid)
+            except NonSiPuo:
+                pass
+        s = dv.leggi(sid) or {}
+        posto = next((x for x in s.get("post") or [] if x.get("slot") == slot), None)
+        if not posto:
+            raise NonSiPuo("Quel posto del piano non c'è più: ricarica la pagina.")
+        al_posto_di = posto["id"]
+    with dv._blocco:
+        b = bozze()
+        p = dv._trova(b, pid)
+        s = dv.leggi(sid) or _vuoto(sid)
+        post = copy.deepcopy(p)
+        post.pop("da_settimana", None)
+        if post.get("stato") == "idea":                  # un'idea diventa un riquadro da scrivere in quel giorno
+            post["stato"], post["tipo"] = "da_scrivere", "slot"
+        messo_da_parte = None
+        if al_posto_di:
+            vecchio = dv._trova(s, al_posto_di)
+            if vecchio.get("stato") == "pubblicato":
+                raise NonSiPuo("Quel post è già pubblicato: scegli un altro posto.")
+            post["slot"], post["giorno"] = vecchio.get("slot"), vecchio.get("giorno")
+            if vecchio.get("stato") not in ("da_scrivere", "da_scegliere"):
+                messo_da_parte = _per_le_bozze(vecchio, sid)
+            s["post"] = [post if x["id"] == al_posto_di else x for x in s["post"]]
+        else:
+            post["slot"] = None
+            post["giorno"] = giorno if isinstance(giorno, int) and 0 <= giorno <= 6 else None
+            s["post"].append(post)
+        era = post.pop("numero_era", None)
+        if not post.get("serie") and not post.get("importato"):
+            post.pop("numero", None)
+            if era and not _numero_preso(s, dv.rubrica_di(post), era, pid):
+                post["numero"] = era
+        dv._numera(s, post)
+        b["post"] = ([messo_da_parte] if messo_da_parte else []) + [x for x in b["post"] if x["id"] != pid]
+        dv._scrivi(s)
+        dv._scrivi(b)
+    return {"settimana": sid, "post": pid, "messo_da_parte": messo_da_parte["id"] if messo_da_parte else None}
+
+
+def variante(sid: str, pid: str) -> dict:
+    """Una copia del post nelle bozze, per provare un'altra strada senza toccare l'originale."""
+    if not dv.modificabile(sid):
+        raise NonSiPuo("Post non trovato")
+    with dv._blocco:
+        s = dv.leggi(sid)
+        if not s:
+            raise NonSiPuo("Post non trovato")
+        p = dv._trova(s, pid)
+        if p.get("stato") in ("da_scrivere", "da_scegliere"):
+            raise NonSiPuo("Questo post è ancora vuoto.")
+        copia = _per_le_bozze(p, sid)
+        for k in ("versioni", "revisioni", "approvato_il", "pubblicato_il", "bozza_il", "modificato", "importato"):
+            copia.pop(k, None)
+        copia.update({"id": uuid.uuid4().hex[:8], "creato": dv._ora(),
+                      "stato": "idea" if p.get("stato") == "idea" else "bozza",
+                      "variante_di": {"sid": sid, "pid": pid, "gancio": (p.get("gancio") or p.get("appunto") or "")[:90]}})
+        b = s if sid == BOZZE else bozze()
+        posizione = [x["id"] for x in b["post"]].index(pid) + 1 if sid == BOZZE else 0
+        b["post"].insert(posizione, copia)
+        dv._scrivi(b)
+    return {"post": copia["id"]}
+
+
+def ripristina(pid: str) -> dict:
+    """Dal cestino alle bozze."""
+    with dv._blocco:
+        c = cestino()
+        p = dv._trova(c, pid)
+        c["post"] = [x for x in c["post"] if x["id"] != pid]
+        b = bozze()
+        nuovo = _per_le_bozze(p, p.get("cestinato_da") or "")
+        if any(x["id"] == nuovo["id"] for x in b["post"]):
+            nuovo["id"] = uuid.uuid4().hex[:8]
+        b["post"].insert(0, nuovo)
+        dv._scrivi(b)
+        dv._scrivi(c)
+    return {"post": nuovo["id"]}
+
+
+def nuova_idea(d: dict) -> dict:
+    """Un post ancora da scrivere, nelle bozze: cosa vuoi dire, rubrica, tema, articoli, indicazioni per Claude."""
+    rub = d.get("rubrica") if d.get("rubrica") in dv.RUBRICHE else "singolo"
+    appunto = dv._pulisci(d.get("appunto"), 600)
+    argomento = dv._pulisci(d.get("argomento"), 120)
+    uids = [u for u in dict.fromkeys(str(x) for x in d.get("uids") or []) if lib.articolo(u)][:dv.MAX_DEL_GRUPPO]
+    if not (appunto or argomento or uids):
+        raise NonSiPuo("Scrivi almeno cosa vuoi dire, un tema o un articolo.")
+    with dv._blocco:
+        b = bozze()
+        presi = {x.get("colore") for x in b["post"][:5]}
+        p = {"id": uuid.uuid4().hex[:8], "stato": "idea", "tipo": "slot", "rubrica": rub, "argomento": argomento,
+             "appunto": appunto, "indicazioni": dv._pulisci(d.get("indicazioni"), 600), "uids": uids,
+             "colore": next((c for c in dv.COLORI if c not in presi), dv.COLORI[0]), "creato": dv._ora(),
+             "layout": dv.RUBRICHE[rub]["layout"], "articolo": {"fonte": "", "titolo": "", "autori": []},
+             "gancio": "", "sottotitolo": "", "slide": [], "in_pratica": "", "didascalia": "", "hashtag": []}
+        b["post"].insert(0, p)
+        dv._scrivi(b)
+    return {"post": p["id"]}
+
+
+def migra_importati() -> int:
+    """Una volta sola: i post preparati fuori dall'app e messi «fuori piano» in una settimana (campo «importato»)
+    passano nelle bozze, dove Andrea li voleva. Prima copia la settimana in dati/divulgazione/backup/."""
+    if impostazioni.leggi().get("divulgazione_bozze_migrate"):
+        return 0
+    n = 0
+    with dv._blocco:
+        b = bozze()
+        for sid in dv._file_con_post(con_bozze=False):
+            s = dv.leggi(sid) or {}
+            via = [p for p in s.get("post") or [] if p.get("importato") and p.get("slot") is None
+                   and p.get("stato") in ("bozza", "approvato")]
+            if not via:
+                continue
+            cartella = dv.cartella() / "backup"
+            cartella.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(dv._file(sid), cartella / f"{sid}-prima-delle-bozze.json")
+            s["post"] = [p for p in s["post"] if p not in via]
+            b["post"].extend(_per_le_bozze(p, sid) for p in via)
+            dv._scrivi(s)
+            n += len(via)
+        if n:
+            dv._scrivi(b)
+    impostazioni.salva({"divulgazione_bozze_migrate": True})
+    return n
+
+
+# --------------------------------------------------------------------------- #
+# Ritagli: slide e pezzi di testo da riusare
+# --------------------------------------------------------------------------- #
+
+def _file_ritagli():
+    return dv.cartella() / "ritagli.json"
+
+
+def ritagli() -> list[dict]:
+    try:
+        return json.loads(_file_ritagli().read_text(encoding="utf-8")).get("ritagli") or []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def _salva_ritagli(voci: list[dict]) -> None:
+    dv.cartella().mkdir(parents=True, exist_ok=True)
+    tmp = _file_ritagli().with_suffix(".tmp")
+    tmp.write_text(json.dumps({"ritagli": voci[:MAX_RITAGLI]}, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(_file_ritagli())
+
+
+def ritaglia(sid: str, pid: str, indice: int | None = None, testo: str = "") -> dict:
+    """Mette da parte una slide (indice tra le slide di testo) o un pezzo di testo del post."""
+    s = dv.leggi(sid) if dv.modificabile(sid) else None
+    if not s:
+        raise NonSiPuo("Post non trovato")
+    p = dv._trova(s, pid)
+    voce = {"id": uuid.uuid4().hex[:8], "creato": dv._ora(),
+            "da": {"sid": sid, "pid": pid, "gancio": (p.get("gancio") or p.get("appunto") or "")[:90]}}
+    if indice is not None:
+        try:
+            sl = p["slide"][int(indice)]
+        except (IndexError, ValueError, TypeError):
+            raise NonSiPuo("Slide non trovata")
+        voce.update(tipo="slide", slide={k: v for k, v in dv._slide_pulita(sl).items() if k != "bloccata"})
+    else:
+        testo = str(testo or "").strip()[:600]
+        if not testo:
+            raise NonSiPuo("Seleziona prima il testo da mettere da parte.")
+        voce.update(tipo="testo", testo=testo)
+    with dv._blocco:
+        _salva_ritagli([voce, *ritagli()])
+    return voce
+
+
+def togli_ritaglio(rid: str) -> None:
+    with dv._blocco:
+        _salva_ritagli([x for x in ritagli() if x["id"] != rid])
+
+
+def usa_ritaglio(sid: str, pid: str, rid: str, dopo: int | None = None) -> dict:
+    """Inserisce il ritaglio come slide nel post, dopo la slide `dopo` (in fondo se manca). Il ritaglio resta."""
+    voce = next((x for x in ritagli() if x["id"] == rid), None)
+    if not voce:
+        raise NonSiPuo("Ritaglio non trovato")
+    nuova = dict(voce["slide"]) if voce.get("tipo") == "slide" else {"titolo": "", "testo": voce.get("testo", "")[:420]}
+    if not dv.modificabile(sid):
+        raise NonSiPuo("Post non trovato")
+    with dv._blocco:
+        s = dv.leggi(sid)
+        p = dv._trova(s, pid)
+        if p.get("stato") in dv.VUOTI:
+            raise NonSiPuo("Questo post non ha ancora le slide: fallo scrivere prima.")
+        if len(p.get("slide") or []) >= 8:
+            raise NonSiPuo("Il post ha già 8 slide di testo: togline una prima.")
+        dv._versione(p, "Prima di inserire un ritaglio", "mano")
+        pos = len(p["slide"]) if dopo is None else max(0, min(int(dopo) + 1, len(p["slide"])))
+        p["slide"].insert(pos, dv._slide_pulita(nuova))
+        p["modificato"] = dv._ora()
+        dv._scrivi(s)
+    return {"post": pid, "posizione": pos}
+
+
+# --------------------------------------------------------------------------- #
+# Banco del post: una slide sola, le versioni
+# --------------------------------------------------------------------------- #
+
+def _fonti_brevi(p: dict) -> str:
+    """Le fonti del post in poche righe (abstract compresi), perché Claude riscriva una slide senza inventare."""
+    if p.get("tipo") == "gruppo":
+        righe = [f"[{i}] {dv.citazione(a)}" for i, a in enumerate(p.get("articoli") or [], 1)]
+        return "FONTI DEL POST (numerate come nei rimandi)\n" + "\n".join(righe) + "\n\n" if righe else ""
+    art = p.get("articolo") or {}
+    if not art.get("titolo"):
+        return ""
+    a = lib.articolo(art["uid"]) if art.get("uid") else None
+    abstract = (a or {}).get("abstract") or art.get("abstract") or ""
+    if abstract:
+        return f"FONTE DEL POST\n{dv.citazione(art)}\nAbstract: {abstract[:2500]}\n\n"
+    try:                                     # senza abstract: l'inizio del testo dell'articolo
+        testo, _ = dv._materiale({**art, "abstract": ""})
+    except Exception:
+        testo = ""
+    return f"FONTE DEL POST\n{dv.citazione(art)}\n" + (f"Dall'articolo:\n{testo[:8000]}\n" if testo else "") + "\n"
+
+
+def riscrivi_slide(sid: str, pid: str, indice: int, richiesta: str = "", avanzamento=None) -> dict:
+    """Claude riscrive una sola slide di testo, lasciando le altre come sono."""
+    s = dv.leggi(sid) if dv.modificabile(sid) else None
+    if not s:
+        raise NonSiPuo("Post non trovato")
+    p = dv._trova(s, pid)
+    slide = p.get("slide") or []
+    if not 0 <= indice < len(slide):
+        raise NonSiPuo("Slide non trovata")
+    if slide[indice].get("bloccata"):
+        raise NonSiPuo("Questa slide è bloccata: sbloccala per farla riscrivere.")
+    richiesta = dv._pulisci(richiesta, 600)
+    motore = dv._motore()
+    if avanzamento:
+        avanzamento(0.2, f"{motore.nome} (Opus) riscrive la slide {indice + 2}…")
+    attuale = {k: p.get(k) for k in dv.CAMPI_TESTO if k != "didascalia"}
+    n_fonti = len(p.get("articoli") or [])
+    prompt = (
+        "<documento>\n" + json.dumps(attuale, ensure_ascii=False, indent=1) + "\n</documento>\n\n" + _fonti_brevi(p)
+        + "FORMATO_JSON_DIVULGA_SLIDE. Questo è un carosello Instagram del profilo di Andrea, analista del comportamento "
+        f"in formazione (pubblico: {dv.preferenze()['pubblico']}). Riscrivi SOLO la slide di testo numero {indice + 1} "
+        f"dell'elenco «slide» (titolo attuale: «{slide[indice].get('titolo') or 'senza titolo'}»). "
+        + (f"Andrea chiede: «{richiesta}». " if richiesta else
+           "Rendila più chiara, concreta e scorrevole, senza cambiarne il contenuto. ")
+        + "Le altre slide restano come sono: la nuova deve legarsi a quella prima e a quella dopo, senza ripeterle. "
+        "Non aggiungere fatti, numeri o studi che non siano già nel carosello o nelle fonti qui sopra."
+        + (f" I rimandi alle fonti tra parentesi quadre vanno da [1] a [{n_fonti}]." if n_fonti else "")
+        + dv.REGOLE
+        + "\nFORMATO\nRispondi SOLO con un oggetto JSON valido: {\"titolo\": titolo informativo (al massimo 60 "
+        "caratteri), \"testo\": il testo della slide (al massimo 380 caratteri)}")
+    dati = dv._chiedi(motore, prompt, 420, f"divulgazione · una slide · {(p.get('gancio') or '')[:40]}")
+    testo = dv._rinumera(str(dati.get("testo") or ""), {i: i for i in range(1, n_fonti + 1)})   # rimandi inventati: via
+    nuova = dv._slide_pulita({"titolo": dati.get("titolo"), "testo": testo, "visivo": slide[indice].get("visivo")})
+    if not nuova["testo"]:
+        raise ErroreMotore("altro", "Claude non ha riscritto la slide nel formato atteso: riprova.", str(dati)[:500])
+    with dv._blocco:
+        s = dv.leggi(sid)
+        p = dv._trova(s, pid)
+        if indice >= len(p.get("slide") or []):
+            raise NonSiPuo("Le slide sono cambiate nel frattempo: riprova.")
+        dv._versione(p, f"Prima di riscrivere la slide {indice + 2}")
+        p["slide"][indice] = nuova
+        p["revisioni"] = [*(p.get("revisioni") or []),
+                          {"richiesta": f"Slide {indice + 2}: {richiesta or 'riscritta più chiara'}", "il": dv._ora()}][-10:]
+        p["modificato"] = dv._ora()
+        if p.get("stato") == "approvato":
+            p["stato"] = "bozza"
+        dv._scrivi(s)
+    if avanzamento:
+        avanzamento(1, "Fatto")
+    return {"settimana": sid, "post": pid}
+
+
+def torna_a_versione(sid: str, pid: str, k: int) -> dict:
+    if not dv.modificabile(sid):
+        raise NonSiPuo("Post non trovato")
+    with dv._blocco:
+        s = dv.leggi(sid)
+        p = dv._trova(s, pid)
+        vers = p.get("versioni") or []
+        if not 0 <= k < len(vers):
+            raise NonSiPuo("Versione non trovata")
+        v = vers[k]
+        dv._versione(p, "Prima di tornare a una versione precedente", "ripristino")
+        p.update(copy.deepcopy(v["testo"]))
+        p["modificato"] = dv._ora()
+        dv._scrivi(s)
+    return p
+
+
+# --------------------------------------------------------------------------- #
+# Pagine e API (incluse da server.py)
+# --------------------------------------------------------------------------- #
+
+def _titoli(uids: list[str]) -> list[dict]:
+    out = []
+    for u in uids or []:
+        a = lib.articolo(u)
+        if a:
+            out.append({"uid": u, "titolo": a.get("title") or "Senza titolo",
+                        "breve": dv.citazione_breve({"autori": lib.nomi_autori(a.get("authors")), "anno": a.get("year"),
+                                                     "rivista": a.get("journal") or ""})})
+    return out
+
+
+def _per_pagina(p: dict, sid: str) -> dict:
+    dv.arricchisci(p, sid)
+    p["scelti"] = _titoli(p.get("uids") or [])
+    p["stato_nome"] = STATI_BOZZE.get(p.get("stato"), "Da scrivere")
+    if p.get("da_settimana") and dv._valido(p["da_settimana"]):
+        p["da_etichetta"] = dv.etichetta_settimana(p["da_settimana"])
+    if p.get("cestinato_da"):
+        p["da_etichetta"] = ("le bozze" if p["cestinato_da"] == BOZZE else
+                             f"la settimana {dv.etichetta_settimana(p['cestinato_da'])}" if dv._valido(p["cestinato_da"]) else "")
+    return p
+
+
+def _per_js(p: dict) -> dict:
+    """Il post per il disegno delle slide nel browser (senza le versioni, che pesano)."""
+    return {k: v for k, v in p.items() if k not in ("versioni",)}
+
+
+def crea_router(pagina, lavoro):
+    r = APIRouter()
+
+    def errore(e: Exception):
+        return JSONResponse({"errore": str(e)}, status_code=400)
+
+    def info(etichetta: str) -> dict:
+        return dv.info_attivita(etichetta)
+
+    @r.get("/divulgazione/bozze", response_class=HTMLResponse)
+    def pagina_bozze(request: Request):
+        migra_importati()
+        svuota_cestino_vecchio()
+        post = [_per_pagina(p, BOZZE) for p in bozze()["post"]]
+        nel_cestino = [_per_pagina(p, CESTINO) for p in reversed(cestino()["post"])]
+        rubriche = sorted({p["rubrica"] for p in post}, key=lambda k: list(dv.RUBRICHE).index(k))
+        serie = sorted({p["serie_nome"] for p in post if p.get("serie_nome")})
+        pref = dv.preferenze()
+        return pagina(request, "divulgazione_bozze.html", attivo="divulgazione", post=post, cestino=nel_cestino,
+                      ritagli=ritagli(), rubriche=dv.RUBRICHE, rubriche_presenti=rubriche, serie_presenti=serie,
+                      stati=STATI_BOZZE, giorni_cestino=GIORNI_CESTINO, pref=pref,
+                      dati_js={"sid": BOZZE, "profilo": pref["profilo"], "post": [_per_js(p) for p in post],
+                               "giorni": dv.GIORNI, "gruppi": dv.gruppi_disponibili(),
+                               "fonti": {k: v["fonte"] for k, v in dv.RUBRICHE.items()}})
+
+    @r.get("/divulgazione/post/{sid}/{pid}", response_class=HTMLResponse)
+    def pagina_banco(request: Request, sid: str, pid: str):
+        s = dv.leggi(sid) if dv.modificabile(sid) else None
+        p = next((x for x in (s or {}).get("post") or [] if x["id"] == pid), None)
+        if not p:
+            return RedirectResponse("/divulgazione/bozze" if sid == BOZZE else f"/divulgazione?s={sid}", status_code=303)
+        if p.get("stato") in ("da_scrivere", "da_scegliere"):
+            return RedirectResponse(f"/divulgazione?s={sid}#{pid}", status_code=303)
+        _per_pagina(p, sid)
+        n = [x["id"] for x in s["post"]].index(pid)
+        dove = "Nelle bozze" if sid == BOZZE else f"Settimana {dv.etichetta_settimana(sid)} · {p.get('quando') or 'fuori piano'}"
+        pref = dv.preferenze()
+        return pagina(request, "divulgazione_banco.html", attivo="divulgazione", sid=sid, p=p, dove=dove,
+                      etichetta=dv.etichetta_settimana(sid) if dv._valido(sid) else "", colori=dv.COLORI,
+                      layout=dv.LAYOUT, rubriche=dv.RUBRICHE, ritagli=ritagli(), stati=STATI_BOZZE,
+                      approfondimento=dv._approfondimenti().get(f"{sid}/{pid}"),
+                      precedente=s["post"][n - 1]["id"] if n > 0 else None,
+                      successivo=s["post"][n + 1]["id"] if n + 1 < len(s["post"]) else None,
+                      versioni=list(enumerate(p.get("versioni") or []))[::-1],
+                      dati_js={"sid": sid, "profilo": pref["profilo"], "post": _per_js(p), "giorni": dv.GIORNI,
+                               "visivi": dv.VISIVI})
+
+    @r.get("/api/bozze/settimane")
+    def api_settimane():
+        return {"settimane": settimane_per_programmare()}
+
+    async def _corpo(request: Request) -> dict:
+        return await request.json() if (await request.body()) else {}
+
+    @r.post("/api/bozze/sposta")
+    async def api_sposta(request: Request):
+        d = await _corpo(request)
+        try:
+            return sposta_in_bozze(str(d.get("settimana") or ""), str(d.get("post") or ""))
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/bozze/programma")
+    async def api_programma(request: Request):
+        d = await _corpo(request)
+        slot, giorno = d.get("slot"), d.get("giorno")
+        try:
+            return programma(str(d.get("post") or ""), str(d.get("settimana") or ""),
+                             al_posto_di=str(d.get("al_posto_di") or "") or None,
+                             slot=int(slot) if str(slot).isdigit() else None,
+                             giorno=int(giorno) if str(giorno).isdigit() else None)
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/bozze/variante")
+    async def api_variante(request: Request):
+        d = await _corpo(request)
+        try:
+            return variante(str(d.get("settimana") or BOZZE), str(d.get("post") or ""))
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/bozze/idea")
+    async def api_idea(request: Request):
+        try:
+            return nuova_idea(await _corpo(request))
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/bozze/ripristina")
+    async def api_ripristina(request: Request):
+        d = await _corpo(request)
+        try:
+            return ripristina(str(d.get("post") or ""))
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/bozze/ritaglio")
+    async def api_ritaglio(request: Request):
+        d = await _corpo(request)
+        i = d.get("slide")
+        try:
+            return ritaglia(str(d.get("settimana") or ""), str(d.get("post") or ""),
+                            int(i) if str(i).isdigit() else None, str(d.get("testo") or ""))
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/bozze/ritaglio/{rid}/togli")
+    def api_togli_ritaglio(rid: str):
+        togli_ritaglio(rid)
+        return {"ok": True}
+
+    @r.post("/api/banco/{sid}/{pid}/ritaglio/{rid}")
+    async def api_usa_ritaglio(sid: str, pid: str, rid: str, request: Request):
+        d = await _corpo(request)
+        dopo = d.get("dopo")
+        try:
+            return usa_ritaglio(sid, pid, rid, int(dopo) if str(dopo).lstrip("-").isdigit() else None)
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/banco/{sid}/{pid}/slide/{indice}/riscrivi")
+    async def api_riscrivi_slide(sid: str, pid: str, indice: int, request: Request):
+        d = await _corpo(request)
+        s = dv.leggi(sid) if dv.modificabile(sid) else None
+        if not s or not any(x["id"] == pid for x in s.get("post") or []):
+            return errore(NonSiPuo("Post non trovato"))
+        return {"lavoro": lavoro(riscrivi_slide, sid, pid, indice, str(d.get("richiesta") or "")[:600],
+                                 ia_info=info(f"Una slide di un post Instagram (slide {indice + 2})"))}
+
+    @r.post("/api/banco/{sid}/{pid}/versione/{k}")
+    def api_versione(sid: str, pid: str, k: int):
+        try:
+            torna_a_versione(sid, pid, k)
+        except NonSiPuo as e:
+            return errore(e)
+        return {"ok": True}
+
+    return r

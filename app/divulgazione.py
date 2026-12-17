@@ -12,6 +12,8 @@ Come funziona
 
 Dove sta
     dati/divulgazione/AAAA-Wnn.json        la settimana: post, candidati, stato
+    dati/divulgazione/bozze.json           i post senza data (stessa forma di una settimana, id «bozze»)
+    dati/divulgazione/cestino.json         i post tolti, per 30 giorni (id «cestino»); vedi bozze.py
     Divulgazione/AAAA-Wnn/1-titolo/        le immagini salvate dal Mac + didascalia.txt
 """
 
@@ -41,6 +43,10 @@ MAX_CANDIDATI = 40
 MAX_TESTO = 40_000            # caratteri dell'articolo letto passati a Claude per scrivere il post
 COLORI = ["lilla", "menta", "pesca", "limone", "cielo", "rosa"]
 STATI = {"bozza", "approvato", "pubblicato"}
+BOZZE, CESTINO = "bozze", "cestino"      # contenitori senza data, con la stessa forma di una settimana
+CONTENITORI = (BOZZE, CESTINO)
+VUOTI = ("da_scegliere", "da_scrivere", "idea")   # post ancora senza testo
+MAX_VERSIONI = 15
 TITOLO_ESEMPIO = "Un esempio dalla pratica"
 PUBBLICO_PREDEFINITO = "studenti e professionisti dell'analisi del comportamento"
 MAX_IMMAGINE = 8 * 1024 * 1024
@@ -215,6 +221,8 @@ def _slide_pulita(x: dict) -> dict:
     out = {"titolo": _pulisci(x.get("titolo"), 80), "testo": _pulisci(x.get("testo"), 420)}
     if x.get("visivo") in VISIVI:
         out["visivo"] = x["visivo"]
+    if x.get("bloccata"):              # «Blocca» nel banco del post: Claude non la tocca
+        out["bloccata"] = True
     return out
 
 
@@ -343,10 +351,13 @@ def elimina_serie(sid_serie: str) -> None:
 def episodi_usati() -> dict[str, dict[int, dict]]:
     """{serie: {episodio: {"stato", "settimana"}}} da tutti i post di tutte le settimane (anche quelli da scrivere)."""
     out: dict[str, dict[int, dict]] = {}
-    for f in sorted(cartella().glob("*-W*.json")):
-        for x in (leggi(f.stem) or {}).get("post") or []:
+    for sid in _file_con_post():          # anche le bozze: un episodio messo da parte è già preso
+        for x in (leggi(sid) or {}).get("post") or []:
             if x.get("serie") and isinstance(x.get("episodio"), int):
-                out.setdefault(x["serie"], {})[x["episodio"]] = {"stato": x.get("stato"), "settimana": f.stem}
+                if sid == BOZZE and x["episodio"] in out.get(x["serie"], {}):
+                    continue                   # in calendario conta la settimana, non la bozza
+                out.setdefault(x["serie"], {})[x["episodio"]] = {"stato": "nelle bozze" if sid == BOZZE else x.get("stato"),
+                                                                 "settimana": sid}
     return out
 
 
@@ -516,9 +527,15 @@ def data_slot(sid: str, giorno: int) -> date:
 # --------------------------------------------------------------------------- #
 
 def _file(sid: str) -> Path:
-    if not _valido(sid):
+    if not _valido(sid) and sid not in CONTENITORI:
         raise NonSiPuo("Settimana non valida")
     return cartella() / f"{sid}.json"
+
+
+def _file_con_post(con_bozze: bool = True) -> list[str]:
+    """Gli id di tutte le settimane (e delle bozze): dove cercare i post già scritti."""
+    ids = [p.stem for p in sorted(cartella().glob("*-W*.json")) if _valido(p.stem)]
+    return ids + ([BOZZE] if con_bozze and (cartella() / f"{BOZZE}.json").exists() else [])
 
 
 def leggi(sid: str) -> dict | None:
@@ -547,12 +564,12 @@ def settimane() -> list[dict]:
 
 
 def _gia_usati(tranne: str = "") -> set[str]:
-    """Articoli già raccontati in altre settimane (DOI o id), per non ripeterli."""
+    """Articoli già raccontati in altre settimane o messi nelle bozze (DOI o id), per non ripeterli."""
     usati = set()
-    for p in cartella().glob("*-W*.json"):
-        if p.stem == tranne:
+    for sid in _file_con_post():
+        if sid == tranne:
             continue
-        for x in (leggi(p.stem) or {}).get("post") or []:
+        for x in (leggi(sid) or {}).get("post") or []:
             if x.get("tipo") == "gruppo":
                 continue
             usati.update(k for k in (x["articolo"].get("doi"), x["articolo"].get("uid")) if k)
@@ -723,7 +740,7 @@ def _chiedi(motore, prompt: str, timeout: int, etichetta: str, scrittura: bool =
 
 def _indicazioni(testo: str) -> str:
     """Le indicazioni che Andrea scrive per un post («concentrati sull'assenso»): vengono prima delle altre."""
-    testo = _pulisci(testo, 600)
+    testo = _pulisci(testo, 1300)
     return f"\nINDICAZIONI DI ANDREA PER QUESTO POST (hanno la precedenza)\n{testo}\n" if testo else ""
 
 
@@ -1098,8 +1115,11 @@ def _usati_in_rubrica(rubrica: str) -> set[str]:
 
 
 def _numera(s: dict, post: dict) -> None:
-    """Numero progressivo della rubrica (N°), contando tutte le settimane."""
-    if post.get("numero") or post.get("stato") in ("da_scegliere", "da_scrivere"):
+    """Numero progressivo della rubrica (N°), contando tutte le settimane. Nelle bozze niente numero (salvo le
+    serie, che hanno quello dell'episodio): lo prende quando lo programmi in una settimana."""
+    if post.get("numero") or post.get("stato") in VUOTI:
+        return
+    if s.get("id") in CONTENITORI and not post.get("serie"):
         return
     if post.get("serie") and isinstance(post.get("episodio"), int):
         post["numero"] = post["episodio"] + 1
@@ -1343,22 +1363,41 @@ def imposta(sid: str | None = None) -> dict:
 
 
 def scrivi_slot(sid: str, pid: str, scelta: dict, avanzamento=None) -> dict:
-    """Scrive un solo post vuoto della settimana. `scelta`: {"candidato": indice o None (lo sceglie Claude),
-    "argomento": "tag|Nome"… o "" (lo sceglie Postilla), "tema": testo o "" (lo propone Claude), "indicazioni": testo}."""
+    """Scrive un solo post vuoto: un riquadro del piano o un'idea delle bozze. `scelta`: {"candidato": indice o None
+    (lo sceglie Claude), "argomento": "tag|Nome"… o "" (lo sceglie Postilla), "tema": testo o "" (lo propone Claude),
+    "uids": articoli della libreria scelti da Andrea, "indicazioni": testo}."""
     s = leggi(sid)
     if not s:
         raise NonSiPuo("Settimana non trovata")
     p = _trova(s, pid)
-    if p.get("stato") != "da_scrivere":
+    if p.get("stato") not in ("da_scrivere", "idea"):
         raise NonSiPuo("Questo post è già scritto: per cambiarlo usa «Chiedi una modifica» o «Riscrivi».")
     rub = p.get("rubrica") if p.get("rubrica") in RUBRICHE else "singolo"
-    ind = str(scelta.get("indicazioni") or "")
+    ind = str(scelta["indicazioni"] if "indicazioni" in scelta else p.get("indicazioni") or "")
+    appunto = _pulisci(p.get("appunto"), 600)
+    per_claude = "\n".join(x for x in (ind.strip(), f"L'idea di Andrea per questo post: {appunto}" if appunto else "") if x)
+    uids = [u for u in dict.fromkeys(str(u) for u in (scelta.get("uids") or p.get("uids") or [])) if lib.articolo(u)]
     motore = _motore()
     usato = None
     if avanzamento:
         avanzamento(0.2, f"{motore.nome} (Opus) legge le fonti e scrive il post…")
-    if RUBRICHE[rub]["fonte"] == "articolo":
+    fonte_rub = RUBRICHE[rub]["fonte"]
+    if uids and len(uids) == 1 and fonte_rub in ("articolo", "procedura", "scelti"):
+        c = _articolo_da_libreria(lib.articolo(uids[0]), "scelto")
+        r1 = "procedura" if fonte_rub == "procedura" else rub if fonte_rub == "articolo" else "singolo"
+        post = _nuovo_post(c, scrivi(c, motore, r1, per_claude), "Scelto da te", p["colore"], r1)
+    elif uids:
+        g = {"tipo": "scelti", "valore": uids[:MAX_DEL_GRUPPO]}
+        if p.get("argomento") and "|" not in p["argomento"]:
+            g["nome"] = _pulisci(p["argomento"], 80)
+        rg = rub if fonte_rub in ("tema", "gruppo", "uscite", "letture") else "argomento"
+        nome, arts = articoli_del_gruppo(g, minimo=1)
+        testo, usati = scrivi_gruppo(g.get("nome") or nome, arts, motore, rg, per_claude)
+        post = _nuovo_post_gruppo(g, g.get("nome") or nome, testo, usati, "Articoli scelti da te", p["colore"], rg)
+    elif fonte_rub == "articolo":
         cands = s.get("candidati") or []
+        if not cands and sid in CONTENITORI:
+            raise NonSiPuo("Scegli dalla libreria l'articolo da raccontare.")
         try:
             k = int(scelta["candidato"]) if str(scelta.get("candidato", "")).isdigit() else None
             c, perche = (cands[k], "Scelto da te") if k is not None else (None, "")
@@ -1375,11 +1414,11 @@ def scrivi_slot(sid: str, pid: str, scelta: dict, avanzamento=None) -> dict:
         g = (spec, *articoli_del_gruppo(spec)) if spec else scegli_argomento_auto(_gruppi_recenti(tranne=sid))
         if not g:
             raise NonSiPuo("Nessuna raccolta con almeno 3 articoli da raccontare: scegline una tu.")
-        post = scrivi_rubrica("argomento", "", motore, g, ind)
+        post = scrivi_rubrica("argomento", "", motore, g, per_claude)
         post["perche"] = "Argomento scelto da te" if spec else "Una raccolta dei tuoi interessi che non raccontavi da un po'."
     else:
         tema = re.sub(r"\s+", " ", str(scelta.get("tema") if "tema" in scelta else p.get("argomento") or "")).strip()[:120]
-        post = scrivi_rubrica(rub, tema, motore, indicazioni=ind)
+        post = scrivi_rubrica(rub, tema, motore, indicazioni=per_claude)
     post["colore"] = p["colore"]
     if ind.strip():
         post["indicazioni"] = _pulisci(ind, 600)
@@ -1387,6 +1426,7 @@ def scrivi_slot(sid: str, pid: str, scelta: dict, avanzamento=None) -> dict:
         s = leggi(sid)
         vecchio = _trova(s, pid)
         post.update({k: vecchio.get(k) for k in ("id", "slot", "giorno")})
+        post.update({k: vecchio[k] for k in ("appunto", "variante_di", "da_settimana", "importato") if vecchio.get(k)})
         if vecchio.get("serie"):
             post.update({"serie": vecchio["serie"], "episodio": vecchio.get("episodio")})
         s["post"] = [post if x["id"] == pid else x for x in s["post"]]
@@ -1400,6 +1440,36 @@ def scrivi_slot(sid: str, pid: str, scelta: dict, avanzamento=None) -> dict:
 
 
 CAMPI_TESTO = ("idea", "gancio", "sottotitolo", "slide", "in_pratica", "didascalia", "hashtag")
+# Quando Claude riscrive un post, quello che c'era prima non si perde: è nel ritaglio, nella copia e qui
+TENERE_RISCRIVENDO = ("id", "slot", "giorno", "numero", "layout", "serie", "episodio", "importato", "variante_di",
+                      "da_settimana", "appunto", "indicazioni", "revisioni", "versioni")
+
+
+def _istantanea(p: dict) -> dict:
+    return json.loads(json.dumps({k: p[k] for k in (*CAMPI_TESTO, "colore", "layout") if k in p}))
+
+
+def _versione(p: dict, motivo: str, tipo: str = "claude") -> None:
+    """Mette da parte il testo del post com'è adesso, per poterci tornare (banco del post, «Versioni»)."""
+    if p.get("stato") in VUOTI or not p.get("slide"):
+        return
+    testo = _istantanea(p)
+    vers = p.get("versioni") or []
+    if vers and vers[-1].get("testo") == testo:
+        return
+    p["versioni"] = [*vers, {"il": _ora(), "motivo": motivo, "tipo": tipo, "testo": testo}][-MAX_VERSIONI:]
+
+
+def _rimetti_bloccate(vecchie: list[dict], nuove: list[dict]) -> list[dict]:
+    """Le slide bloccate da Andrea tornano identiche e al loro posto, qualunque cosa abbia scritto Claude."""
+    ferme = [(i, x) for i, x in enumerate(vecchie or []) if x.get("bloccata")]
+    if not ferme:
+        return nuove
+    titoli = {x.get("titolo") for _, x in ferme}
+    out = [x for x in nuove if x.get("titolo") not in titoli]
+    for i, x in ferme:
+        out.insert(min(i, len(out)), x)
+    return out[:8]
 
 
 def revisiona(sid: str, pid: str, richiesta: str, avanzamento=None) -> dict:
@@ -1418,6 +1488,7 @@ def revisiona(sid: str, pid: str, richiesta: str, avanzamento=None) -> dict:
     if avanzamento:
         avanzamento(0.2, f"{motore.nome} (Opus) applica la modifica…")
     attuale = {k: p.get(k) for k in CAMPI_TESTO}
+    bloccate = [i + 1 for i, x in enumerate(p.get("slide") or []) if x.get("bloccata")]
     n_fonti = len(p.get("articoli") or [])
     prompt = (
         "<documento>\n" + json.dumps(attuale, ensure_ascii=False, indent=1) + "\n</documento>\n\n"
@@ -1427,6 +1498,8 @@ def revisiona(sid: str, pid: str, richiesta: str, avanzamento=None) -> dict:
         "va adattato per coerenza. Non aggiungere fatti, numeri o studi che non sono già nel testo."
         + (f" I rimandi alle fonti tra parentesi quadre vanno da [1] a [{n_fonti}]: tienili e non crearne di nuovi."
            if n_fonti else "")
+        + (" Le slide con \"bloccata\": true (numero " + ", ".join(map(str, bloccate)) + ") Andrea le ha già "
+           "sistemate: restano identiche e al loro posto." if bloccate else "")
         + REGOLE + "\nFORMATO\nRispondi SOLO con il carosello completo, come oggetto JSON valido con questi campi: "
         + FORMATO_USCITA)
     dati = _chiedi(motore, prompt, 900, f"divulgazione · modifica · {(p.get('gancio') or '')[:50]}")
@@ -1442,6 +1515,8 @@ def revisiona(sid: str, pid: str, richiesta: str, avanzamento=None) -> dict:
     with _blocco:
         s = leggi(sid)
         p = _trova(s, pid)
+        _versione(p, f"Prima della modifica «{richiesta[:80]}»")
+        testo["slide"] = _rimetti_bloccate(p.get("slide"), testo["slide"])
         p.update({k: testo[k] for k in CAMPI_TESTO if k in testo})
         p["revisioni"] = [*(p.get("revisioni") or []), {"richiesta": richiesta, "il": _ora()}][-10:]
         p["modificato"] = _ora()
@@ -1482,8 +1557,11 @@ def rifai(sid: str, pid: str, candidato: int | None = None, avanzamento=None, in
         with _blocco:
             s = leggi(sid)
             vecchio = _trova(s, pid)
+            _versione(vecchio, "Prima di riscriverlo da capo")
             nuovo = {**_nuovo_post_gruppo(p["gruppo"], nome, testo, usati, vecchio.get("perche", ""), vecchio["colore"], rub),
-                     **{k: vecchio.get(k) for k in ("id", "slot", "giorno", "numero", "layout")}}
+                     **{k: vecchio.get(k) for k in ("id", "slot", "giorno", "numero", "layout")},
+                     **{k: vecchio[k] for k in TENERE_RISCRIVENDO if vecchio.get(k)}}
+            nuovo["slide"] = _rimetti_bloccate(vecchio.get("slide"), nuovo["slide"])
             s["post"] = [nuovo if x["id"] == pid else x for x in s["post"]]
             _scrivi(s)
         return {"settimana": sid, "post": pid}
@@ -1507,8 +1585,12 @@ def rifai(sid: str, pid: str, candidato: int | None = None, avanzamento=None, in
     with _blocco:
         s = leggi(sid)
         vecchio = _trova(s, pid)
+        _versione(vecchio, "Prima di riscriverlo da capo" if candidato is None else "Prima di cambiare articolo")
         nuovo = _nuovo_post(c, testo, vecchio.get("perche", "") if candidato is None else "Scelto da te", vecchio["colore"], rub)
         nuovo.update({k: vecchio.get(k) for k in ("id", "slot", "giorno", "numero", "layout")})
+        nuovo.update({k: vecchio[k] for k in TENERE_RISCRIVENDO if vecchio.get(k)})
+        if candidato is None:
+            nuovo["slide"] = _rimetti_bloccate(vecchio.get("slide"), nuovo["slide"])
         s["post"] = [nuovo if x["id"] == pid else x for x in s["post"]]
         if candidato is not None:
             vecchio_art = {**vecchio["articolo"], "abstract": vecchio["articolo"].get("abstract") or _abstract_da_report(vecchio["articolo"].get("doi"))}
@@ -1539,6 +1621,20 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
         if not s:
             raise NonSiPuo("Settimana non trovata")
         p = _trova(s, pid)
+        if any(k in d for k in CAMPI_TESTO):
+            ult = (p.get("versioni") or [{}])[-1]
+            if ult.get("tipo") != "mano" or _piu_vecchio_di(ult.get("il"), minuti=30):
+                _versione(p, "Prima delle tue correzioni", "mano")
+        for campo, massimo in (("appunto", 600), ("indicazioni", 600)):
+            if campo in d:
+                p[campo] = _pulisci(d[campo], massimo)
+        if p.get("stato") in VUOTI:          # un'idea o un riquadro vuoto: rubrica, tema e articoli scelti
+            if d.get("rubrica") in RUBRICHE:
+                p["rubrica"] = d["rubrica"]
+            if "argomento" in d:
+                p["argomento"] = _pulisci(d["argomento"], 120)
+            if isinstance(d.get("uids"), list):
+                p["uids"] = [u for u in dict.fromkeys(str(x) for x in d["uids"]) if lib.articolo(u)][:MAX_DEL_GRUPPO]
         for campo, massimo in (("gancio", 90), ("sottotitolo", 160), ("in_pratica", 260)):
             if campo in d:
                 p[campo] = _pulisci(d[campo], massimo)
@@ -1568,6 +1664,22 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
     return p
 
 
+def _piu_vecchio_di(quando: str | None, minuti: int) -> bool:
+    try:
+        return datetime.fromisoformat(str(quando)) < datetime.now() - timedelta(minutes=minuti)
+    except ValueError:
+        return True
+
+
+def _al_cestino(p: dict, da: str) -> None:
+    """Un post tolto resta nel cestino per 30 giorni (vedi bozze.py), salvo i riquadri ancora vuoti."""
+    if p.get("stato") in ("da_scegliere", "da_scrivere") or (p.get("stato") != "idea" and not p.get("slide")):
+        return
+    c = leggi(CESTINO) or {"id": CESTINO, "creata": _ora(), "post": [], "candidati": [], "errori": []}
+    c["post"] = [x for x in c["post"] if x["id"] != p["id"]] + [{**p, "cestinato_il": _ora(), "cestinato_da": da}]
+    _scrivi(c)
+
+
 def togli(sid: str, pid: str) -> None:
     with _blocco:
         s = leggi(sid)
@@ -1575,8 +1687,10 @@ def togli(sid: str, pid: str) -> None:
             raise NonSiPuo("Settimana non trovata")
         p = _trova(s, pid)
         s["post"] = [x for x in s["post"] if x["id"] != pid]
-        if p.get("tipo") != "gruppo":
+        if p.get("tipo") != "gruppo" and sid not in CONTENITORI and p["articolo"].get("titolo"):
             s.setdefault("candidati", []).insert(0, {**p["articolo"], "abstract": _abstract_da_report(p["articolo"].get("doi"))})
+        if sid != CESTINO:
+            _al_cestino(p, sid)
         _scrivi(s)
 
 
@@ -1672,6 +1786,33 @@ def _approfondimenti() -> dict[str, str]:
     return blog.per_post()
 
 
+def modificabile(sid: str) -> bool:
+    """Una settimana o le bozze: i posti dove un post si può correggere (il cestino no)."""
+    return _valido(sid) or sid == BOZZE
+
+
+def arricchisci(p: dict, sid: str) -> dict:
+    """Quello che la pagina mostra di un post oltre ai dati salvati: quando esce, rubrica, citazioni, didascalia."""
+    if p.get("giorno") is not None and _valido(sid):
+        d = data_slot(sid, p["giorno"])
+        p["quando"] = f"{GIORNI[p['giorno']].capitalize()} {d.day}"
+    p["citazione"] = citazione(p["articolo"])
+    p["rubrica"] = rubrica_di(p)
+    p["rubrica_nome"] = RUBRICHE[p["rubrica"]]["nome"]
+    if p.get("serie"):
+        se = serie_di(p["serie"])
+        p["serie_nome"] = se["nome"] if se else p.get("serie_nome", "")
+        if p["serie_nome"]:
+            p["rubrica_nome"] = f"{p['rubrica_nome']} · {p['serie_nome']}"
+    p.setdefault("layout", RUBRICHE[p["rubrica"]]["layout"])
+    if p["layout"] not in LAYOUT:
+        p["layout"] = "postit" if p["layout"] == "scheda" else "riquadro"
+    for a in p.get("articoli") or []:
+        a["breve"] = citazione_breve(a)
+    p["da_copiare"] = testo_da_copiare(p)
+    return p
+
+
 def crea_router(pagina, lavoro, solo_mac):
     """`pagina` e `lavoro` sono le funzioni di server.py; `solo_mac` la dipendenza per le azioni sul Mac."""
     r = APIRouter()
@@ -1689,23 +1830,10 @@ def crea_router(pagina, lavoro, solo_mac):
             elenco.insert(0, {"id": sid, "etichetta": etichetta_settimana(sid), "n": 0, "approvati": 0})
         post = (sett or {}).get("post") or []
         for p in post:
-            if p.get("giorno") is not None:
-                d = data_slot(sid, p["giorno"])
-                p["quando"] = f"{GIORNI[p['giorno']].capitalize()} {d.day}"
-            p["citazione"] = citazione(p["articolo"])
-            p["rubrica"] = rubrica_di(p)
-            p["rubrica_nome"] = RUBRICHE[p["rubrica"]]["nome"]
-            if p.get("serie"):
-                se = serie_di(p["serie"])
-                p["serie_nome"] = se["nome"] if se else p.get("serie_nome", "")
-                if p["serie_nome"]:
-                    p["rubrica_nome"] = f"{p['rubrica_nome']} · {p['serie_nome']}"
-            p.setdefault("layout", RUBRICHE[p["rubrica"]]["layout"])
-            if p["layout"] not in LAYOUT:
-                p["layout"] = "postit" if p["layout"] == "scheda" else "riquadro"
-            for a in p.get("articoli") or []:
-                a["breve"] = citazione_breve(a)
-            p["da_copiare"] = testo_da_copiare(p)
+            arricchisci(p, sid)
+        bozze = [{"id": x["id"], "testo": (x.get("gancio") or x.get("appunto") or "Idea senza titolo")[:90],
+                  "rubrica": RUBRICHE[rubrica_di(x)]["nome"], "idea": x.get("stato") == "idea"}
+                 for x in (leggi(BOZZE) or {}).get("post") or []]
         return pagina(request, "divulgazione.html", attivo="divulgazione", sid=sid, settimana=sett, post=post,
                       etichetta=etichetta_settimana(sid), corrente=sid == settimana_di(), settimane=elenco,
                       pref=preferenze(), colori=COLORI, master=master.stato(), lavoro_in_corso=in_corso.get(sid), gruppi=gruppi_disponibili(),
@@ -1713,7 +1841,7 @@ def crea_router(pagina, lavoro, solo_mac):
                       fonti_rubriche={k: v["fonte"] for k, v in RUBRICHE.items()},
                       candidati=(sett or {}).get("candidati") or [], approfondimenti=_approfondimenti(),
                       serie=stato_serie(), calendario=calendario(), formati_serie=FORMATI_SERIE,
-                      rubriche_nomi={k: v["nome"] for k, v in RUBRICHE.items()}, linea_aperta=linea == "1")
+                      rubriche_nomi={k: v["nome"] for k, v in RUBRICHE.items()}, linea_aperta=linea == "1", bozze=bozze)
 
     @r.post("/api/divulgazione/prepara")
     async def avvia(request: Request):
@@ -1827,8 +1955,14 @@ def crea_router(pagina, lavoro, solo_mac):
         except NonSiPuo as e:
             return errore(e)
 
+    def _post_esiste(sid: str, pid: str) -> bool:
+        s = leggi(sid) if modificabile(sid) else None
+        return bool(s and any(p["id"] == pid for p in s.get("post") or []))
+
     @r.post("/api/divulgazione/{sid}/{pid}")
     async def salva(sid: str, pid: str, request: Request):
+        if not modificabile(sid):
+            return errore(NonSiPuo("Questo post è nel cestino: rimettilo nelle bozze per cambiarlo."))
         try:
             p = modifica(sid, pid, await request.json())
         except NonSiPuo as e:
@@ -1837,6 +1971,8 @@ def crea_router(pagina, lavoro, solo_mac):
 
     @r.post("/api/divulgazione/{sid}/{pid}/togli")
     def togli_post(sid: str, pid: str):
+        if not modificabile(sid):
+            return errore(NonSiPuo("Post non trovato"))
         try:
             togli(sid, pid)
         except NonSiPuo as e:
@@ -1846,8 +1982,7 @@ def crea_router(pagina, lavoro, solo_mac):
     @r.post("/api/divulgazione/{sid}/{pid}/rifai")
     async def rifai_post(sid: str, pid: str, request: Request):
         d = await request.json() if (await request.body()) else {}
-        s = leggi(sid) if _valido(sid) else None
-        if not s or not any(p["id"] == pid for p in s.get("post") or []):
+        if not _post_esiste(sid, pid):
             return errore(NonSiPuo("Post non trovato"))
         cand = d.get("candidato")
         cand = int(cand) if str(cand).isdigit() else None
@@ -1855,16 +1990,13 @@ def crea_router(pagina, lavoro, solo_mac):
         return {"lavoro": lavoro(rifai, sid, pid, cand, indicazioni=str(d.get("indicazioni") or "")[:600],
                                  ia_info=info_attivita(etichetta))}
 
-    def _post_esiste(sid: str, pid: str) -> bool:
-        s = leggi(sid) if _valido(sid) else None
-        return bool(s and any(p["id"] == pid for p in s.get("post") or []))
 
     @r.post("/api/divulgazione/{sid}/{pid}/scrivi")
     async def scrivi_post(sid: str, pid: str, request: Request):
         d = await request.json() if (await request.body()) else {}
         if not _post_esiste(sid, pid):
             return errore(NonSiPuo("Post non trovato"))
-        scelta = {k: d[k] for k in ("candidato", "argomento", "tema", "indicazioni") if k in d}
+        scelta = {k: d[k] for k in ("candidato", "argomento", "tema", "indicazioni", "uids") if k in d}
         return {"lavoro": lavoro(scrivi_slot, sid, pid, scelta, ia_info=info_attivita("Un post Instagram del piano"))}
 
     @r.post("/api/divulgazione/{sid}/{pid}/modifica")

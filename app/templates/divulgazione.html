@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=19">
+<link rel="stylesheet" href="/static/divulgazione.css?v=20">
 <div class="pagina divulga">
   <div class="intestazione">
     <div class="titoli">
@@ -15,6 +15,7 @@
       {% for x in settimane %}<option value="{{ x.id }}" {{ 'selected' if x.id == sid }}>{{ x.etichetta }}{% if x.n %} · {{ x.approvati }}/{{ x.n }} approvati{% endif %}</option>{% endfor %}
     </select>
     {% endif %}
+    <a class="btn" href="/divulgazione/bozze" title="I post senza data: da rifinire con calma e poi programmare">{{ icon('cartella') }}Bozze{% if bozze %} ({{ bozze|length }}){% endif %}</a>
     <button class="btn" type="button" onclick="document.getElementById('d-linea').toggleAttribute('open')">{{ icon('calendario') }}Linea editoriale</button>
     <button class="btn" type="button" onclick="document.getElementById('d-pref').toggleAttribute('open')">{{ icon('ingranaggio') }}Piano editoriale</button>
     <button class="btn" type="button" onclick="document.getElementById('d-nuovo').toggleAttribute('open')">{{ icon('piu') }}Post in più</button>
@@ -114,6 +115,15 @@
     <label class="d-campo d-slot">Indicazioni per Claude (facoltative)
       <textarea class="d-slot-indicazioni" rows="2" placeholder="Per esempio: confronta i risultati sui ragazzi e sugli adulti"></textarea></label>
     <div class="d-scegli" data-sostituisci="{{ p.id }}"></div>
+    {% if bozze %}
+    <details class="d-slot-gruppo">
+      <summary>Oppure metti qui una delle tue bozze</summary>
+      <div class="d-gruppo-riga d-usa-bozza" data-pid="{{ p.id }}">
+        <select aria-label="Bozza"><option value="">Scegli una bozza…</option>{% for b in bozze %}<option value="{{ b.id }}">{{ '💡 ' if b.idea }}{{ b.rubrica }} · {{ b.testo }}</option>{% endfor %}</select>
+        <button type="button" class="btn">{{ icon('calendario') }}Mettila qui</button>
+      </div>
+    </details>
+    {% endif %}
     <div class="avanzamento nascosto d-av-post"></div>
   </section>
   {% elif p.stato == 'da_scrivere' %}
@@ -123,7 +133,9 @@
       <span class="d-numero">{{ loop.index }}</span>
       <div class="d-titoli">
         <div class="d-etichette">{% if p.quando %}<span class="badge b-neutro">{{ p.quando }}</span>{% endif %}<span class="badge d-rubrica">{{ p.rubrica_nome }}</span><span class="badge b-verificare">Da scrivere</span></div>
-        <h2>{{ rubriche[p.rubrica].descrizione if p.rubrica in rubriche else 'Un post del piano' }}</h2>
+        <h2>{% if p.serie and p.argomento %}{{ p.argomento }}{% else %}{{ rubriche[p.rubrica].descrizione if p.rubrica in rubriche else 'Un post del piano' }}{% endif %}</h2>
+        {% if p.appunto %}<div class="d-idea"><b>La tua idea:</b> {{ p.appunto }}</div>{% endif %}
+        {% if p.uids %}<div class="muto piccolo">Articoli scelti nelle bozze: {{ p.uids|length }} (Claude usa quelli)</div>{% endif %}
       </div>
     </div>
     <div class="d-slot">
@@ -139,13 +151,22 @@
       <label class="d-campo">Tema<input type="text" class="d-slot-tema" value="{{ p.argomento or '' }}" placeholder="Per esempio «estinzione» (vuoto: lo propone Claude)"></label>
       {% endif %}
       <label class="d-campo">Indicazioni per Claude (facoltative)
-        <textarea class="d-slot-indicazioni" rows="3" placeholder="Per esempio: concentrati sull'assenso; usa un esempio con un ragazzo adolescente; meno tecnico sulla parte del metodo"></textarea></label>
+        <textarea class="d-slot-indicazioni" rows="3" placeholder="Per esempio: concentrati sull'assenso; usa un esempio con un ragazzo adolescente; meno tecnico sulla parte del metodo">{{ p.indicazioni or '' }}</textarea></label>
       <div class="d-scegli-tasti"><button type="button" class="btn primario d-slot-scrivi">{{ icon('scintilla') }}Scrivi questo post</button>
         <span class="muto piccolo">Lo scrive Opus: un paio di minuti.</span></div>
       <details class="d-slot-gruppo">
         <summary>Oppure scegli tu uno o più articoli della libreria (con due o più Claude scrive una sintesi)</summary>
         <div class="d-scegli" data-sostituisci="{{ p.id }}"></div>
       </details>
+      {% if bozze %}
+    <details class="d-slot-gruppo">
+      <summary>Oppure metti qui una delle tue bozze</summary>
+      <div class="d-gruppo-riga d-usa-bozza" data-pid="{{ p.id }}">
+        <select aria-label="Bozza"><option value="">Scegli una bozza…</option>{% for b in bozze %}<option value="{{ b.id }}">{{ '💡 ' if b.idea }}{{ b.rubrica }} · {{ b.testo }}</option>{% endfor %}</select>
+        <button type="button" class="btn">{{ icon('calendario') }}Mettila qui</button>
+      </div>
+    </details>
+    {% endif %}
     </div>
     <div class="avanzamento nascosto d-av-post"></div>
   </section>
@@ -209,6 +230,7 @@
       {% endif %}
       <button type="button" class="btn" data-azione="immagini">{{ icon('scarica') }}Immagini</button>
       <button type="button" class="btn" data-azione="copia">{{ icon('copia') }}Copia didascalia</button>
+      <button type="button" class="btn" data-azione="banco" title="Il post da solo, con le slide grandi e le azioni sulla singola slide">{{ icon('matita') }}Apri nel banco</button>
       <span class="d-spazio"></span>
       <details class="d-altro">
         <summary class="btn leggero">{{ icon('scintilla') }}Claude</summary>
@@ -226,6 +248,8 @@
               {% for c in candidati %}<option value="{{ loop.index0 }}">{{ '📖 ' if c.fonte == 'letto' }}{{ c.titolo[:90] }}{% if c.rivista %} · {{ c.rivista }}{% endif %}</option>{% endfor %}
             </select></label>
           {% endif %}
+          {% if p.stato != 'pubblicato' %}<button type="button" data-azione="sposta">Sposta nelle bozze<small class="muto"> (al suo posto torna il riquadro vuoto)</small></button>{% endif %}
+          <button type="button" data-azione="variante">Crea una variante nelle bozze<small class="muto"> (una copia da cambiare, l'originale resta)</small></button>
           <button type="button" data-azione="togli" class="rosso">Togli questo post</button>
         </div>
       </details>
@@ -245,5 +269,6 @@ window.DIVULGA = {{ {"sid": sid, "post": post, "profilo": pref.profilo, "lavoro"
                      "fonti": fonti_rubriche, "serie": serie, "calendario": calendario, "formati": formati_serie,
                      "nomi_rubriche": rubriche_nomi}|tojson }};
 </script>
-<script src="/static/divulgazione.js?v=11"></script>
+<script src="/static/carosello.js?v=1"></script>
+<script src="/static/divulgazione.js?v=12"></script>
 {% endblock %}

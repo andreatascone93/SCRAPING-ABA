@@ -225,6 +225,8 @@ import bibliografia  # noqa: E402  (bibliografia come lista di controllo, nello 
 app.include_router(bibliografia.crea_router(T, lambda *x, **k: lavoro(*x, **k)))
 import divulgazione  # noqa: E402  (post per Instagram: tre caroselli a settimana)
 app.include_router(divulgazione.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
+import bozze  # noqa: E402  (Divulgazione: bozze senza data, banco del post, ritagli, cestino)
+app.include_router(bozze.crea_router(pagina, lambda *x, **k: lavoro(*x, **k)))
 import blog  # noqa: E402  (blog «Variabile indipendente»: gli approfondimenti dei caroselli, su Cloudflare Pages)
 app.include_router(blog.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 
@@ -256,6 +258,11 @@ def _esito_ia(info: dict, risultato) -> dict:
         return {"messaggio": "Risposta pronta", "link": f"/articolo/{uid}#attivita",
                 "risposta": (risultato or {}).get("risposta", "")}
     if tipo == "divulgazione":
+        r = risultato if isinstance(risultato, dict) else {}
+        if isinstance(r.get("post"), str) and r.get("settimana") == "bozze":
+            return {"messaggio": "Post per Instagram pronto da rivedere", "link": f"/divulgazione/post/bozze/{r['post']}"}
+        if isinstance(r.get("post"), str) and r.get("settimana"):
+            return {"messaggio": "Post per Instagram pronto da rivedere", "link": f"/divulgazione?s={r['settimana']}#{r['post']}"}
         return {"messaggio": "Post per Instagram pronti da rivedere", "link": "/divulgazione"}
     if tipo == "blog":
         return blog.esito_attivita(risultato)
