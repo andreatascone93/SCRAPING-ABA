@@ -1,5 +1,5 @@
-"""Sezione Studio: leggere i PDF a schermo intero e scriverci sopra con la Apple Pencil, con un foglio
-di appunti accanto a ogni pagina.
+"""Sezione Studio: leggere i PDF a schermo intero e scriverci sopra con la Apple Pencil, con il taccuino
+di testo accanto (vedi taccuino.py). Il vecchio foglio a mano di ogni pagina (superfici s:N) resta leggibile.
 
 Il lettore (static/studio.js) disegna i segni da solo, sull'iPad o sul Mac: al server arrivano solo i
 salvataggi, in sottofondo. Per ogni articolo i dati stanno nella sottocartella `Studio/`:
@@ -54,6 +54,7 @@ import lettura
 import liste
 import libreria as lib
 import scheda as sk
+import taccuino as tac
 import tag as tg
 import motori
 
@@ -491,7 +492,7 @@ def _info(a: dict) -> dict:
     ha, n_postit = _riassunto_appunti(a)
     return {"uid": a["uid"], "titolo": a.get("title") or "Senza titolo", "anno": a.get("year"),
             "rivista": a.get("journal") or "", "raccolta": a.get("topic") or "", "autori": a.get("authors") or [],
-            "ha_it": it.exists(), "ha_appunti": ha, "n_postit": n_postit,
+            "ha_it": it.exists(), "ha_appunti": ha, "n_postit": n_postit, "n_note": tac.conta(a),
             "v_or": _versione(lib.trova_pdf(cartella_articolo(a))), "v_it": _versione(it)}
 
 
@@ -539,6 +540,97 @@ def crea_router(pagina, templates) -> APIRouter:
     @r.get("/studio/dati", response_class=HTMLResponse)
     def dati_lettura(request: Request, lingua: str = ""):
         return pagina(request, "studio_dati.html", attivo="studio", r=lettura.riepilogo(lingua=lingua or None))
+
+    # Il taccuino: tutte le note di testo, da cercare e filtrare (prima di /studio/{uid})
+    @r.get("/studio/taccuino", response_class=HTMLResponse)
+    def pagina_taccuino(request: Request, q: str = "", argomento: str = "", tipo: str = "", articolo: str = "", t: str = ""):
+        tutte = tac.tutte()
+        trovate = tac.cerca(q=q, argomento=argomento, tipo=tipo if tipo in tac.TIPI else "", uid=articolo, note=tutte)
+        taccuino_arg = None
+        if t:
+            try:
+                d = tac.leggi_argomento(t)
+            except tac.NoteNonValide:
+                d = None
+            if d is not None:
+                taccuino_arg = {"slug": t, "nome": d.get("nome") or t}
+                trovate = [n for n in trovate if n.get("slug") == t]
+        elif argomento:
+            s = tac.slug(argomento)
+            gia = next((x for x in tac.argomenti() if x["slug"] == s), None)
+            taccuino_arg = {"slug": s, "nome": gia["nome"] if gia else argomento, "nuovo": not gia}
+        art = lib.articolo(articolo) if articolo else None
+        gruppi: dict = {}                       # una scatola per articolo o taccuino di argomento, dalla nota più recente
+        for n in trovate:
+            k = n.get("uid") or "arg:" + n.get("slug", "")
+            g = gruppi.setdefault(k, {k2: n.get(k2) for k2 in ("fonte", "uid", "slug", "titolo", "anno", "autori")} | {"note": []})
+            g["note"].append(n)
+        for g in gruppi.values():
+            g["note"].sort(key=lambda n: (n.get("pagina") if n.get("pagina") is not None else -1, n.get("creata", 0)))
+        return pagina(request, "studio_taccuino.html", attivo="studio", note=trovate, gruppi=list(gruppi.values()), n_tutte=len(tutte),
+                      q=q, argomento=argomento, tipo=tipo, articolo=art, tipi=tac.TIPI,
+                      argomenti=tac.elenco_argomenti(tutte)[:40], taccuini=tac.argomenti(), taccuino_arg=taccuino_arg,
+                      filtrato=bool(q or argomento or tipo or articolo or t))
+
+    @r.get("/api/taccuino/{uid}")
+    def leggi_taccuino(uid: str):
+        a = articolo_o_404(uid)
+        dati = tac.leggi(a)
+        return JSONResponse({"note": dati.get("note") or {}, "argomenti": tg.ordina(a.get("tags") or []), "tipi": tac.TIPI},
+                            headers={"Cache-Control": "no-store"})
+
+    @r.put("/api/taccuino/{uid}")
+    async def salva_taccuino(uid: str, request: Request):
+        a = articolo_o_404(uid)
+        grezzo = await request.body()
+        if len(grezzo) > 5_000_000:
+            raise HTTPException(413, "Note troppo grandi")
+        try:
+            corpo = json.loads(grezzo)
+        except ValueError:
+            return JSONResponse({"errore": "Note non leggibili"}, status_code=400)
+        try:
+            dati = await run_in_threadpool(tac.salva, a, corpo)
+        except tac.NoteNonValide as e:
+            return JSONResponse({"errore": f"Note non valide: {e}"}, status_code=400)
+        return {"ok": True, "aggiornato": dati["aggiornato"]}
+
+    @r.get("/api/taccuini")
+    def elenco_taccuini():
+        return {"taccuini": tac.argomenti()}
+
+    @r.post("/api/taccuini")
+    async def nuovo_taccuino(request: Request):
+        try:
+            corpo = json.loads(await request.body())
+            x = tac.crea_argomento(corpo.get("nome") if isinstance(corpo, dict) else "")
+        except ValueError as e:
+            return JSONResponse({"errore": str(e) or "Richiesta non leggibile"}, status_code=400)
+        return x
+
+    @r.get("/api/taccuini/{slug}")
+    def leggi_taccuino_arg(slug: str):
+        try:
+            d = tac.leggi_argomento(slug)
+        except tac.NoteNonValide:
+            d = None
+        if d is None:
+            raise HTTPException(404, "Taccuino non trovato")
+        return JSONResponse({"nome": d.get("nome") or slug, "note": d.get("note") or {}}, headers={"Cache-Control": "no-store"})
+
+    @r.put("/api/taccuini/{slug}")
+    async def salva_taccuino_arg(slug: str, request: Request):
+        grezzo = await request.body()
+        if len(grezzo) > 5_000_000:
+            raise HTTPException(413, "Note troppo grandi")
+        try:
+            corpo = json.loads(grezzo)
+            dati = await run_in_threadpool(tac.salva_argomento, slug, corpo)
+        except FileNotFoundError:
+            raise HTTPException(404, "Taccuino non trovato")
+        except ValueError as e:      # anche NoteNonValide
+            return JSONResponse({"errore": f"Note non valide: {e}"}, status_code=400)
+        return {"ok": True, "aggiornato": dati["aggiornato"]}
 
     # «Da studiare» e «Letti» sono filtri dello scaffale (indirizzi della versione precedente)
     @r.get("/studio/da-studiare")

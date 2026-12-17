@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block titolo %}Taccuino · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/studio.css?v=13">
+<link rel="stylesheet" href="/static/tema.css?v=5">
+{% macro qs(q=q, argomento=argomento, tipo=tipo, articolo=(articolo.uid if articolo else '')) -%}
+/studio/taccuino?{% if q %}q={{ q|urlencode }}&{% endif %}{% if argomento %}argomento={{ argomento|urlencode }}&{% endif %}{% if tipo %}tipo={{ tipo|urlencode }}&{% endif %}{% if articolo %}articolo={{ articolo|urlencode }}{% endif %}
+{%- endmacro %}
+<div class="pagina tq">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo"><a href="/studio">Studio</a> · Taccuino</div>
+      <h1>Taccuino</h1>
+      <div class="sottotitolo">Le note scritte accanto ai PDF e nei taccuini di argomento: {{ n_tutte }} in tutto. Claude le legge quando prepari un post.</div>
+    </div>
+  </div>
+
+  <form class="tq-barra" method="get" action="/studio/taccuino" role="search">
+    <input type="search" name="q" value="{{ q }}" placeholder="Cerca nelle note, nelle citazioni e nei titoli" aria-label="Cerca nelle note">
+    {% if argomento %}<input type="hidden" name="argomento" value="{{ argomento }}">{% endif %}
+    {% if tipo %}<input type="hidden" name="tipo" value="{{ tipo }}">{% endif %}
+    {% if articolo %}<input type="hidden" name="articolo" value="{{ articolo.uid }}">{% endif %}
+    <button class="btn primario" type="submit">Cerca</button>
+  </form>
+
+  <div class="tq-filtri" role="group" aria-label="Tipo di nota">
+    <span class="et">Tipo</span>
+    <a href="{{ qs(tipo='') }}" class="{{ 'on' if not tipo }}">Tutti</a>
+    {% for k, v in tipi.items() %}<a href="{{ qs(tipo=k) }}" class="{{ 'on' if tipo == k }}">{{ v }}</a>{% endfor %}
+  </div>
+  {% if argomenti %}
+  <div class="tq-filtri" role="group" aria-label="Argomento">
+    <span class="et">Argomento</span>
+    <a href="{{ qs(argomento='') }}" class="{{ 'on' if not argomento }}">Tutti</a>
+    {% for nome, n in argomenti %}<a href="{{ qs(argomento=nome) }}" class="{{ 'on' if argomento|lower == nome|lower }}">{{ nome }}<span class="n">{{ n }}</span></a>{% endfor %}
+  </div>
+  {% endif %}
+
+  {% if filtrato %}
+  <div class="tq-attivi">
+    <b>{{ note|length }} {{ 'nota' if note|length == 1 else 'note' }}</b>
+    {% if articolo %}<span>dell'articolo «{{ articolo.title }}»</span>{% endif %}
+    {% if taccuino_arg and not taccuino_arg.nuovo and not argomento %}<span>del taccuino «{{ taccuino_arg.nome }}»</span>{% endif %}
+    <a class="btn leggero" href="/studio/taccuino">Togli i filtri</a>
+  </div>
+  {% endif %}
+
+  <div class="tq-griglia">
+    <div class="tq-note">
+      {% for g in gruppi %}
+      <section class="tq-gruppo">
+        <h3>{% if g.fonte == 'articolo' %}<a href="/studio/{{ g.uid }}">{{ g.titolo }}</a><span class="sub">{{ (g.autori or [])[:2]|join(', ') }}{% if (g.autori or [])|length > 2 %} e altri{% endif %}{% if g.anno %} · {{ g.anno }}{% endif %}</span>
+          {% else %}<a href="/studio/taccuino?t={{ g.slug }}">Taccuino «{{ g.titolo }}»</a><span class="sub">taccuino di argomento</span>{% endif %}</h3>
+        {% for n in g.note %}
+        <article class="tq-nota" data-id="{{ n.id }}"{% if n.slug %} data-slug="{{ n.slug }}"{% endif %}>
+          <div class="n-cap">
+            {% if n.pagina is not none and n.uid %}<a class="n-pag" href="/studio/{{ n.uid }}?pagina={{ n.pagina + 1 }}" title="Apri il PDF a questa pagina">p. {{ n.pagina + 1 }}</a>{% endif %}
+            {% if n.tipo_nome %}<span class="n-tipo t-{{ n.tipo }}">{{ n.tipo_nome }}</span>{% elif n.citazione %}<span class="n-tipo t-cit">Citazione</span>{% endif %}
+            {% for h in n.hashtag %}<a class="n-hash" href="{{ qs(argomento=h) }}">#{{ h }}</a>{% endfor %}
+            <span class="n-ora" data-t="{{ n.creata or n.t }}"></span>
+            {% if n.slug %}<button type="button" class="btn leggero tq-elimina" style="min-height:28px;padding:0 8px;font-size:12px">Elimina</button>{% endif %}
+          </div>
+          {% if n.citazione %}<blockquote>«{{ n.citazione.testo }}»</blockquote>{% endif %}
+          {% if n.testo %}<div class="n-testo">{{ n.testo }}</div>{% endif %}
+        </article>
+        {% endfor %}
+      </section>
+      {% else %}
+      <div class="tq-vuoto">
+        {% if filtrato %}Nessuna nota corrisponde.{% else %}Ancora nessuna nota. Nello Studio apri un articolo e tocca «Taccuino» in alto: le note che scrivi lì arrivano qui.{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <aside class="tq-lato">
+      {% if taccuino_arg %}
+      <div class="tq-box" id="tq-scrivi" data-slug="{{ taccuino_arg.slug }}" data-nome="{{ taccuino_arg.nome }}" data-nuovo="{{ 1 if taccuino_arg.nuovo else 0 }}">
+        <h2>Scrivi nel taccuino «{{ taccuino_arg.nome }}»</h2>
+        <p>Una nota che non nasce da un articolo: un'idea, un esempio, un collegamento su questo argomento.</p>
+        <textarea id="tq-testo" placeholder="Scrivi una nota… con la Pencil puoi scrivere a mano: diventa testo." aria-label="Nuova nota"></textarea>
+        <div class="tac-tipi" id="tq-tipi">{% for k, v in tipi.items() %}<button type="button" class="tt" data-tipo="{{ k }}" aria-pressed="false">{{ v }}</button>{% endfor %}</div>
+        <button type="button" class="btn primario" id="tq-salva">Aggiungi</button>
+      </div>
+      {% endif %}
+      <div class="tq-box">
+        <h2>Taccuini di argomento</h2>
+        {% if taccuini %}
+        <ul>{% for x in taccuini %}<li><a href="/studio/taccuino?t={{ x.slug }}" class="{{ 'on' if taccuino_arg and taccuino_arg.slug == x.slug }}">{{ x.nome }}<span>{{ x.n }}</span></a></li>{% endfor %}</ul>
+        {% else %}<p>Per un tema o una serie («Operanti verbali», «Selezionismo»): note che non nascono da un articolo.</p>{% endif %}
+        <form id="tq-nuovo"><input name="nome" placeholder="Nuovo taccuino…" aria-label="Nome del nuovo taccuino" maxlength="80"><button class="btn" type="submit">Crea</button></form>
+      </div>
+    </aside>
+  </div>
+</div>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  // quando: «adesso», «5 min fa», «12 dic»
+  for (const el of document.querySelectorAll('.n-ora[data-t]')) {
+    const t = +el.dataset.t, s = (Date.now() - t) / 1000, d = new Date(t);
+    el.textContent = s < 90 ? 'adesso' : s < 3600 ? `${Math.round(s / 60)} min fa` : d.toDateString() === new Date().toDateString()
+      ? d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  }
+  // #argomento evidenziati e parole cercate
+  const parole = {{ (q or '')|tojson }}.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).filter(Boolean);
+  const esc = x => x.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  for (const el of document.querySelectorAll('.tq-nota .n-testo, .tq-nota blockquote')) {
+    let h = esc(el.textContent).replace(/(^|[^\p{L}\p{N}_&/])#([\p{L}][\p{L}\p{N}_-]{1,48})/gu, '$1<span class="h">#$2</span>');
+    if (parole.length) {
+      const re = new RegExp('(' + parole.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+      h = h.replace(/(^|>)([^<]+)/g, (m, a, b) => a + b.replace(re, '<mark>$1</mark>'));
+    }
+    el.innerHTML = h;
+  }
+  const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  async function json(r) { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.errore || j.detail || `errore ${r.status}`); return j; }
+  // nuovo taccuino di argomento
+  $('#tq-nuovo').addEventListener('submit', async e => {
+    e.preventDefault();
+    const nome = e.target.nome.value.trim(); if (!nome) return;
+    try { const x = await json(await fetch('/api/taccuini', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome }) })); location.href = '/studio/taccuino?t=' + x.slug; }
+    catch (err) { alert('Non riesco a creare il taccuino: ' + err.message); }
+  });
+  // scrivere nel taccuino di argomento
+  const box = $('#tq-scrivi');
+  if (box) {
+    let tipo = '';
+    $('#tq-tipi').addEventListener('click', e => { const b = e.target.closest('[data-tipo]'); if (!b) return; tipo = tipo === b.dataset.tipo ? '' : b.dataset.tipo; document.querySelectorAll('#tq-tipi [data-tipo]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.tipo === tipo))); });
+    $('#tq-salva').onclick = async () => {
+      const testo = $('#tq-testo').value.trim(); if (!testo) { $('#tq-testo').focus(); return; }
+      try {
+        let slug = box.dataset.slug;
+        if (box.dataset.nuovo === '1') slug = (await json(await fetch('/api/taccuini', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome: box.dataset.nome }) }))).slug;
+        const ora = Date.now();
+        await json(await fetch('/api/taccuini/' + slug, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ note: { [id()]: { testo, tipo, pagina: null, citazione: null, creata: ora, t: ora } } }) }));
+        location.reload();
+      } catch (err) { alert('Non riesco a salvare la nota: ' + err.message); }
+    };
+    $('#tq-testo').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('#tq-salva').click(); });
+  }
+  // eliminare una nota di un taccuino di argomento
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('.tq-elimina'); if (!b) return;
+    const art = b.closest('.tq-nota');
+    if (!confirm('Eliminare questa nota?')) return;
+    try { await json(await fetch('/api/taccuini/' + art.dataset.slug, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: { [art.dataset.id]: { via: true, t: Date.now() } } }) })); art.remove(); }
+    catch (err) { alert('Non riesco a eliminarla: ' + err.message); }
+  });
+})();
+</script>
+{% endblock %}

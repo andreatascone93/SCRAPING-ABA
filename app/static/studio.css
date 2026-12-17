@@ -546,3 +546,121 @@ body.studio-body { overflow: hidden; touch-action: manipulation; overscroll-beha
 .barra-pag { display: flex; gap: 3px; margin-top: 7px; max-width: 420px; }
 .barra-pag i { flex: 1; height: 8px; border-radius: 2px; background: var(--superficie-2); box-shadow: inset 0 0 0 1px var(--bordo); }
 .barra-pag i.ok { background: var(--accento); box-shadow: none; }
+
+/* ---------------------------------------------------------------- Taccuino (note di testo accanto al PDF) */
+.reader .sheet [hidden] { display: none !important; }
+.reader .tac-schede { display: flex; gap: 6px; }
+.reader .tac-schede button { min-height: 36px; padding: 4px 12px; border-radius: 999px; border: var(--sottile, 1px) solid var(--inchiostro, #222); background: #fff;
+  font: inherit; font-size: 13px; font-weight: 700; color: var(--inchiostro, #222); cursor: pointer; }
+.reader .tac-schede button[aria-selected=true] { background: var(--inchiostro, #222); color: #fff; }
+.reader .tac { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--superficie-2);
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.reader .tac-arg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 14px 0; }
+.reader .tac-arg:empty { display: none; }
+.reader .tac-arg .et { font-size: 12px; color: var(--testo-3); margin-right: 2px; }
+.reader .tac-arg .arg { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: var(--sottile, 1px) solid var(--inchiostro, #222);
+  background: var(--cielo-tenue, #e6f2ff); color: var(--inchiostro, #222); text-decoration: none; }
+.reader .tac-arg .arg.h { background: var(--limone, #ffe57f); }
+.reader .tac-lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  padding: 10px 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.reader .tac-vuoto { margin: auto 0; padding: 24px 10px; text-align: center; color: var(--testo-3); display: grid; gap: 6px; font-size: 14px; }
+.reader .tac-vuoto b { color: var(--testo, #222); font-size: 15px; }
+.reader .nota { background: #fff; border: var(--spesso, 1.5px) solid var(--inchiostro, #222); border-radius: 14px; padding: 10px 12px; cursor: text;
+  font-size: 15px; line-height: 1.45; color: var(--testo, #222); transition: box-shadow .2s; }
+.reader .nota.qui { box-shadow: 4px 4px 0 var(--lilla, #cdbcff); }
+.reader .nota.nuova { animation: tac-nuova .7s ease-out; }
+@keyframes tac-nuova { from { background: var(--limone-tenue, #fff8d9); } to { background: #fff; } }
+.reader .nota.modifica { cursor: default; box-shadow: var(--ombra-piena, 4px 4px 0 #222); }
+.reader .n-cap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.reader .n-pag { font: inherit; font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 999px; border: var(--sottile, 1px) solid var(--inchiostro, #222);
+  background: #fff; color: var(--inchiostro, #222); cursor: pointer; min-height: 26px; }
+.reader .n-pag[aria-current=page] { background: var(--lilla, #cdbcff); }
+.reader .n-tipo, .reader .n-hash { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: var(--sottile, 1px) solid var(--inchiostro, #222); }
+.reader .n-hash { background: var(--limone, #ffe57f); }
+.reader .t-idea { background: var(--lilla-tenue, #efe9ff); }
+.reader .t-dubbio { background: var(--rosa-tenue, #ffe8ee); }
+.reader .t-pratica { background: var(--menta-tenue, #e3f8ee); }
+.reader .t-collegamento { background: var(--pesca-tenue, #fff0e5); }
+.reader .t-definizione { background: var(--cielo-tenue, #e6f2ff); }
+.reader .t-cit { background: var(--limone-tenue, #fff8d9); }
+.reader .n-ora { font-size: 12px; color: var(--testo-3); margin-left: auto; }
+.reader .nota blockquote, .reader .tac-cit blockquote { margin: 0 0 6px; padding: 6px 10px; border-left: 4px solid var(--limone, #ffe57f);
+  background: var(--limone-tenue, #fff8d9); font-style: italic; font-size: 14px; border-radius: 0 8px 8px 0; }
+.reader .n-testo { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reader .n-testo .h { background: var(--limone-tenue, #fff8d9); font-weight: 700; border-radius: 4px; padding: 0 2px; }
+.reader .tac textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; line-height: 1.45; color: var(--testo, #222);
+  border: var(--sottile, 1px) solid var(--inchiostro, #222); border-radius: 10px; padding: 8px 10px; background: #fff; resize: none;
+  -webkit-user-select: text; user-select: text; touch-action: manipulation; min-height: 76px; }
+.reader .tac textarea:focus { outline: 3px solid var(--lilla, #cdbcff); outline-offset: 1px; }
+.reader .tac-scrivi { flex: none; overflow: auto; touch-action: manipulation; max-height: 62%; border-top: var(--spesso, 1.5px) solid var(--inchiostro, #222);
+  background: #fff; padding: 10px 14px; padding-bottom: max(10px, env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+.reader .tac-cit { position: relative; }
+.reader .tac-cit blockquote { padding-right: 34px; max-height: 120px; overflow: auto; }
+.reader .tac-cit .x { position: absolute; top: 2px; right: 2px; width: 30px; height: 30px; border: 0; background: none; font-size: 20px; cursor: pointer; }
+.reader .tac-tipi { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.reader .tac-tipi .tt { font: inherit; font-size: 12.5px; font-weight: 700; min-height: 30px; padding: 2px 10px; border-radius: 999px; cursor: pointer;
+  border: var(--sottile, 1px) solid var(--inchiostro, #222); background: #fff; color: var(--inchiostro, #222); }
+.reader .tac-tipi .tt[aria-pressed=false] { background: #fff; }
+.reader .tac-tipi .tt[aria-pressed=true] { box-shadow: var(--ombra-piccola, 2px 2px 0 #222); }
+.reader .tac-piede { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.reader .tac-piede span { font-size: 12px; color: var(--testo-3); }
+.reader .tac-piede .btn { min-height: 40px; }
+.reader .mano-pagine { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+.reader .cita-pop { position: absolute; z-index: 7; background: #fff; border: var(--spesso, 1.5px) solid var(--inchiostro, #222); border-radius: 14px;
+  padding: 5px; box-shadow: var(--ombra-piena, 4px 4px 0 #222); }
+.reader .cita-pop button { font: inherit; font-size: 14px; font-weight: 800; min-height: 40px; padding: 4px 14px; border-radius: 10px; cursor: pointer;
+  border: var(--sottile, 1px) solid var(--inchiostro, #222); background: var(--limone, #ffe57f); color: var(--inchiostro, #222); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- Pagina «Taccuino» (tutte le note) */
+.tq-barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0 14px; }
+.tq-barra input[type=search] { flex: 1 1 260px; min-height: 44px; font: inherit; font-size: 16px; padding: 8px 12px; border-radius: 12px;
+  border: var(--spesso, 1.5px) solid var(--inchiostro, #222); background: #fff; }
+.tq-filtri { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; align-items: center; }
+.tq-filtri .et { font-size: 12px; color: var(--testo-3); margin-right: 4px; min-width: 70px; }
+.tq-filtri a { font-size: 13px; font-weight: 700; padding: 3px 11px; border-radius: 999px; border: var(--sottile, 1px) solid var(--inchiostro, #222);
+  background: #fff; color: var(--inchiostro, #222); text-decoration: none; }
+.tq-filtri a.on { background: var(--inchiostro, #222); color: #fff; }
+.tq-filtri a .n { font-weight: 500; opacity: .7; margin-left: 4px; }
+.tq-attivi { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 16px; font-size: 14px; }
+.tq-griglia { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; align-items: start; }
+@media (max-width: 900px) { .tq-griglia { grid-template-columns: minmax(0, 1fr); } }
+.tq-note { display: grid; gap: 12px; }
+.tq-gruppo h3 { font-size: 15px; margin: 14px 0 8px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.tq-gruppo h3 a { color: inherit; }
+.tq-gruppo h3 .sub { font-size: 12px; font-weight: 500; color: var(--testo-3); }
+.tq-nota { background: #fff; border: var(--spesso, 1.5px) solid var(--inchiostro, #222); border-radius: 14px; padding: 10px 14px; font-size: 15px; line-height: 1.45; }
+.tq-nota + .tq-nota { margin-top: 10px; }
+.tq-nota .n-cap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.tq-nota .n-pag, .tq-nota .n-tipo, .tq-nota .n-hash { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: var(--sottile, 1px) solid var(--inchiostro, #222);
+  background: #fff; color: var(--inchiostro, #222); text-decoration: none; }
+.tq-nota .n-hash { background: var(--limone, #ffe57f); }
+.tq-nota .n-ora { font-size: 12px; color: var(--testo-3); margin-left: auto; }
+.tq-nota blockquote { margin: 0 0 6px; padding: 6px 10px; border-left: 4px solid var(--limone, #ffe57f); background: var(--limone-tenue, #fff8d9);
+  font-style: italic; font-size: 14px; border-radius: 0 8px 8px 0; }
+.tq-nota .n-testo { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tq-nota .n-testo .h { background: var(--limone-tenue, #fff8d9); font-weight: 700; border-radius: 4px; padding: 0 2px; }
+.tq-nota mark { background: var(--limone, #ffe57f); color: inherit; border-radius: 3px; }
+.tq-nota .t-idea { background: var(--lilla-tenue, #efe9ff); } .tq-nota .t-dubbio { background: var(--rosa-tenue, #ffe8ee); }
+.tq-nota .t-pratica { background: var(--menta-tenue, #e3f8ee); } .tq-nota .t-collegamento { background: var(--pesca-tenue, #fff0e5); }
+.tq-nota .t-definizione { background: var(--cielo-tenue, #e6f2ff); } .tq-nota .t-cit { background: var(--limone-tenue, #fff8d9); }
+.tq-lato { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; position: sticky; top: 14px; min-width: 0; }
+.tq-box { background: #fff; border: var(--spesso, 1.5px) solid var(--inchiostro, #222); border-radius: 16px; padding: 14px; box-shadow: var(--ombra-piena, 4px 4px 0 #222); }
+.tq-box h2 { font-size: 16px; margin: 0 0 8px; }
+.tq-box p { font-size: 13px; color: var(--testo-3); margin: 0 0 10px; }
+.tq-box textarea { width: 100%; box-sizing: border-box; min-height: 90px; font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 10px;
+  border: var(--sottile, 1px) solid var(--inchiostro, #222); resize: vertical; }
+.tq-box .tac-tipi { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.tq-box .tac-tipi .tt { font: inherit; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; cursor: pointer;
+  border: var(--sottile, 1px) solid var(--inchiostro, #222); background: #fff; }
+.tq-box .tac-tipi .tt[aria-pressed=true] { background: var(--lilla, #cdbcff); }
+.tq-box ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.tq-box li a { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 8px; color: inherit; text-decoration: none; font-weight: 600; }
+.tq-box li a:hover, .tq-box li a.on { background: var(--lilla-tenue, #efe9ff); }
+.tq-box li a span { color: var(--testo-3); font-weight: 500; }
+.tq-box form { display: flex; gap: 6px; margin-top: 8px; }
+.tq-box form input { flex: 1; min-width: 0; min-height: 38px; font: inherit; padding: 4px 10px; border-radius: 10px; border: var(--sottile, 1px) solid var(--inchiostro, #222); }
+.tq-vuoto { padding: 30px 16px; text-align: center; color: var(--testo-3); border: 2px dashed var(--testo-3); border-radius: 16px; }
+.st-taccuino { background: linear-gradient(120deg, var(--limone-tenue, #fff8d9), var(--superficie) 70%); margin-top: 12px; }
+.badge.b-note { background: var(--limone-tenue, #fff8d9); }
+.reader .tac-scrivi:not(.attivo) .tac-tipi { display: none; }
+.reader .tac-scrivi:not(.attivo) textarea { min-height: 52px; }
