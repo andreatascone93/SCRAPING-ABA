@@ -1,6 +1,7 @@
 """Mette in bozza nella Divulgazione di Postilla i caroselli di una serie preparata fuori dall'app.
 
-Uso (dalla cartella dell'app):  uv run --quiet python importazioni/importa_serie.py importazioni/<file>.json [AAAA-Wnn]
+Uso (dalla cartella dell'app):  uv run --quiet python <percorso>/importa_serie.py <percorso>/<file>.json [AAAA-Wnn]
+(lo script può stare anche fuori dall'app: usa la cartella corrente se contiene app/divulgazione.py)
 
 Il file contiene {"serie": {...come in Linea editoriale...}, "post": [post nel formato di dati/divulgazione]}.
 I post vanno nella settimana indicata (predefinita: quella corrente) come «Fuori piano», stato bozza.
@@ -10,7 +11,8 @@ import json
 import sys
 from pathlib import Path
 
-RADICE = Path(__file__).resolve().parents[1]
+_qui = Path.cwd()
+RADICE = _qui if (_qui / "app" / "divulgazione.py").exists() else Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RADICE / "app"))
 
 import divulgazione as dv  # noqa: E402
