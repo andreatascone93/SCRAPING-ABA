@@ -1,4 +1,4 @@
-// ABA Libreria · Studio: il PDF a schermo intero, i segni della Pencil e un foglio di appunti per ogni pagina.
+// ABA Libreria · Studio: il PDF a schermo intero, i segni della Pencil e il taccuino di testo accanto (note per pagina).
 // I segni li disegna questo dispositivo (iPad o Mac): al Mac arrivano solo i salvataggi, in sottofondo.
 // Formato dei dati: vedi app/studio.py.
 import * as pdfjs from '/static/pdfjs/pdf.min.js';
@@ -168,7 +168,7 @@ function interrompiTratto() { if (vivo) { const sf = vivo.sf; vivo = null; mostr
 // Le tre fasi di un tratto, uguali per Pencil (pointer o touch), mouse e dito. `id` distingue i contatti.
 function inizia(sf, id, tipo, x, y, pr) {
   if (vivo || gomma) termina(vivo ? vivo.id : gomma.id);        // un tratto rimasto aperto (fine persa): lo chiudo
-  chiudiPop(); chiudiTavolozza();
+  chiudiPop(); chiudiTavolozza(); nascondiCita();
   if (P.tool === 'ast') { if (sf === sPag) nuovoAsterisco(coord(sf, x, y, pr)); return; }
   if (P.tool === 'er') { gomma = { sf, id, key: sf.chiave(), via: [] }; cancellaA(sf, coord(sf, x, y, pr)); return; }
   const hl = P.tool === 'hl';
@@ -189,6 +189,7 @@ function termina(id) {
     const { sf, s } = vivo, key = sf.chiave(); vivo = null;
     if (s.p.length) { imposta(key, tratti(key).concat([s])); azione({ key, add: [s], via: [] }); }
     disegnaBase(sf); segni();
+    if (s.t === 'hl' && sf === sPag && s.p.length > 1) mostraCita(s, true);
     if (nTratti++ < 6) { const pr = s.p.map(q => q[2]); diag('tratto', { via: id.slice(0, 2), punti: s.p.length, dove: key, pmin: Math.min(...pr), pmax: Math.max(...pr) }); }
   } else if (gomma && gomma.id === id) {
     if (gomma.via.length) azione({ key: gomma.key, add: [], via: gomma.via });
@@ -470,7 +471,7 @@ function limita(m = misure()) {
   if (vista.h + m.pad * 2 <= H) vista.y = (H - vista.h) / 2;
   else vista.y = Math.min(m.pad, Math.max(H - vista.h - m.pad, vista.y));
 }
-const posiziona = () => { pw.style.transform = `translate(${vista.x}px,${vista.y}px)`; posizionaPostit(); };
+const posiziona = () => { pw.style.transform = `translate(${vista.x}px,${vista.y}px)`; posizionaPostit(); posizionaCita(); };
 function impagina(cima) {
   const m = misure(); if (!m.W || !m.H || pagina < 0) return;
   vista.w = dim.w * m.s0 * vista.z; vista.h = dim.h * m.s0 * vista.z;
@@ -610,7 +611,7 @@ async function vaiA(n, forza) {
   const vp = pg.getViewport({ scale: 1 });
   interrompiTratto(); gomma = null;
   const cambia = n !== pagina;
-  pagina = n; dim = { w: vp.width, h: vp.height }; sPag.LW = vp.width;
+  pagina = n; dim = { w: vp.width, h: vp.height }; sPag.LW = vp.width; nascondiCita();
   if (cambia) {
     shb.scrollTop = 0; aperto = null;
     pw.classList.add('cambia'); setTimeout(() => pw.classList.remove('cambia'), 160);
@@ -664,7 +665,7 @@ function testi() {
   $('#l-pag').textContent = `Pagina ${pagina + 1} di ${npag}` + (HA_IT ? ` · ${ver === 'it' ? 'italiano' : 'originale'}` : '');
   $('#vai').textContent = `${pagina + 1} / ${npag}`;
   $('#vai').setAttribute('aria-label', `Pagina ${pagina + 1} di ${npag}: scegli un'altra pagina`);
-  $('#sh-tit').textContent = `Foglio della pagina ${pagina + 1}`;
+  tacPagina();
   $('#prec').disabled = pagina <= 0; $('#succ').disabled = pagina >= npag - 1;
   if (HA_IT) {
     $('#v-or').setAttribute('aria-pressed', String(ver === 'or')); $('#v-it').setAttribute('aria-pressed', String(ver === 'it'));
@@ -683,7 +684,8 @@ function pagineConSegni() {
 function segni() {
   const tot = pagineConSegni().size, np = quantiPostit();
   $('#conta').textContent = (tot ? `Appunti su ${tot} ${tot === 1 ? 'pagina' : 'pagine'}` : np ? '' : 'Ancora nessun appunto') + (np ? `${tot ? ' · ' : ''}${np} post-it` : '');
-  $('#ling-d').hidden = !tratti('s:' + pagina).length;
+  $('#sc-mano').hidden = !pagineConFoglio().length;
+  $('#ling-d').hidden = !(tratti('s:' + pagina).length || noteDiPagina(pagina).length);
 }
 function ricordaUltima() {
   focusPagina();
@@ -715,12 +717,6 @@ function carta() {
   $$('[data-carta]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.carta === tipo)));
 }
 $$('[data-carta]').forEach(b => b.onclick = () => { cambiaFoglio({ carta: b.dataset.carta }); carta(); });
-$('#allunga').onclick = () => {
-  const n = foglioDi(pagina).lunghezza;
-  if (n >= MAX_LUNGHEZZA) { avviso(`Il foglio di una pagina arriva al massimo a ${MAX_LUNGHEZZA} lunghezze`); return; }
-  cambiaFoglio({ lunghezza: n + 1 }); impagina();
-  shb.scrollTo({ top: paper.offsetHeight, behavior: 'smooth' });
-};
 function foglio(aperto) {
   P.foglio = aperto; salvaPref();
   $('#foglio').setAttribute('aria-pressed', String(aperto)); sheet.inert = !aperto;
@@ -767,7 +763,7 @@ const comeDito = e => e.pointerType === 'touch' || (e.pointerType === 'mouse' &&
 stage.addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen') { ultimaPenna = performance.now(); return; }
   if (!comeDito(e) || pennaVicina()) return;                        // mentre scrivi, il palmo non fa niente
-  if (e.target.closest('button, a, .mini-mazzo, .sh-head, .sh-foot, .postit')) return;
+  if (e.target.closest('button, a, .mini-mazzo, .sh-head, .sh-foot, .postit, .tac, .cita-pop')) return;
   tocchi.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const nelFoglio = !!e.target.closest('#sheet');
   if (tocchi.size === 2 && !nelFoglio) { avviaPizzico(); return; }
@@ -797,7 +793,7 @@ function alzato(e) {
   if (e.type === 'pointercancel' || g.mosso || pennaVicina()) return;
   const dx = e.clientX - g.x, dy = e.clientY - g.y, dt = performance.now() - g.t;
   if (g.dove === 'foglio') { if (dx > 80 && Math.abs(dy) < 50) foglio(false); return; }
-  if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && dt < 300) { if (!chiudiPop() && !g.mouse) R.classList.toggle('immersivo'); return; }
+  if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && dt < 300) { if (chiudiPop()) return; if (g.dove === 'pagina' && citaAlTocco(e.clientX, e.clientY)) return; if (!g.mouse) R.classList.toggle('immersivo'); return; }
   if (g.bordo && dx < -40 && Math.abs(dx) > Math.abs(dy)) { foglio(true); return; }
   if (vista.z <= 1.001 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) vaiA(pagina + (dx < 0 ? 1 : -1));
 }
@@ -855,7 +851,7 @@ stage.addEventListener('gesturechange', e => {
 });
 stage.addEventListener('gestureend', e => { e.preventDefault(); gestoMac = null; });
 collegaInchiostro(sPag, $('#c-pag'));
-collegaInchiostro(sFog, $('#c-fog'));
+// il vecchio foglio a mano (s:N) si guarda soltanto: niente inchiostro qui
 
 /* ---------- menu e finestrelle ---------- */
 function apriPop(id, ancora, sopra) {
@@ -875,13 +871,13 @@ $('#dito').onchange = e => {
   avviso(P.dito ? 'Ora scrive anche il dito. Per sfogliare usa le frecce in basso; due dita ingrandiscono.' : 'Il dito torna a sfogliare; scrive solo la Pencil.', 4500);
 };
 $('#m-pulisci').onclick = () => {
-  const chiavi = [`p:${ver}:${pagina}`, `s:${pagina}`].filter(k => tratti(k).length);
+  const chiavi = [`p:${ver}:${pagina}`].filter(k => tratti(k).length);
   chiavi.forEach(k => { azione({ key: k, add: [], via: tratti(k).slice() }); imposta(k, []); });
   disegnaBase(sPag); disegnaBase(sFog); segni(); chiudiPop();
   avviso(chiavi.length ? 'Segni di questa pagina cancellati' : 'Questa pagina non ha segni', 5000, chiavi.length ? ['Annulla', () => chiavi.forEach(annulla)] : null);
 };
 document.addEventListener('keydown', e => {
-  if (e.target.closest('input, select, textarea')) return;
+  if (e.target.closest('input, select, textarea')) { if (e.key === 'Escape') e.target.blur(); return; }
   if (!$('#f-velo').hidden) return;                    // pausa o riepilogo della lettura aperti
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) ripeti(); else annulla(); return; }
@@ -1028,11 +1024,11 @@ async function aggiornaDalMac() {
   if (unisciDalMac(s)) { undo = []; redo = []; disegnaBase(sPag); impagina(); for (const id of nodi.keys()) ridisegnaNote(id); segni(); salvaLocale(); }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { salvaLocale(); invia(); }
-  else { invia(); aggiornaDalMac(); }
+  if (document.visibilityState === 'hidden') { salvaLocale(); invia(); tSalvaLocale(); tInvia(); }
+  else { invia(); aggiornaDalMac(); tInvia(); tAggiorna(); }
 });
-window.addEventListener('pagehide', () => { salvaLocale(); invia(); });
-window.addEventListener('online', () => invia());
+window.addEventListener('pagehide', () => { salvaLocale(); invia(); tSalvaLocale(); tInvia(); });
+window.addEventListener('online', () => { invia(); tInvia(); });
 
 /* ---------- modalità Focus: Avvia lettura, Pausa, Termina (dati in app/lettura.py) ---------- */
 // La sessione vive su questo dispositivo (localStorage) e va intera al Mac a ogni cambiamento.
@@ -1267,6 +1263,345 @@ $('#f-pausa').onclick = () => pausaLettura('pausa');
 $('#f-fine').onclick = terminaLettura;
 $('#f-velo').addEventListener('pointerdown', e => e.stopPropagation());
 
+/* ---------- taccuino: note di testo per articolo (dati in app/taccuino.py) ---------- */
+// Si scrive con la tastiera o con la Pencil: nei campi di testo l'iPad trasforma la scrittura a mano in testo (Scribble).
+// Per questo il pannello NON ha i gestori touch/pointer delle tele, che con la Pencil fanno preventDefault.
+const TIPI = { idea: 'Idea per un post', dubbio: 'Dubbio', pratica: 'Esempio dalla pratica', collegamento: 'Collegamento', definizione: 'Definizione' };
+const RE_HASH = /(^|[^\p{L}\p{N}_&/])#([\p{L}][\p{L}\p{N}_-]{1,48})/gu;
+const tacLista = $('#tac-lista'), tacTesto = $('#tac-testo');
+let TN = {}, tSporchi = new Set(), TARG = [], tPronto = false;
+let tBozza = { tipo: '', citazione: null };           // la nota che si sta scrivendo in basso
+let tModifica = null;                                 // id della nota aperta per la modifica
+let tInviaT = 0, tRiprovaT = 0, tInviando = false;
+const LS_BOZZA = 'aba-taccuino-bozza:' + UID;
+const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const noteVive = () => Object.entries(TN).filter(([, n]) => n && !n.via);
+const noteDiPagina = n => noteVive().filter(([, v]) => v.pagina === n);
+const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const hashtagDi = t => [...String(t || '').matchAll(RE_HASH)].map(m => m[2].replace(/[_-]/g, ' '));
+const conHashtag = t => esc(t).replace(/(^|[^\p{L}\p{N}_&/])#([\p{L}][\p{L}\p{N}_-]{1,48})/gu, '$1<span class="h">#$2</span>');
+function quando(t) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 90) return 'adesso';
+  if (s < 3600) return `${Math.round(s / 60)} min fa`;
+  const d = new Date(t), oggi = new Date();
+  if (d.toDateString() === oggi.toDateString()) return d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+}
+
+/* le schede del pannello: Note | Foglio a mano (sola lettura, solo se ce n'è almeno uno) */
+const pagineConFoglio = () => Object.entries(D.superfici).filter(([k, v]) => k.startsWith('s:') && v && v.tratti && v.tratti.length).map(([k]) => +k.slice(2)).sort((a, b) => a - b);
+function scheda(quale) {
+  const mano = quale === 'mano' && pagineConFoglio().length > 0;
+  P.scheda = mano ? 'mano' : 'note'; salvaPref();
+  $('#sc-note').setAttribute('aria-selected', String(!mano)); $('#sc-mano').setAttribute('aria-selected', String(mano));
+  $('#tac').hidden = mano; shb.hidden = !mano;
+  if (mano) { impagina(); infoMano(); }
+}
+$('#sc-note').onclick = () => scheda('note');
+$('#sc-mano').onclick = () => scheda('mano');
+function infoMano() {
+  const pp = pagineConFoglio(), qui = pp.includes(pagina);
+  $('#sc-mano').hidden = !pp.length;
+  if (!pp.length && P.scheda === 'mano') scheda('note');
+  $('#paper').hidden = !qui;
+  $('#mano-info').textContent = qui ? 'Il foglio a mano di questa pagina, in sola lettura. Le note nuove vanno nel taccuino.'
+    : 'Su questa pagina non c\'è un foglio a mano.';
+  $('#mano-pagine').innerHTML = pp.length ? 'Fogli a mano alle pagine ' + pp.map(n => `<button type="button" class="n-pag" data-vai="${n}"${n === pagina ? ' aria-current="page"' : ''}>${n + 1}</button>`).join(' ') : '';
+}
+$('#mano-pagine').addEventListener('click', e => { const b = e.target.closest('[data-vai]'); if (b) vaiA(+b.dataset.vai); });
+
+/* disegno delle note */
+function chipTipo(n) {
+  if (n.tipo && TIPI[n.tipo]) return `<span class="n-tipo t-${n.tipo}">${TIPI[n.tipo]}</span>`;
+  return n.citazione ? '<span class="n-tipo t-cit">Citazione</span>' : '';
+}
+function cartaNota(id, n) {
+  if (id === tModifica) return editorNota(id, n);
+  const hs = hashtagDi(n.testo).map(h => `<span class="n-hash">#${esc(h)}</span>`).join('');
+  return `<article class="nota${n.pagina === pagina ? ' qui' : ''}" data-id="${id}" tabindex="0" aria-label="Nota a pagina ${n.pagina + 1}: tocca per modificarla">
+    <div class="n-cap"><button type="button" class="n-pag" data-vai="${n.pagina}" aria-label="Vai a pagina ${n.pagina + 1}">p. ${n.pagina + 1}</button>${chipTipo(n)}${hs}<span class="n-ora">${quando(n.creata || n.t)}</span></div>
+    ${n.citazione ? `<blockquote>«${esc(n.citazione.testo)}»</blockquote>` : ''}
+    ${n.testo ? `<div class="n-testo">${conHashtag(n.testo)}</div>` : ''}
+  </article>`;
+}
+function bottoniTipo(attivo) {
+  return Object.entries(TIPI).map(([k, v]) => `<button type="button" class="tt t-${k}" data-tipo="${k}" aria-pressed="${k === attivo}">${v}</button>`).join('');
+}
+function editorNota(id, n) {
+  return `<article class="nota modifica" data-id="${id}">
+    <div class="n-cap"><button type="button" class="n-pag" data-vai="${n.pagina}">p. ${n.pagina + 1}</button><span class="n-ora">in modifica</span></div>
+    ${n.citazione ? `<blockquote>«${esc(n.citazione.testo)}»</blockquote>` : ''}
+    <textarea class="n-edit" rows="3" aria-label="Testo della nota" autocapitalize="sentences">${esc(n.testo)}</textarea>
+    <div class="tac-tipi">${bottoniTipo(n.tipo)}</div>
+    <div class="tac-piede"><button type="button" class="btn n-elimina">Elimina</button><button type="button" class="btn primario n-fatto">Fatto</button></div>
+  </article>`;
+}
+function ordinate() {
+  return noteVive().sort(([, a], [, b]) => (a.pagina - b.pagina) || ((a.creata || a.t) - (b.creata || b.t)));
+}
+function disegnaTaccuino() {
+  const tutte = ordinate();
+  $('#tac-n').textContent = tutte.length ? ` · ${tutte.length}` : '';
+  const hs = new Map();
+  for (const [, n] of tutte) for (const h of hashtagDi(n.testo)) if (!TARG.some(a => a.toLowerCase() === h.toLowerCase())) hs.set(h.toLowerCase(), h);
+  $('#tac-arg').innerHTML = (TARG.length || hs.size) ? '<span class="et">Argomenti</span>' + TARG.map(a => `<a class="arg" href="/studio/taccuino?argomento=${encodeURIComponent(a)}">${esc(a)}</a>`).join('')
+    + [...hs.values()].map(h => `<a class="arg h" href="/studio/taccuino?argomento=${encodeURIComponent(h)}">#${esc(h)}</a>`).join('') : '';
+  tacLista.innerHTML = tutte.length ? tutte.map(([id, n]) => cartaNota(id, n)).join('')
+    : `<div class="tac-vuoto"><b>Ancora nessuna nota su questo articolo</b><span>Scrivi qui sotto: ogni nota ricorda la pagina su cui sei. Per citare un passaggio, evidenzialo e tocca «Cita nel taccuino».</span></div>`;
+  const ed = tacLista.querySelector('.n-edit');
+  if (ed) { ed.focus({ preventScroll: true }); ed.setSelectionRange(ed.value.length, ed.value.length); ed.closest('.nota').scrollIntoView({ block: 'nearest' }); }
+  segni();
+}
+function tacPagina() {
+  $('#tac-dove').innerHTML = `Sarà segnata a p. ${(tBozza.citazione ? tBozza.citazione.pagina : pagina) + 1} · scrivi <b>#argomento</b> per legarla a un tema`;
+  if (!tModifica) {
+    tacLista.querySelectorAll('.nota').forEach(el => { const n = TN[el.dataset.id]; el.classList.toggle('qui', !!n && n.pagina === pagina); });
+    const prima = tacLista.querySelector('.nota.qui');
+    if (prima && P.foglio && document.activeElement !== tacTesto) prima.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  if (P.scheda === 'mano') infoMano();
+}
+
+/* la nota nuova, in basso */
+function disegnaBozza() {
+  $('#tac-tipi').innerHTML = bottoniTipo(tBozza.tipo);
+  const c = tBozza.citazione;
+  $('#tac-cit').hidden = !c;
+  $('#tac-cit-t').textContent = c ? `«${c.testo}» (p. ${c.pagina + 1})` : '';
+  tacPagina();
+  tacAttivo();
+}
+function salvaBozza() {
+  try { localStorage.setItem(LS_BOZZA, JSON.stringify({ testo: tacTesto.value, ...tBozza })); } catch (e) { /* */ }
+}
+$('#tac-tipi').addEventListener('click', e => {
+  const b = e.target.closest('[data-tipo]'); if (!b) return;
+  tBozza.tipo = tBozza.tipo === b.dataset.tipo ? '' : b.dataset.tipo; disegnaBozza(); salvaBozza();
+});
+$('#tac-cit-via').onclick = () => { tBozza.citazione = null; disegnaBozza(); salvaBozza(); };
+tacTesto.addEventListener('input', () => { salvaBozza(); allungaCampo(tacTesto); });
+// i tipi di nota compaiono quando si scrive: a riposo il taccuino lascia più spazio alle note
+const tacAttivo = () => $('#tac-scrivi').classList.toggle('attivo', document.activeElement === tacTesto || !!tacTesto.value.trim() || !!tBozza.citazione || !!tBozza.tipo);
+$('#tac-scrivi').addEventListener('focusin', tacAttivo);
+$('#tac-scrivi').addEventListener('focusout', () => setTimeout(tacAttivo, 150));
+tacTesto.addEventListener('input', tacAttivo);
+tacTesto.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); aggiungiNota(); } });
+function allungaCampo(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, Math.max(120, sheet.clientHeight * 0.45)) + 'px'; }
+$('#tac-salva').onclick = () => aggiungiNota();
+function aggiungiNota() {
+  const testo = tacTesto.value.trim(), c = tBozza.citazione;
+  if (!testo && !c) { avviso('Scrivi qualcosa nella nota (o cita un passaggio evidenziato)'); tacTesto.focus(); return; }
+  const id = nuovoId(), ora = Date.now();
+  TN[id] = { testo, pagina: c ? c.pagina : pagina, tipo: tBozza.tipo, citazione: c ? { testo: c.testo, versione: c.versione } : null, creata: ora, t: ora };
+  tCambiato(id);
+  tacTesto.value = ''; tacTesto.style.height = ''; tBozza = { tipo: '', citazione: null };
+  try { localStorage.removeItem(LS_BOZZA); } catch (e) { /* */ }
+  disegnaBozza(); disegnaTaccuino();
+  const el = tacLista.querySelector(`[data-id="${id}"]`); if (el) { el.classList.add('nuova'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}
+
+/* toccare una nota: vai alla pagina, oppure aprila per modificarla */
+tacLista.addEventListener('click', e => {
+  const v = e.target.closest('[data-vai]');
+  if (v) { e.stopPropagation(); vaiA(+v.dataset.vai); return; }
+  const art = e.target.closest('.nota'); if (!art) return;
+  const id = art.dataset.id;
+  if (art.classList.contains('modifica')) {
+    const tb = e.target.closest('[data-tipo]');
+    if (tb) { const n = TN[id]; n.tipo = n.tipo === tb.dataset.tipo ? '' : tb.dataset.tipo; n.t = Date.now(); tCambiato(id); art.querySelectorAll('[data-tipo]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tipo === n.tipo))); return; }
+    if (e.target.closest('.n-fatto')) { chiudiModifica(); return; }
+    if (e.target.closest('.n-elimina')) { eliminaNota(id); return; }
+    return;
+  }
+  if (window.getSelection && String(window.getSelection()).length) return;   // stava selezionando del testo
+  if (tModifica) chiudiModifica(true);
+  tModifica = id; disegnaTaccuino();
+});
+tacLista.addEventListener('keydown', e => { const a = e.target.closest('.nota:not(.modifica)'); if (a && e.key === 'Enter') a.click(); });
+tacLista.addEventListener('input', e => {
+  if (!e.target.classList.contains('n-edit')) return;
+  const n = TN[tModifica]; if (!n) return;
+  n.testo = e.target.value; n.t = Date.now(); tCambiato(tModifica); allungaCampo(e.target);
+});
+function chiudiModifica(zitto) {
+  const id = tModifica; tModifica = null;
+  const n = TN[id];
+  if (n && !n.via && !n.testo.trim() && !n.citazione) { eliminaNota(id); return; }   // svuotata: è come eliminarla
+  if (!zitto) disegnaTaccuino();
+}
+function eliminaNota(id) {
+  const prima = TN[id]; if (!prima) return;
+  TN[id] = { via: true, t: Date.now() }; tCambiato(id);
+  tModifica = null; disegnaTaccuino();
+  avviso('Nota eliminata', 6000, ['Annulla', () => { TN[id] = Object.assign({}, prima, { t: Date.now() }); tCambiato(id); disegnaTaccuino(); }]);
+}
+
+/* «Cita»: il testo sotto un passaggio evidenziato (pdf.js dà le parole con la loro posizione) */
+let citaOra = null;                                   // { tratto, x, y } in punti PDF
+function trattiHl() { return tratti(`p:${ver}:${pagina}`).filter(s => s.t === 'hl'); }
+function vicinoA(q, s, extra = 0) {
+  const p = s.p;
+  for (let i = 0; i < p.length; i++) if (distSeg(q, p[i], p[Math.min(i + 1, p.length - 1)]) < s.w / 2 + extra) return true;
+  return false;
+}
+function bordi(s) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const [x, y] of s.p) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  return { x0: x0 - s.w / 2, y0: y0 - s.w / 2, x1: x1 + s.w / 2, y1: y1 + s.w / 2 };
+}
+// Un passaggio su più righe sono spesso più tratti: prendo anche quelli dello stesso colore attaccati sopra e sotto.
+function passaggio(s0) {
+  const tutti = trattiHl().filter(s => s.c === s0.c), dentro = new Set([s0]);
+  let b = bordi(s0), cresce = true;
+  while (cresce) {
+    cresce = false;
+    for (const s of tutti) {
+      if (dentro.has(s)) continue;
+      const c = bordi(s), gap = Math.max(c.y0 - b.y1, b.y0 - c.y1), sopra = Math.min(c.x1, b.x1 + 40) - Math.max(c.x0, b.x0 - 40);
+      if (gap < s.w * 0.9 && sopra > 0) { dentro.add(s); b = { x0: Math.min(b.x0, c.x0), y0: Math.min(b.y0, c.y0), x1: Math.max(b.x1, c.x1), y1: Math.max(b.y1, c.y1) }; cresce = true; }
+    }
+  }
+  return [...dentro];
+}
+async function testoSotto(strokes) {
+  const pg = await docs[ver].getPage(pagina + 1), vp = pg.getViewport({ scale: 1 }), tc = await pg.getTextContent();
+  const parole = [];
+  for (const it of tc.items) {
+    if (!it.str || !it.str.trim()) { if (it.hasEOL && parole.length) parole[parole.length - 1].fine = true; continue; }
+    const m = pdfjs.Util.transform(vp.transform, it.transform), h = Math.hypot(m[2], m[3]) || 10;
+    if (Math.abs(m[1]) > Math.abs(m[0]) * 0.2) continue;               // testo ruotato: lo salto
+    const w = it.width * vp.scale, L = it.str.length, y = m[5] - h * 0.32;
+    let i = 0;
+    for (const pz of it.str.split(/(\s+)/)) {
+      if (pz && !/^\s+$/.test(pz)) {
+        const cx = m[4] + w * (i + pz.length / 2) / L;
+        if (strokes.some(s => vicinoA([cx, y], s, h * 0.3))) parole.push({ t: pz, fine: false });
+        else if (parole.length) parole[parole.length - 1].stacco = true;
+      }
+      i += pz.length;
+    }
+    if (it.hasEOL && parole.length) parole[parole.length - 1].fine = true;
+  }
+  let out = '';
+  parole.forEach((p, i) => {
+    const prima = parole[i - 1];
+    if (!prima) out = p.t;
+    else if (prima.fine && /[\p{L}]-$/u.test(prima.t) && /^\p{Ll}/u.test(p.t)) out = out.slice(0, -1) + p.t;   // parola spezzata a fine riga
+    else out += (prima.stacco ? ' … ' : ' ') + p.t;
+  });
+  return out.replace(/\s+/g, ' ').trim();
+}
+function posizionaCita() {
+  const el = $('#cita-pop'); if (!citaOra || el.hidden) return;
+  const k = vista.w / dim.w;
+  const x = vista.x + citaOra.x * k, y = vista.y + citaOra.y * k;
+  const w = el.offsetWidth || 190, W = stage.clientWidth;
+  el.style.left = Math.max(8, Math.min(W - w - 8, x - w / 2)) + 'px';
+  el.style.top = Math.max(8, y - 54) + 'px';
+}
+let citaT = 0;
+function mostraCita(s, breve) {
+  const b = bordi(s);
+  citaOra = { tratto: s, x: (b.x0 + b.x1) / 2, y: b.y0 };
+  const el = $('#cita-pop'); el.hidden = false; posizionaCita();
+  clearTimeout(citaT); if (breve) citaT = setTimeout(nascondiCita, 6000);
+}
+function nascondiCita() { clearTimeout(citaT); citaOra = null; const el = $('#cita-pop'); if (el) el.hidden = true; }
+function citaAlTocco(cx, cy) {
+  const r = sPag.el.getBoundingClientRect(); if (!r.width) return false;
+  const q = [(cx - r.left) / sPag.k, (cy - r.top) / sPag.k];
+  const s = trattiHl().reverse().find(s => vicinoA(q, s, 4));
+  if (!s) { if (citaOra) { nascondiCita(); return true; } return false; }
+  mostraCita(s, false); return true;
+}
+stage.addEventListener('pointerdown', e => { if (citaOra && !e.target.closest('.cita-pop') && e.pointerType !== 'pen') nascondiCita(); }, true);
+$('#cita-b').onclick = async () => {
+  if (!citaOra) return;
+  const s = citaOra.tratto, v = ver, n = pagina; nascondiCita();
+  let testo = '';
+  try { testo = await testoSotto(passaggio(s)); } catch (e) { diag('cita-errore', { msg: String(e && e.message || e).slice(0, 200) }); }
+  if (!testo) { avviso('Sotto questo evidenziato non trovo testo da copiare (forse è una figura o una pagina scansionata). Scrivi la nota a mano.', 7000); }
+  else tBozza.citazione = { testo: testo.slice(0, 3900), versione: v, pagina: n };
+  if (!P.foglio) foglio(true);
+  scheda('note'); disegnaBozza(); salvaBozza();
+  setTimeout(() => { tacTesto.focus({ preventScroll: true }); $('#tac-scrivi').scrollIntoView({ block: 'nearest' }); }, 60);
+};
+
+/* salvataggio: subito su questo dispositivo, poi sul Mac (come i segni) */
+const tChiave = UID + '|taccuino';
+async function tIdb(valore) {
+  const d = await db();
+  return conTempo(new Promise((ok, ko) => {
+    const tx = d.transaction(NEGOZIO, valore === undefined ? 'readonly' : 'readwrite'), st = tx.objectStore(NEGOZIO);
+    const r = valore === undefined ? st.get(tChiave) : st.put(valore, tChiave);
+    tx.oncomplete = () => ok(r.result); tx.onerror = () => ko(tx.error); tx.onabort = () => ko(tx.error);
+  }), IDB_MAX_MS, 'archivio');
+}
+let tLocaleT = 0;
+async function tSalvaLocale() { clearTimeout(tLocaleT); try { await tIdb({ note: TN, sporchi: [...tSporchi], quando: Date.now() }); } catch (e) { /* */ } }
+function tCambiato(id) {
+  tSporchi.add(id);
+  clearTimeout(tLocaleT); tLocaleT = setTimeout(tSalvaLocale, 300);
+  clearTimeout(tInviaT); tInviaT = setTimeout(tInvia, 900);
+  if (statoOra !== 'locale' && statoOra !== 'scaduto') stato('salvo');
+}
+async function tInvia() {
+  clearTimeout(tInviaT);
+  if (tInviando || !tSporchi.size || !tPronto) return;
+  tInviando = true;
+  const ids = [...tSporchi], tempi = Object.fromEntries(ids.map(k => [k, TN[k] && TN[k].t]));
+  const corpo = JSON.stringify({ note: Object.fromEntries(ids.filter(k => TN[k]).map(k => [k, TN[k]])) });
+  let ok = false;
+  try {
+    const r = await fetch(`/api/taccuino/${encodeURIComponent(UID)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: corpo,
+      credentials: 'same-origin', redirect: 'manual', keepalive: corpo.length < 60000 });
+    if (r.type === 'opaqueredirect' || r.status === 401 || r.status === 403) throw new Scaduto();
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.errore || `errore ${r.status}`); }
+    for (const k of ids) if ((TN[k] && TN[k].t) === tempi[k]) tSporchi.delete(k);
+    ok = true;
+    if (!tSporchi.size && !sporchi.size) stato('salvato');
+  } catch (e) {
+    if (e instanceof Scaduto) stato('scaduto');
+    else if (e instanceof TypeError) stato('locale');
+    else stato('errore', e.message);
+    diag('taccuino-errore', { msg: String(e && e.message || e).slice(0, 200) });
+  } finally { tInviando = false; }
+  await tSalvaLocale();
+  clearTimeout(tRiprovaT);
+  if (tSporchi.size) tRiprovaT = setTimeout(tInvia, ok ? 300 : 20000);
+}
+async function tPrendi() {
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const r = await fetch(`/api/taccuino/${encodeURIComponent(UID)}`, { credentials: 'same-origin', redirect: 'manual', signal: ctrl.signal, cache: 'no-store' });
+    if (r.type === 'opaqueredirect' || !r.ok) throw new Error(`errore ${r.status}`);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+function tUnisci(s) {
+  let cambiate = false;
+  for (const [k, v] of Object.entries(s.note || {})) {
+    const l = TN[k];
+    if (!l || v.t > (l.t || 0)) { if (k === tModifica) continue; TN[k] = v; tSporchi.delete(k); cambiate = true; }
+  }
+  if (Array.isArray(s.argomenti)) TARG = s.argomenti;
+  return cambiate;
+}
+async function tCarica() {
+  try { const b = JSON.parse(localStorage.getItem(LS_BOZZA) || 'null'); if (b) { tacTesto.value = b.testo || ''; tBozza = { tipo: b.tipo || '', citazione: b.citazione || null }; } } catch (e) { /* */ }
+  disegnaBozza();
+  try { const l = await tIdb(); if (l && l.note) { TN = l.note; tSporchi = new Set(l.sporchi || []); } } catch (e) { /* niente archivio locale */ }
+  try { tUnisci(await tPrendi()); } catch (e) { /* senza rete: restano le note di qui */ }
+  tPronto = true;
+  disegnaTaccuino();
+  if (tSporchi.size) setTimeout(tInvia, 500);
+}
+async function tAggiorna() {
+  if (!tPronto || document.activeElement && document.activeElement.closest && document.activeElement.closest('.tac')) return;
+  try { if (tUnisci(await tPrendi())) { disegnaTaccuino(); tSalvaLocale(); } } catch (e) { /* */ }
+}
+
 /* ---------- avvio ---------- */
 function registraOperaio() {
   if (!window.__sulMac && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* WebView del Mac: niente copie senza rete */ });
@@ -1284,6 +1619,7 @@ async function avvia() {
   // se qualcosa resta appeso, nel registro resta scritto dove (prima finiva tutto su «Apro il PDF…» senza tracce)
   const fasi = { appunti: 'in corso', pdf: 'in corso', pagina: 'attesa' };
   const sentinella = setTimeout(() => { if (!pronto || fasi.pagina !== 'fatta') diag('bloccato', { ...fasi, secondi: 12 }); }, 12000);
+  tCarica();
   const [, pdf] = await Promise.allSettled([caricaAppunti().finally(() => { fasi.appunti = 'fatta'; }),
                                             apriPdf('or').finally(() => { fasi.pdf = 'fatta'; })]);
   if (pdf.status === 'rejected') { erroreApertura(pdf.reason); return; }
@@ -1295,8 +1631,10 @@ async function avvia() {
   ver = v; npag = docs[v].numPages;
   pagina = -1; pronto = true;
   fasi.pagina = 'in corso';
-  await vaiA(Math.max(0, Math.min(npag - 1, +u.pagina || 0)), true);
+  const pChiesta = +new URLSearchParams(location.search).get('pagina') || 0;   // dalla pagina Taccuino: «p. 4»
+  await vaiA(Math.max(0, Math.min(npag - 1, pChiesta ? pChiesta - 1 : +u.pagina || 0)), true);
   fasi.pagina = 'fatta'; clearTimeout(sentinella);
+  infoMano(); if (P.scheda === 'mano') scheda('mano');
   nascondiMessaggio();
   fRipristina();
   fCopertura().then(() => {
@@ -1311,7 +1649,7 @@ async function avvia() {
   try {
     if (!localStorage.getItem('aba-studio-visto')) {
       localStorage.setItem('aba-studio-visto', '1');
-      setTimeout(() => avviso('Scrivi con la Pencil (o col mouse). Il foglio degli appunti si apre con la linguetta a destra.', 6000), 500);
+      setTimeout(() => avviso('Scrivi con la Pencil (o col mouse). Il taccuino si apre con la linguetta a destra.', 6000), 500);
     }
   } catch (e) { /* */ }
 }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ a.titolo }} · Studio</title>
 <link rel="stylesheet" href="/static/style.css?v=11">
-<link rel="stylesheet" href="/static/studio.css?v=12">
+<link rel="stylesheet" href="/static/studio.css?v=13">
 <link rel="stylesheet" href="/static/tema.css?v=5">
 <style>@media (max-width: 1100px) { #bibliografia span { display: none; } }</style>
 <script>
@@ -54,7 +54,7 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
       </div>
     </div>
     <a class="sbtn" id="bibliografia" style="text-decoration: none; color: inherit" href="/studio/{{ a.uid }}/bibliografia" title="La bibliografia come lista: cosa hai già, cosa hai letto, cosa aggiungere"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.2 1.2L6.5 5M3 12l1.2 1.2L6.5 11"/><rect x="3" y="17" width="3.2" height="3.2" rx=".6"/></svg><span>Bibliografia</span></a>
-    <button type="button" class="sbtn" id="foglio" aria-pressed="false" aria-label="Foglio degli appunti"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h6v18H5a2 2 0 0 1-2-2Z"/><path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6Z"/><path d="M16 8h2M16 12h2M16 16h1"/></svg><span>Foglio</span></button>
+    <button type="button" class="sbtn" id="foglio" aria-pressed="false" aria-label="Taccuino"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h6v18H5a2 2 0 0 1-2-2Z"/><path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6Z"/><path d="M16 8h2M16 12h2M16 16h1"/></svg><span>Taccuino</span></button>
     <button type="button" class="ib" id="altro" aria-label="Altre opzioni" aria-haspopup="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
   </header>
 
@@ -64,25 +64,35 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
     <div class="messaggio" id="messaggio" hidden></div>
     {{ mini_mazzo(a, materiali, 'pdf') }}
     {% if a.ha_it %}<button type="button" class="scambia" id="v-scambia" aria-label="Passa all'italiano (stesso punto)">IT</button>{% endif %}
-    <button type="button" class="tab" id="linguetta" aria-label="Apri il foglio degli appunti"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span class="d" id="ling-d" hidden></span></button>
-    <aside class="sheet" id="sheet" aria-label="Foglio degli appunti" inert>
-      <button type="button" class="grip" id="grip" aria-label="Chiudi il foglio; trascina per cambiarne la larghezza"><i></i></button>
+    <button type="button" class="tab" id="linguetta" aria-label="Apri il taccuino"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span class="d" id="ling-d" hidden></span></button>
+    <div class="cita-pop" id="cita-pop" hidden><button type="button" id="cita-b"><span aria-hidden="true">❝</span> Cita nel taccuino</button></div>
+    <aside class="sheet" id="sheet" aria-label="Taccuino" inert>
+      <button type="button" class="grip" id="grip" aria-label="Chiudi il taccuino; trascina per cambiarne la larghezza"><i></i></button>
       <div class="sh-head" id="sh-head">
-        <b id="sh-tit">Foglio della pagina 1</b>
-        <div class="carta" role="group" aria-label="Tipo di carta">
-          <button type="button" data-carta="bianco" aria-label="Bianco" aria-pressed="true"><i></i></button>
-          <button type="button" class="righe" data-carta="righe" aria-label="A righe" aria-pressed="false"><i></i></button>
-          <button type="button" class="quad" data-carta="quad" aria-label="A quadretti" aria-pressed="false"><i></i></button>
-          <button type="button" class="punti" data-carta="punti" aria-label="A puntini" aria-pressed="false"><i></i></button>
+        <b id="sh-tit">Taccuino</b>
+        <div class="tac-schede" role="tablist" aria-label="Note o foglio a mano">
+          <button type="button" role="tab" id="sc-note" aria-selected="true">Note<span class="n" id="tac-n"></span></button>
+          <button type="button" role="tab" id="sc-mano" aria-selected="false" hidden>Foglio a mano</button>
         </div>
         <button type="button" class="tb" id="affianca" aria-pressed="false" aria-label="Rimpicciolisci il PDF per non coprirlo" title="Rimpicciolisci il PDF per non coprirlo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg></button>
-        <button type="button" class="tb" id="chiudi" aria-label="Chiudi il foglio"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <button type="button" class="tb" id="chiudi" aria-label="Chiudi il taccuino"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
-      <div class="sh-body" id="shb">
-        <div class="paper" id="paper"><canvas id="c-fog" aria-label="Segni sul foglio"></canvas></div>
+      <div class="tac" id="tac" role="tabpanel" aria-labelledby="sc-note">
+        <div class="tac-arg" id="tac-arg"></div>
+        <div class="tac-lista" id="tac-lista" aria-live="polite"></div>
+        <div class="tac-scrivi" id="tac-scrivi">
+          <div class="tac-cit" id="tac-cit" hidden><blockquote id="tac-cit-t"></blockquote><button type="button" class="x" id="tac-cit-via" aria-label="Togli la citazione">×</button></div>
+          <textarea id="tac-testo" rows="3" placeholder="Scrivi una nota… con la Pencil puoi scrivere a mano: diventa testo." aria-label="Nuova nota" autocapitalize="sentences" spellcheck="true"></textarea>
+          <div class="tac-tipi" id="tac-tipi" role="group" aria-label="Che tipo di nota è (facoltativo)"></div>
+          <div class="tac-piede"><span id="tac-dove">Sarà segnata a p. 1 · scrivi #argomento per legarla a un tema</span>
+            <button type="button" class="btn primario" id="tac-salva">Aggiungi</button></div>
+        </div>
+      </div>
+      <div class="sh-body" id="shb" role="tabpanel" aria-labelledby="sc-mano" hidden>
+        <div class="paper" id="paper"><canvas id="c-fog" aria-label="Foglio a mano di questa pagina (sola lettura)"></canvas></div>
         <div class="sh-foot">
-          <button type="button" class="btn" id="allunga"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Allunga il foglio</button>
-          <span>Questo foglio è legato alla pagina{% if a.ha_it %}: lo ritrovi uguale nell'originale e in italiano{% endif %}.</span>
+          <span id="mano-info">Il foglio a mano di questa pagina, in sola lettura. Le note nuove vanno nel taccuino.</span>
+          <span class="mano-pagine" id="mano-pagine"></span>
         </div>
       </div>
     </aside>
@@ -117,6 +127,7 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
   <div class="pop menu" id="pop-menu" hidden>
     <label><input type="checkbox" id="dito">Scrivi anche col dito</label>
     <button type="button" id="m-pulisci"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg>Cancella i segni di questa pagina</button>
+    <a href="/studio/taccuino?articolo={{ a.uid }}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6Z"/><path d="M6 3v18M10 8h5M10 12h5"/></svg>Tutte le note di questo articolo</a>
     <a href="/articolo/{{ a.uid }}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg>Scheda dell'articolo</a>
   </div>
 </div>
@@ -126,6 +137,6 @@ if (window.__sulMac && 'serviceWorker' in navigator) {
 try { fetch('/api/studio/registro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', keepalive: true,
   body: JSON.stringify({ evento: 'pagina', uid: document.getElementById('studio').dataset.uid, operaio: !!(navigator.serviceWorker && navigator.serviceWorker.controller), mac: !!window.__sulMac }) }).catch(() => {}); } catch (e) { /* */ }
 </script>
-<script type="module" src="/static/studio.js?v=16"></script>
+<script type="module" src="/static/studio.js?v=17"></script>
 </body>
 </html>
