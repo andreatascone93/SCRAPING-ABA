@@ -4,8 +4,12 @@ Uso (dalla cartella dell'app):  uv run --quiet python <percorso>/importa_serie.p
 (lo script può stare anche fuori dall'app: usa la cartella corrente se contiene app/divulgazione.py)
 
 Il file contiene {"serie": {...come in Linea editoriale...}, "post": [post nel formato di dati/divulgazione]}.
-I post vanno nella settimana indicata (predefinita: quella corrente) come «Fuori piano», stato bozza.
-Un post già importato (stesso campo «importato») non viene duplicato. Niente viene pubblicato.
+Dove vanno i post nuovi: nella settimana indicata, se c'è; altrimenti nelle bozze senza data (dati/divulgazione/
+bozze.json, dalla PR 42) o, nelle versioni senza bozze, nella settimana corrente come «Fuori piano». Stato bozza.
+
+Un post già importato (stesso campo «importato») non viene duplicato, ovunque si trovi: in una settimana, nelle
+bozze o nel cestino (un post cestinato da Andrea non torna). Se la linea editoriale c'è (dalla PR 40), la serie
+viene creata o aggiornata e i post già importati ricevono serie ed episodio. Niente viene pubblicato.
 """
 import json
 import sys
@@ -17,19 +21,66 @@ sys.path.insert(0, str(RADICE / "app"))
 
 import divulgazione as dv  # noqa: E402
 
+BOZZE, CESTINO = getattr(dv, "BOZZE", "bozze"), getattr(dv, "CESTINO", "cestino")
+CI_SONO_LE_BOZZE = BOZZE in getattr(dv, "CONTENITORI", ())
 
-def gia_importati() -> set[str]:
-    out = set()
-    for f in dv.cartella().glob("*-W*.json"):
-        for p in (dv.leggi(f.stem) or {}).get("post") or []:
+
+def _leggi(nome: str) -> dict | None:
+    try:
+        return json.loads((dv.cartella() / f"{nome}.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _contenitori() -> list[str]:
+    """Dove possono stare i post: le settimane e, se esistono, bozze e cestino."""
+    c = dv.cartella()
+    nomi = sorted(f.stem for f in c.glob("*-W*.json"))
+    return nomi + [n for n in (BOZZE, CESTINO) if (c / f"{n}.json").exists()]
+
+
+def gia_importati() -> dict[str, str]:
+    """Campo «importato» -> dove sta il post (settimana, bozze o cestino)."""
+    out = {}
+    for nome in _contenitori():
+        for p in (_leggi(nome) or {}).get("post") or []:
             if p.get("importato"):
-                out.add(p["importato"])
+                out[p["importato"]] = nome
     return out
+
+
+def _dai_la_serie(serie_id: str, episodi: dict[str, int]) -> int:
+    """Aggiunge serie ed episodio ai post già importati (non a quelli nel cestino). Restituisce quanti."""
+    n = 0
+    with dv._blocco:
+        for nome in _contenitori():
+            if nome == CESTINO:
+                continue
+            s = _leggi(nome)
+            cambiati = 0
+            for p in (s or {}).get("post") or []:
+                ep = episodi.get(p.get("importato"))
+                if ep is not None and (p.get("serie") != serie_id or p.get("episodio") != ep):
+                    p["serie"], p["episodio"] = serie_id, ep
+                    cambiati += 1
+            if cambiati:
+                dv._scrivi(s)
+                n += cambiati
+    return n
+
+
+def _dove(sid: str) -> str:
+    if sid == BOZZE:
+        return "nelle bozze, senza data"
+    return f"nella settimana {sid} ({dv.etichetta_settimana(sid)}), fuori piano"
 
 
 def main() -> None:
     dati = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    sid = sys.argv[2] if len(sys.argv) > 2 else dv.settimana_di()
+    if len(sys.argv) > 2:
+        sid = sys.argv[2]
+    else:
+        sid = BOZZE if CI_SONO_LE_BOZZE else dv.settimana_di()
     serie_id = None
     se = dati.get("serie")
     if se and hasattr(dv, "salva_serie"):          # la linea editoriale c'è solo dalla PR 40
@@ -39,10 +90,16 @@ def main() -> None:
         serie_id = dv.salva_serie(se)["id"]
         print(f"Serie «{se['nome']}» salvata (id {serie_id}, {len(se['episodi'])} episodi)")
     fatti = gia_importati()
+    if serie_id:
+        episodi = {p["importato"]: p["episodio"] for p in dati["post"]
+                   if p["importato"] in fatti and fatti[p["importato"]] != CESTINO and isinstance(p.get("episodio"), int)}
+        if episodi:
+            print(f"Serie ed episodio aggiunti a {_dai_la_serie(serie_id, episodi)} post già importati")
     nuovi = 0
     for p in dati["post"]:
         if p["importato"] in fatti:
-            print(f"già presente: {p['importato']}")
+            dove = fatti[p["importato"]]
+            print(f"già presente: {p['importato']} ({'nel cestino: resta lì' if dove == CESTINO else dove})")
             continue
         p = dict(p, id=dv.uuid.uuid4().hex[:8], creato=dv._ora())
         if serie_id:
@@ -53,7 +110,7 @@ def main() -> None:
         dv._metti(sid, p, None)
         nuovi += 1
         print(f"in bozza: N°{p.get('numero')} {p['gancio']}")
-    print(f"Fatto: {nuovi} post nuovi nella settimana {sid} ({dv.etichetta_settimana(sid)}), fuori piano, in bozza.")
+    print(f"Fatto: {nuovi} post nuovi {_dove(sid)}, in bozza.")
 
 
 if __name__ == "__main__":
