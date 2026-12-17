@@ -1,0 +1,1197 @@
+{
+ "serie": {
+  "nome": "Operanti verbali",
+  "rubrica": "glossario",
+  "descrizione": "Gli operanti verbali di Skinner, uno alla volta: definizione, distinzioni, cosa non sono, uno studio, un esempio dalla pratica e un punto critico.",
+  "episodi": [
+   "Comportamento verbale",
+   "Mand",
+   "Tact",
+   "Ecoico",
+   "Intraverbale",
+   "Testuale, dettato e copia",
+   "Ascoltatore",
+   "Autoclitico",
+   "Controllo multiplo",
+   "Operanti in clinica"
+  ]
+ },
+ "post": [
+  {
+   "importato": "operanti-verbali-1",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "lilla",
+   "perche": "Serie «Operanti verbali», episodio 1: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 1,
+   "episodio": 0,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Comportamento verbale",
+    "parole": [],
+    "nome": "Comportamento verbale"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Verbal behavior",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1957,
+     "rivista": "Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392791",
+     "titolo": "Skinner's elementary verbal relations: Some new categories",
+     "autori": [
+      "J. Michael"
+     ],
+     "anno": 1982,
+     "rivista": "VB News",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "A review of B. F. Skinner's Verbal Behavior",
+     "autori": [
+      "N. Chomsky"
+     ],
+     "anno": 1959,
+     "rivista": "Language",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392134",
+     "titolo": "On Chomsky's appraisal of Skinner's Verbal Behavior: A half century of misunderstanding",
+     "autori": [
+      "D. C. Palmer"
+     ],
+     "anno": 2006,
+     "rivista": "The Behavior Analyst",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392118",
+     "titolo": "Citation analysis of Skinner's Verbal Behavior: 1984-2004",
+     "autori": [
+      "S. Dymond",
+      "D. O'Hora",
+      "R. Whelan",
+      "A. O'Donovan"
+     ],
+     "anno": 2006,
+     "rivista": "The Behavior Analyst",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Comportamento verbale",
+    "autori": [],
+    "anno": "1957–2006",
+    "rivista": "5 studi"
+   },
+   "idea": "L'unità di analisi del comportamento verbale è l'operante, cioè la relazione con le sue variabili, non la parola.",
+   "gancio": "Comportamento verbale: si studia la funzione, non la parola",
+   "sottotitolo": "Perché Skinner non parte dal vocabolario, e cosa cambia quando la stessa parola ha funzioni diverse.",
+   "slide": [
+    {
+     "titolo": "Il comportamento verbale è rinforzato attraverso un'altra persona",
+     "testo": "Skinner (1957) lo definisce come comportamento rinforzato attraverso la mediazione di altre persone. Una leva produce il cibo da sola; la parola «acqua» produce l'acqua solo se qualcuno risponde. Il criterio non riguarda la voce: segni, gesti, scrittura e comunicazione aumentativa rientrano allo stesso modo."
+    },
+    {
+     "titolo": "L'unità di analisi è l'operante verbale",
+     "testo": "Un operante verbale è una relazione: le condizioni antecedenti (una motivazione, un oggetto, uno stimolo verbale), la risposta e la conseguenza che la mantiene. Non servono principi nuovi: rinforzo, controllo di stimolo e motivazione sono gli stessi del comportamento non verbale."
+    },
+    {
+     "titolo": "La stessa parola può appartenere a tre operanti diversi",
+     "testo": "«Acqua» detto con sete e seguito dal bicchiere è un mand. Detto davanti a un lago e seguito da un «sì, è acqua» è un tact. Detto subito dopo aver sentito «acqua» è un ecoico. La forma è identica, le variabili che la controllano no: per questo l'analisi parte dalle variabili e non dal vocabolario."
+    },
+    {
+     "titolo": "Gli operanti si distinguono per ciò che li evoca e li mantiene",
+     "testo": "Michael (1982) ordina le relazioni elementari con poche domande. L'antecedente è una motivazione, uno stimolo non verbale o uno stimolo verbale? Se è verbale, la risposta ne riproduce le parti una per una (corrispondenza punto a punto)? E stimolo e risposta si somigliano fisicamente? Ne derivano mand, tact, intraverbale, ecoico, testuale, dettato e copia."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo un bambino che ripete «palla» in modo impeccabile dopo il modello dell'operatore. Al parco vede la palla di un altro bambino, la vuole e piange. La parola c'è, il mand no: «palla» è controllata dal modello vocale dell'adulto, non dalla motivazione. L'obiettivo da scrivere riguarda l'operante, non la parola.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Il libro del 1957 è stato a lungo più citato che studiato",
+     "testo": "Verbal Behavior ha ricevuto una recensione molto critica da Chomsky (1959), e Palmer (2006) parla di mezzo secolo di fraintendimenti. Tra il 1984 e il 2004, inoltre, l'80% degli articoli che lo citavano non era empirico e solo il 4% era applicato (Dymond et al., 2006). La base sperimentale è cresciuta dopo.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Prima di chiedersi quante parole ha una persona, conviene chiedersi in quali condizioni le usa: con quale motivazione, davanti a cosa, dopo quali parole altrui.",
+   "didascalia": "Comportamento verbale: si studia la funzione, non la parola.\n\nApro una serie sugli operanti verbali di Skinner, un episodio alla volta, con la terminologia tecnica (molti termini restano in inglese) e gli studi che li hanno messi alla prova. Il punto di partenza è il più controintuitivo: la stessa parola può essere un mand, un tact o un ecoico, a seconda di ciò che la evoca e di ciò che la mantiene. Per questo una lista di parole dice poco su ciò che una persona sa fare con il linguaggio.\n\nIl limite è storico e va detto: per decenni Verbal Behavior è stato più citato che usato in ricerca, e la base sperimentale è cresciuta soprattutto dopo il 2005.\n\nNella valutazione del linguaggio, quanto pesa ancora il conteggio delle parole rispetto all'analisi delle funzioni? 📚",
+   "hashtag": [
+    "comportamentoverbale",
+    "verbalbehavior",
+    "analisidelcomportamento",
+    "ABA",
+    "Skinner"
+   ]
+  },
+  {
+   "importato": "operanti-verbali-2",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "pesca",
+   "perche": "Serie «Operanti verbali», episodio 2: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 2,
+   "episodio": 1,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Mand",
+    "parole": [],
+    "nome": "Mand"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Verbal behavior",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1957,
+     "rivista": "Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1177/0145445501255003",
+     "titolo": "The benefits of Skinner's analysis of verbal behavior for children with autism",
+     "autori": [
+      "M. L. Sundberg",
+      "J. Michael"
+     ],
+     "anno": 2001,
+     "rivista": "Behavior Modification",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jaba.1985.18-111",
+     "titolo": "Reducing behavior problems through functional communication training",
+     "autori": [
+      "E. G. Carr",
+      "V. M. Durand"
+     ],
+     "anno": 1985,
+     "rivista": "JABA",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03391716",
+     "titolo": "Functional communication training: A review and practical guide",
+     "autori": [
+      "J. H. Tiger",
+      "G. P. Hanley",
+      "J. Bruzek"
+     ],
+     "anno": 2008,
+     "rivista": "Behavior Analysis in Practice",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Mand",
+    "autori": [],
+    "anno": "1957–2008",
+    "rivista": "4 studi"
+   },
+   "idea": "Il mand è controllato da una motivazione e specifica il proprio rinforzo: senza motivazione presente non si valuta e non si insegna.",
+   "gancio": "Mand: la richiesta che specifica il proprio rinforzo",
+   "sottotitolo": "Cosa controlla un mand, perché la parola giusta non basta e perché spesso è il primo obiettivo.",
+   "slide": [
+    {
+     "titolo": "Il mand è controllato da una motivazione",
+     "testo": "Skinner (1957) definisce il mand come un operante verbale rinforzato da una conseguenza caratteristica, e quindi controllato da condizioni di deprivazione o di stimolazione avversiva. Oggi si parla di operazioni motivazionali (MO): eventi che rendono una conseguenza più efficace in quel momento e più probabili le risposte che l'hanno prodotta."
+    },
+    {
+     "titolo": "La forma della risposta indica la conseguenza",
+     "testo": "«Acqua» è seguita dall'acqua, «aiuto» dall'aiuto, «basta» dalla fine del compito. Nel mand la forma della risposta è legata a un rinforzo specifico, e il vantaggio va soprattutto a chi parla. Conta anche la stimolazione avversiva: chiedere una pausa o di spegnere un rumore fastidioso sono mand."
+    },
+    {
+     "titolo": "Dire «biscotto» guardando la scatola non è per forza un mand",
+     "testo": "Se il bambino dice «biscotto» davanti alla scatola e riceve un «sì, sono biscotti», la risposta è controllata dall'oggetto: è un tact. Se lo dice dopo «cosa vuoi?», agisce anche uno stimolo verbale. Il mand puro è evocato dalla sola motivazione; nella pratica le fonti di controllo spesso si sommano.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Anche un comportamento problema può funzionare come un mand",
+     "testo": "Carr e Durand (1985) hanno visto che alcuni comportamenti problema erano più probabili con poca attenzione o compiti difficili. Insegnare a chiedere attenzione o aiuto li ha ridotti in quattro bambini. È la base del training alla comunicazione funzionale (FCT), oggi uno degli interventi più usati (Tiger et al., 2008)."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo un operatore che tiene in mano le bolle di sapone e chiede «cosa vuoi?» prima che il bambino mostri interesse. La risposta arriva, ma è sostenuta dalla domanda. Se l'operatore aspetta che il bambino guardi le bolle e si avvicini, il mand può comparire senza domanda; poi l'aiuto si riduce fino all'indipendenza.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Insegnare a chiedere significa anche insegnare a rifiutare",
+     "testo": "Se si rinforzano solo i mand per oggetti scelti dall'adulto, il repertorio resta povero. Chiedere una pausa, dire «no», chiedere di smettere sono mand che danno alla persona controllo sul proprio ambiente. Rispettarli quando compaiono, anche se obbliga a ripensare la sessione, è una questione di assenso oltre che di tecnica.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "In valutazione conviene osservare quando la persona chiede, non solo cosa sa dire: senza una motivazione presente, un mand non si può né valutare né insegnare.",
+   "didascalia": "Mand: la richiesta che specifica il proprio rinforzo.\n\nSecondo episodio della serie sugli operanti verbali. Il mand è l'operante controllato dalla motivazione: «acqua» quando c'è sete, «basta» quando il compito pesa. Sundberg e Michael (2001) lo indicano tra le priorità dell'intervento precoce, e la storia del training alla comunicazione funzionale mostra quanto possa contare anche per i comportamenti problema.\n\nIl limite più frequente, nella pratica, è un mand che in realtà dipende dalla domanda «cosa vuoi?» o dall'oggetto mostrato dall'adulto. E c'è una questione etica che merita spazio: i mand di rifiuto e di pausa sono mand a tutti gli effetti.\n\nNella pratica clinica, quanto spazio trovano i mand di rifiuto rispetto a quelli per oggetti?",
+   "hashtag": [
+    "mand",
+    "comportamentoverbale",
+    "verbalbehavior",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "operanti-verbali-3",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "menta",
+   "perche": "Serie «Operanti verbali», episodio 3: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 3,
+   "episodio": 2,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Tact",
+    "parole": [],
+    "nome": "Tact"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Verbal behavior",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1957,
+     "rivista": "Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "The operational analysis of psychological terms",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1945,
+     "rivista": "Psychological Review",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392857",
+     "titolo": "The effects of specific versus nonspecific reinforcement on verbal behavior",
+     "autori": [
+      "S. J. Braam",
+      "M. L. Sundberg"
+     ],
+     "anno": 1991,
+     "rivista": "The Analysis of Verbal Behavior",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Tact",
+    "autori": [],
+    "anno": "1945–1991",
+    "rivista": "3 studi"
+   },
+   "idea": "Il tact è controllato da uno stimolo non verbale e mantenuto da rinforzo generalizzato; il modo in cui lo si insegna lascia tracce nel repertorio.",
+   "gancio": "Tact: nominare il mondo per chi ascolta",
+   "sottotitolo": "Cosa controlla il tact, cosa lo distingue dal mand e perché gli eventi privati sono un caso difficile.",
+   "slide": [
+    {
+     "titolo": "Il tact è controllato da uno stimolo non verbale",
+     "testo": "Per Skinner (1957) il tact è un operante in cui una risposta di una certa forma è evocata da un oggetto, un evento o una loro proprietà. Lo stimolo può essere un oggetto, un'azione, un colore, una posizione, un odore o uno stato del corpo. Il nome richiama l'idea di «prendere contatto» con il mondo fisico."
+    },
+    {
+     "titolo": "Dopo un tact arriva un rinforzo generalizzato",
+     "testo": "Dopo un tact non arriva l'oggetto nominato, ma un «esatto», un sorriso, l'attenzione dell'altro. Per questo il tact serve soprattutto a chi ascolta: lo informa su qualcosa che magari non vede. È la differenza principale dal mand, in cui la conseguenza è specifica e va a vantaggio di chi parla."
+    },
+    {
+     "titolo": "La stessa parola detta per avere l'oggetto non è un tact",
+     "testo": "Se la persona dice «patatina» perché ne vuole una e la riceve, è un mand. Se dice «salata» mentre ne mangia una, è un tact. Se nomina la patatina dopo «cos'è?», al controllo dell'oggetto si aggiunge quello della domanda: Skinner lo chiama tact impuro, ed è utile saperlo quando si valuta.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Rinforzo specifico o generico: la scelta lascia tracce",
+     "testo": "Braam e Sundberg (1991) hanno insegnato tact di cibi a otto persone con repertorio verbale molto limitato, usando il cibo stesso oppure un rinforzo generico. L'acquisizione era simile. Con il rinforzo specifico sono comparse più risposte non insegnate di adesione alle richieste altrui; con quello generico, più generalizzazione ai mand sotto controllo multiplo."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo di insegnare «cane». L'operatore mostra la figura e dice «cane», il bambino ripete; poi l'aiuto vocale si attenua fino a sparire e resta solo la figura. Se si usa sempre lo stesso disegno, però, il bambino può rispondere a quel disegno e non ai cani: servono esemplari diversi, foto, cani veri.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "I tact di eventi privati sono i più fragili",
+     "testo": "Skinner (1945) notava che la comunità verbale non ha accesso diretto a dolore, fame o ansia, e insegna a nominarli attraverso segni pubblici che li accompagnano. Ne segue un limite: un «mi fa male» può essere impreciso, o passare sotto il controllo delle conseguenze sociali che produce. Conviene saperlo prima di costruirci sopra decisioni cliniche.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Nell'insegnamento del tact conviene variare gli esemplari e attenuare presto domande e aiuti, così la risposta resta sotto il controllo dello stimolo.",
+   "didascalia": "Tact: nominare il mondo per chi ascolta.\n\nTerzo episodio della serie sugli operanti verbali. Il tact è controllato da qualcosa che c'è (un oggetto, un'azione, una proprietà) e viene mantenuto da conseguenze sociali, non dall'oggetto nominato. Sembra il più semplice, ma nasconde scelte tecniche: con quale rinforzo insegnarlo, quante domande lasciare nell'antecedente, quanti esemplari usare. Lo studio di Braam e Sundberg (1991) mostra che il tipo di rinforzo non cambia la velocità di acquisizione, ma cambia ciò che compare dopo.\n\nIl caso più delicato sono gli eventi privati: dolore, fame, emozioni si insegnano a nominare solo attraverso ciò che si vede da fuori.\n\nCon quali criteri si decide se un tact di un evento privato è abbastanza affidabile da guidare una scelta clinica?",
+   "hashtag": [
+    "tact",
+    "comportamentoverbale",
+    "verbalbehavior",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "operanti-verbali-4",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "cielo",
+   "perche": "Serie «Operanti verbali», episodio 4: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 4,
+   "episodio": 3,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Ecoico",
+    "parole": [],
+    "nome": "Ecoico"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Verbal behavior",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1957,
+     "rivista": "Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392791",
+     "titolo": "Skinner's elementary verbal relations: Some new categories",
+     "autori": [
+      "J. Michael"
+     ],
+     "anno": 1982,
+     "rivista": "VB News",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1044/jshd.4603.241",
+     "titolo": "The functions of immediate echolalia in autistic children",
+     "autori": [
+      "B. M. Prizant",
+      "J. F. Duchan"
+     ],
+     "anno": 1981,
+     "rivista": "J Speech Hear Disord",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jeab.1996.65-289",
+     "titolo": "Achieving parity: The role of automatic reinforcement",
+     "autori": [
+      "D. C. Palmer"
+     ],
+     "anno": 1996,
+     "rivista": "JEAB",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Ecoico",
+    "autori": [],
+    "anno": "1957–1996",
+    "rivista": "4 studi"
+   },
+   "idea": "L'ecoico riproduce uno stimolo vocale con corrispondenza e somiglianza formale; è uno strumento per trasferire il controllo, non un traguardo.",
+   "gancio": "Ecoico: ripetere ciò che si sente, suono per suono",
+   "sottotitolo": "Corrispondenza punto a punto, somiglianza formale e perché l'ecoico è uno strumento più che un traguardo.",
+   "slide": [
+    {
+     "titolo": "L'ecoico riproduce uno stimolo verbale vocale",
+     "testo": "Nell'ecoico l'antecedente è ciò che qualcuno dice e la risposta ne riproduce la forma: l'adulto dice «mela», il bambino dice «mela». Il rinforzo è generalizzato, come un «bravo» o il proseguire dell'interazione. Non serve sapere cos'è una mela: conta la corrispondenza tra ciò che si sente e ciò che si dice."
+    },
+    {
+     "titolo": "Corrispondenza punto a punto e somiglianza formale",
+     "testo": "Ogni parte dello stimolo corrisponde a una parte della risposta, sillaba per sillaba. In più stimolo e risposta sono nella stessa modalità e si somigliano fisicamente. Michael (1982) chiama duplic le relazioni di questo tipo: ne fa parte anche l'imitazione di un segno, il mimetic, che per questo non va chiamata ecoico."
+    },
+    {
+     "titolo": "Rispondere a una domanda non è un ecoico",
+     "testo": "Se l'adulto chiede «cosa mangi?» e il bambino dice «mela», non c'è corrispondenza: è un intraverbale. Se ripete «cosa mangi?», la relazione è ecoica, ma non per questo priva di funzione. Prizant e Duchan (1981) hanno descritto sette categorie funzionali di ecolalia immediata in bambini autistici, diverse delle quali comunicative.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "L'ecoico serve soprattutto come ponte",
+     "testo": "Quando è stabile, l'ecoico permette di trasferire il controllo: il modello vocale aiuta a dire «mela» davanti alla mela (tact) o quando la si vuole (mand), poi si attenua. Palmer (1996) propone che il bambino si rinforzi da solo quando ciò che dice somiglia a ciò che sente: il raggiungimento della parità (achieving parity)."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo un bambino che ripete parole di due sillabe ma non di tre: «patata» diventa «tata». L'operatore divide la parola («pa», poi «tata»), rinforza ogni parte e poi la catena intera. A dire se funziona è la percentuale di parole intelligibili.",
+     "visivo": "aumento"
+    },
+    {
+     "titolo": "Un ecoico impeccabile può nascondere un repertorio povero",
+     "testo": "Ripetere bene impressiona, ma se le parole compaiono solo dopo un modello il linguaggio resta dipendente dall'adulto. Il rischio è misurare il successo sull'ecoico e trascurare mand e tact spontanei. L'ecolalia, invece, merita un'analisi delle funzioni prima di essere trattata come un comportamento da ridurre.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "L'ecoico va valutato e usato come aiuto da attenuare: il successo si misura su ciò che la persona dice senza modello.",
+   "didascalia": "Ecoico: ripetere ciò che si sente, suono per suono.\n\nQuarto episodio della serie sugli operanti verbali. L'ecoico è definito da due proprietà: corrispondenza punto a punto con lo stimolo e somiglianza formale. Michael (1982) ha proposto il termine duplic per l'intera famiglia, così l'imitazione di un segno (mimetic) non finisce sotto l'etichetta di ecoico. In clinica l'ecoico vale soprattutto come ponte verso tact e mand, e Palmer (1996) offre un'ipotesi su perché i bambini imparano a pronunciare come la loro comunità: la parità tra ciò che dicono e ciò che sentono.\n\nIl punto critico riguarda l'ecolalia: formalmente è ecoica, ma può avere funzioni comunicative che un intervento di sola riduzione rischia di ignorare.\n\nPrima di intervenire sull'ecolalia, quali dati servono per capire che funzione ha?",
+   "hashtag": [
+    "ecoico",
+    "comportamentoverbale",
+    "verbalbehavior",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "operanti-verbali-5",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "rosa",
+   "perche": "Serie «Operanti verbali», episodio 5: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 5,
+   "episodio": 4,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Intraverbale",
+    "parole": [],
+    "nome": "Intraverbale"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Verbal behavior",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1957,
+     "rivista": "Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03393064",
+     "titolo": "Conditional discrimination in the intraverbal relation: A review and recommendations for future research",
+     "autori": [
+      "J. B. Axe"
+     ],
+     "anno": 2008,
+     "rivista": "The Analysis of Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03393090",
+     "titolo": "Intraverbal behavior and verbal conditional discriminations in typically developing children and children with autism",
+     "autori": [
+      "M. L. Sundberg",
+      "C. A. Sundberg"
+     ],
+     "anno": 2011,
+     "rivista": "The Analysis of Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03393025",
+     "titolo": "Empirical applications of Skinner's analysis of verbal behavior with humans",
+     "autori": [
+      "R. A. Sautter",
+      "L. A. LeBlanc"
+     ],
+     "anno": 2006,
+     "rivista": "The Analysis of Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/s40616-016-0064-4",
+     "titolo": "Empirical investigations of the intraverbal: 2005-2015",
+     "autori": [
+      "A. A. Aguirre",
+      "A. L. Valentino",
+      "L. A. LeBlanc"
+     ],
+     "anno": 2016,
+     "rivista": "The Analysis of Verbal Behavior",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Intraverbale",
+    "autori": [],
+    "anno": "1957–2016",
+    "rivista": "5 studi"
+   },
+   "idea": "L'intraverbale risponde a parole senza riprodurle; la difficoltà sta nelle discriminazioni condizionali verbali, non nel vocabolario.",
+   "gancio": "Intraverbale: parole che rispondono ad altre parole",
+   "sottotitolo": "Conversazione, conoscenze, associazioni: l'operante più diffuso e uno dei più difficili da insegnare.",
+   "slide": [
+    {
+     "titolo": "L'intraverbale risponde a uno stimolo verbale senza riprodurlo",
+     "testo": "L'antecedente è verbale, ma la risposta non ne riproduce le parti: a «come stai?» segue «bene, grazie», a «uno, due…» segue «tre». Il rinforzo è generalizzato. Sono intraverbali le risposte sociali, le conoscenze scolastiche, le associazioni tra parole, molte traduzioni e gran parte della conversazione."
+    },
+    {
+     "titolo": "Spesso una parola cambia l'effetto di un'altra",
+     "testo": "In «cosa si mangia?» e «cosa si beve?» è la parola che cambia a decidere la risposta corretta. Si parla di discriminazione condizionale verbale: uno stimolo modifica l'effetto evocativo dell'altro (Axe, 2008). Molte persone con autismo faticano proprio qui, pur avendo buoni repertori di mand, tact e ascoltatore (Sundberg e Sundberg, 2011)."
+    },
+    {
+     "titolo": "Le domande composte sono la fonte principale di errore",
+     "testo": "Sundberg e Sundberg (2011) hanno proposto 80 domande di difficoltà crescente a 39 bambini a sviluppo tipico e 71 bambini con autismo. Gli errori dipendevano soprattutto dalle discriminazioni condizionali composte, e i bambini con autismo sbagliavano come i bambini a sviluppo tipico con punteggi simili."
+    },
+    {
+     "titolo": "Dire «gatto» vedendo un gatto non è un intraverbale",
+     "testo": "Se «gatto» è evocato dall'animale, è un tact. Se è evocato da «dimmi un animale che miagola», è un intraverbale. Se le due fonti sono presenti insieme, agiscono entrambe: è un caso di controllo multiplo. Distinguerle conta quando si valuta, perché un tact riuscito non dimostra che la domanda da sola basti.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo una ragazza che risponde a «come ti chiami?», «quanti anni hai?», «dove abiti?» sempre nello stesso ordine. Se l'ordine cambia, risponde alla domanda sbagliata: la risposta è controllata dalla sequenza, non dalla parola che cambia. Mescolare le domande e rinforzare la discriminazione rende il repertorio utile in una conversazione vera.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "La ricerca sull'intraverbale cresce, ma restano domande aperte",
+     "testo": "Sautter e LeBlanc (2006) segnalavano una base empirica scarsa sull'intraverbale. Dieci anni dopo, la revisione di Aguirre, Valentino e LeBlanc (2016) documenta una crescita delle pubblicazioni. Su come ottenere conversazioni flessibili, invece di risposte memorizzate, restano però molte domande aperte.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Prima di insegnare risposte a domande conviene verificare quale parola le controlla: una risposta corretta in sequenza fissa non dimostra una discriminazione.",
+   "didascalia": "Intraverbale: parole che rispondono ad altre parole.\n\nQuinto episodio della serie sugli operanti verbali. L'intraverbale è ovunque, dalla conversazione alle conoscenze scolastiche, ed è anche il punto in cui molti percorsi si fermano. Lo studio di Sundberg e Sundberg (2011) suggerisce dove guardare: non tanto il numero di risposte conosciute, quanto le domande in cui una parola modifica l'effetto di un'altra.\n\nIl limite riguarda la ricerca: è cresciuta molto dopo il 2006, ma le indicazioni su come passare da risposte memorizzate a scambi flessibili sono ancora poche.\n\nNei programmi intraverbali, come si distingue in valutazione una discriminazione vera da una sequenza imparata a memoria?",
+   "hashtag": [
+    "intraverbale",
+    "comportamentoverbale",
+    "verbalbehavior",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "operanti-verbali-6",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "limone",
+   "perche": "Serie «Operanti verbali», episodio 6: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 6,
+   "episodio": 5,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Testuale, dettato e copia",
+    "parole": [],
+    "nome": "Testuale, dettato e copia"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Verbal behavior",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1957,
+     "rivista": "Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392791",
+     "titolo": "Skinner's elementary verbal relations: Some new categories",
+     "autori": [
+      "J. Michael"
+     ],
+     "anno": 1982,
+     "rivista": "VB News",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1044/jshr.1401.05",
+     "titolo": "Reading and auditory-visual equivalences",
+     "autori": [
+      "M. Sidman"
+     ],
+     "anno": 1971,
+     "rivista": "J Speech Hear Res",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Testuale, dettato e copia",
+    "autori": [],
+    "anno": "1957–1982",
+    "rivista": "3 studi"
+   },
+   "idea": "Testuale, dettato e copia si distinguono per corrispondenza e somiglianza formale; nessuno dei tre equivale alla comprensione.",
+   "gancio": "Testuale, dettato e copia: leggere non è ancora capire",
+   "sottotitolo": "Tre relazioni con stimoli verbali, distinte da corrispondenza e somiglianza formale, e il loro limite.",
+   "slide": [
+    {
+     "titolo": "Il testuale è dire ad alta voce ciò che è scritto",
+     "testo": "Nel testuale l'antecedente è un testo e la risposta è vocale: davanti a MELA la persona dice «mela». C'è corrispondenza punto a punto tra lettere e suoni, ma stimolo e risposta non si somigliano: uno si vede, l'altra si sente. Skinner (1957) descrive il lettore come un parlante sotto il controllo di un testo."
+    },
+    {
+     "titolo": "Il dettato percorre la strada inversa",
+     "testo": "Nel dettato l'antecedente è vocale e la risposta è scritta: l'insegnante dice «mela», lo studente scrive MELA. Anche qui c'è corrispondenza senza somiglianza formale. Michael (1982) riunisce queste relazioni sotto il nome codic, che comprende anche la lettura Braille, in cui lo stimolo è tattile."
+    },
+    {
+     "titolo": "Copiare un testo è un duplic, come l'ecoico",
+     "testo": "Quando stimolo e risposta sono entrambi scritti, alla corrispondenza si aggiunge la somiglianza formale: la risposta riproduce lo stimolo nella stessa modalità. Skinner (1957) osserva che copiare un testo sta al disegnare come l'ecoico sta all'imitazione. Per Michael (1982) è un duplic, come l'ecoico e il mimetic."
+    },
+    {
+     "titolo": "Leggere ad alta voce non dimostra di aver capito",
+     "testo": "Dire «mela» davanti alla parola scritta non dimostra di sapere a cosa si riferisce. Sidman (1971) ha insegnato a un ragazzo con disabilità intellettiva grave, che già abbinava parole dette e figure, ad abbinare parole dette e parole scritte. L'abbinamento tra parole scritte e figure, cioè una forma di comprensione, è emerso senza insegnamento diretto.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo un bambino di seconda elementare che legge un brano in modo fluente, ma non sa dire chi ha fatto cosa. Il testuale è solido; manca il collegamento tra parola letta e ciò che indica, e le risposte intraverbali sul brano. Un obiettivo misurato solo in parole lette al minuto coglie una parte di ciò che a scuola si intende per leggere.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Misurare solo la decodifica può dare un quadro falso",
+     "testo": "Un programma che rinforza solo la lettura ad alta voce può produrre un lettore fluente che non comprende, e un dato in miglioramento che rassicura tutti. Distinguere testuale, comprensione e risposte sul testo permette di scegliere obiettivi separati e di accorgersi prima di ciò che manca.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Nella lettura conviene misurare separatamente testuale, abbinamento tra parola scritta e significato e risposte sul contenuto: sono repertori diversi.",
+   "didascalia": "Testuale, dettato e copia: leggere non è ancora capire.\n\nSesto episodio della serie sugli operanti verbali. Qui le distinzioni di Michael (1982) diventano utili davvero: testuale e dettato hanno corrispondenza punto a punto ma nessuna somiglianza formale (codic), mentre copiare un testo ha entrambe (duplic). Lo studio di Sidman (1971) resta un riferimento per un motivo preciso: mostra che la comprensione della lettura è una relazione diversa dal leggere ad alta voce, e che può emergere senza essere insegnata direttamente.\n\nIl rischio in pratica è un dato di fluenza che migliora mentre la comprensione resta ferma.\n\nNei programmi di lettura, quali misure servono per non scambiare la decodifica per comprensione?",
+   "hashtag": [
+    "lettura",
+    "comportamentoverbale",
+    "verbalbehavior",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "operanti-verbali-7",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "lilla",
+   "perche": "Serie «Operanti verbali», episodio 7: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 7,
+   "episodio": 6,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Ascoltatore",
+    "parole": [],
+    "nome": "Ascoltatore"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Verbal behavior",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1957,
+     "rivista": "Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392168",
+     "titolo": "Listening is behaving verbally",
+     "autori": [
+      "H. D. Schlinger"
+     ],
+     "anno": 2008,
+     "rivista": "The Behavior Analyst",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jeab.1996.65-185",
+     "titolo": "On the origins of naming and other symbolic behavior",
+     "autori": [
+      "P. J. Horne",
+      "C. F. Lowe"
+     ],
+     "anno": 1996,
+     "rivista": "JEAB",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jaba.2011.44-859",
+     "titolo": "A review of recommendations for sequencing receptive and expressive language instruction",
+     "autori": [
+      "A. I. Petursdottir",
+      "J. E. Carr"
+     ],
+     "anno": 2011,
+     "rivista": "JABA",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Ascoltatore",
+    "autori": [],
+    "anno": "1957–2011",
+    "rivista": "4 studi"
+   },
+   "idea": "Il comportamento dell'ascoltatore è un repertorio distinto da quello del parlante; uno non garantisce l'altro e l'ordine migliore non è stabilito.",
+   "gancio": "Ascoltatore: rispondere alle parole senza parlare",
+   "sottotitolo": "Perché Skinner si concentra sul parlante, cosa fa l'ascoltatore e quale ordine di insegnamento ha prove.",
+   "slide": [
+    {
+     "titolo": "Verbal Behavior parla soprattutto di chi parla",
+     "testo": "Skinner (1957) dichiara di occuparsi del comportamento del parlante. L'ascoltatore entra nell'analisi come mediatore del rinforzo e come pubblico, cioè come occasione in cui il comportamento verbale viene rinforzato. Toccare la tazza quando qualcuno dice «tocca la tazza» è una risposta a uno stimolo verbale, ma non per questo è un operante verbale."
+    },
+    {
+     "titolo": "Per Schlinger ascoltare è già comportarsi verbalmente",
+     "testo": "Schlinger (2008) osserva che molte risposte dell'ascoltatore sono operanti discriminati come altri. Propone però che ascoltare comporti comportamento verbale non udibile: chi ascolta ripete, associa, completa ciò che sente, con risposte ecoiche e intraverbali. In questa lettura la distinzione tra parlare e ascoltare si assottiglia."
+    },
+    {
+     "titolo": "Il naming collega i due ruoli",
+     "testo": "Horne e Lowe (1996) descrivono il naming come una relazione bidirezionale: chi ha imparato a rispondere a un nome da ascoltatore e a dirlo da parlante passa da un ruolo all'altro senza insegnamento diretto. Per gli autori è alla base delle classi di stimoli e del comportamento simbolico."
+    },
+    {
+     "titolo": "«Prima l'ascoltatore, poi il parlante» ha poche prove",
+     "testo": "Molti manuali di intervento precoce consigliavano di completare i programmi ricettivi prima di quelli espressivi. Petursdottir e Carr (2011) hanno trovato poche prove a favore, e alcuni dati in cui la sequenza inversa era più efficiente. Anche le alternative, come insegnarli insieme, hanno un supporto empirico limitato.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo un bambino che indica correttamente dieci animali quando l'operatore li nomina, ma non ne nomina nessuno. Insegnare il tact di alcuni animali e verificare cosa succede sugli altri, nei due ruoli, dice se i repertori si stanno collegando o se ogni risposta andrà insegnata due volte.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "«Capisce tutto, ma non parla» non è una descrizione tecnica",
+     "testo": "La frase si sente spesso, ma mescola repertori diversi: seguire istruzioni in contesti familiari, scegliere tra alternative dopo una parola, rispondere a frasi composte. Scomporla in risposte osservabili permette di misurare cosa c'è davvero, e di evitare sia la sottostima sia la sovrastima della persona.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Ascoltatore e parlante vanno valutati entrambi e separatamente: un repertorio non garantisce l'altro, e l'ordine di insegnamento migliore non è ancora stabilito.",
+   "didascalia": "Ascoltatore: rispondere alle parole senza parlare.\n\nSettimo episodio della serie sugli operanti verbali, dedicato a chi sta dall'altra parte. Skinner si concentra sul parlante, ma l'ascoltatore è indispensabile per chiudere l'episodio verbale, e il dibattito successivo ha reso il quadro più interessante: Schlinger (2008) propone che ascoltare sia già un comportamento verbale, Horne e Lowe (1996) mettono la relazione tra i due ruoli al centro del naming.\n\nIl dato più utile per la pratica viene dalla revisione di Petursdottir e Carr (2011): l'idea di insegnare prima il ricettivo e poi l'espressivo ha poche prove a sostegno.\n\nNella programmazione, quali criteri guidano oggi la scelta dell'ordine tra repertorio dell'ascoltatore e del parlante?",
+   "hashtag": [
+    "ascoltatore",
+    "comportamentoverbale",
+    "verbalbehavior",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "operanti-verbali-8",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "pesca",
+   "perche": "Serie «Operanti verbali», episodio 8: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 8,
+   "episodio": 7,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Autoclitico",
+    "parole": [],
+    "nome": "Autoclitico"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Verbal behavior",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1957,
+     "rivista": "Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392828",
+     "titolo": "Establishing a generalized autoclitic repertoire in preschool children",
+     "autori": [
+      "J. S. Howard",
+      "D. E. Rice"
+     ],
+     "anno": 1988,
+     "rivista": "The Analysis of Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03393098",
+     "titolo": "The emergence of autoclitic frames in atypically and typically developing children as a function of multiple exemplar instruction",
+     "autori": [
+      "N. Luke",
+      "R. D. Greer",
+      "J. Singer-Dudek",
+      "D.-D. Keohane"
+     ],
+     "anno": 2011,
+     "rivista": "The Analysis of Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1080/15021149.2020.1737407",
+     "titolo": "Teaching multiply-controlled tacting to children with autism",
+     "autori": [],
+     "anno": "",
+     "rivista": "degli Espinosa et al. (2020), European Journal of Behavior Analysis",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Autoclitico",
+    "autori": [],
+    "anno": "1957–2011",
+    "rivista": "4 studi"
+   },
+   "idea": "L'autoclitico modifica l'effetto di altri operanti su chi ascolta; le cornici autoclitiche rendono il linguaggio generativo, ma una cornice innaturale va pensata come un ponte.",
+   "gancio": "Autoclitico: parole che agiscono su altre parole",
+   "sottotitolo": "Come l'autoclitico modifica l'effetto di ciò che si dice, le cornici e un dubbio clinico sulle forme innaturali.",
+   "slide": [
+    {
+     "titolo": "L'autoclitico dipende da un altro operante verbale",
+     "testo": "Skinner (1957) lo descrive come comportamento verbale secondario: si appoggia a mand, tact o intraverbali e ne modifica l'effetto su chi ascolta. In «sono sicuro che il forno è acceso», «il forno è acceso» è il tact; «sono sicuro» dice qualcosa sulla sua forza e cambia quanto l'ascoltatore ci farà affidamento."
+    },
+    {
+     "titolo": "Gli autoclitici descrivono, qualificano, quantificano e organizzano",
+     "testo": "I descrittivi indicano la forza o la fonte del controllo («credo», «vedo che piove»). I qualificativi modificano direzione e intensità, come la negazione («non è una mela»). I quantificativi orientano verso uno o più stimoli («un», «tutte»). Relazionali e manipolativi organizzano la frase con ordine delle parole, desinenze, «se… allora»."
+    },
+    {
+     "titolo": "Le cornici autoclitiche rendono il linguaggio generativo",
+     "testo": "Quando una parte della frase resta fissa e un'altra varia, si parla di cornice: «X è sopra Y». Luke e colleghi (2011) hanno insegnato cornici per relazioni spaziali con esemplari multipli: in entrambi gli esperimenti le cornici sono comparse anche con tact e mand nuovi, mai insegnati, in tutti i partecipanti."
+    },
+    {
+     "titolo": "Anche segnalare un'incertezza si può insegnare",
+     "testo": "Howard e Rice (1988) hanno insegnato a bambini in età prescolare risposte autoclitiche evocate dalla debolezza del controllo su un tact, cioè a segnalare quando nominavano qualcosa senza esserne sicuri. È un repertorio piccolo ma prezioso: informa chi ascolta su quanto fidarsi di ciò che sente."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo un programma in cui il bambino impara a dire «è una mela» invece di «mela», e «colore rosso» invece di «rosso». La parte fissa aiuta a distinguere domande diverse sullo stesso oggetto, e rende la risposta più lunga e articolata. «Colore rosso», però, non è una frase che un parlante italiano userebbe in una conversazione.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Una cornice innaturale va pensata come un ponte",
+     "testo": "Nello studio di degli Espinosa e colleghi (2020) le cornici «È un/una…» e «Colore…» hanno aiutato due bambini a rispondere a domande diverse sullo stesso oggetto, anche con esemplari nuovi. Il dubbio clinico riguarda il dopo: se non viene portata verso le forme della comunità, la cornice resta una frase che si sente solo in terapia.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Quando un programma insegna una cornice, conviene decidere fin dall'inizio come e quando passare alle forme naturali, e misurare anche quelle.",
+   "didascalia": "Autoclitico: parole che agiscono su altre parole.\n\nOttavo episodio della serie sugli operanti verbali. L'autoclitico è comportamento verbale secondario: non nomina e non chiede, ma cambia l'effetto di ciò che viene nominato o chiesto. «Credo», «non», «tutte», l'ordine delle parole sono autoclitici. Le cornici autoclitiche sono la parte più promettente per la clinica, perché permettono risposte nuove senza insegnarle una per una (Luke et al., 2011).\n\nIl dubbio nasce da uno studio su cui ho lavorato: le cornici funzionano, ma a volte la forma insegnata non è quella che la comunità verbale usa. Serve un piano per arrivarci.\n\nQuando una cornice autoclitica è innaturale, in che momento e con quali criteri conviene passare alle forme d'uso comune?",
+   "hashtag": [
+    "autoclitico",
+    "comportamentoverbale",
+    "verbalbehavior",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "operanti-verbali-9",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "menta",
+   "perche": "Serie «Operanti verbali», episodio 9: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 9,
+   "episodio": 8,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Controllo multiplo",
+    "parole": [],
+    "nome": "Controllo multiplo"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Verbal behavior",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1957,
+     "rivista": "Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03393089",
+     "titolo": "The multiple control of verbal behavior",
+     "autori": [
+      "J. Michael",
+      "D. C. Palmer",
+      "M. L. Sundberg"
+     ],
+     "anno": 2011,
+     "rivista": "The Analysis of Verbal Behavior",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Controllo multiplo",
+    "autori": [],
+    "anno": "1957–2011",
+    "rivista": "2 studi"
+   },
+   "idea": "Quasi ogni risposta verbale ha più fonti di controllo; programmi fatti solo di operanti puri preparano poco alla conversazione.",
+   "gancio": "Controllo multiplo: quasi ogni frase ha più di una causa",
+   "sottotitolo": "Convergente e divergente: perché gli operanti puri sono rari fuori dalla tabella di classificazione.",
+   "slide": [
+    {
+     "titolo": "Il controllo multiplo è la regola, non l'eccezione",
+     "testo": "Skinner (1957) dedica un capitolo alla causazione multipla, e Michael, Palmer e Sundberg (2011) ne riprendono l'analisi: nella vita quotidiana una risposta verbale ha quasi sempre più fonti di controllo. Gli operanti puri servono a classificare e a insegnare, molto meno a descrivere una conversazione."
+    },
+    {
+     "titolo": "Convergente: più variabili rafforzano la stessa risposta",
+     "testo": "Nel controllo multiplo convergente più variabili rafforzano la stessa risposta. «Gelato» detto con caldo, davanti al chiosco, dopo la domanda «cosa prendiamo?» è insieme mand, tact e intraverbale. Ogni fonte da sola potrebbe non bastare; insieme rendono la risposta molto probabile."
+    },
+    {
+     "titolo": "Divergente: una variabile rafforza molte risposte",
+     "testo": "Nel controllo multiplo divergente una sola variabile rafforza risposte diverse. A «dimmi degli animali» seguono «cane», «gatto», «leone»; davanti a un gelato si può dire «gelato», «cono», «freddo», «fragola». Il fenomeno spiega la varietà del linguaggio, e perché uno stesso stimolo può evocare risposte inattese."
+    },
+    {
+     "titolo": "Umorismo, poesia, ricordo: lo stesso strumento",
+     "testo": "Michael, Palmer e Sundberg (2011) usano il controllo multiplo per interpretare umorismo, poesia, ricordo e soluzione di problemi, e trattano il controllo congiunto e la discriminazione condizionale come casi speciali. Per gli autori è uno strumento utile per interpretare quasi tutto il comportamento complesso."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo di chiedere «dimmi un frutto rosso» a un bambino che sa nominare molti frutti e molti colori, e che risponde «banana». Le due parti della domanda devono agire insieme: il problema non è il vocabolario, è la combinazione. Lavorare prima sulle categorie da ascoltatore, poi sulla domanda composta, è una delle strategie studiate.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Insegnare solo operanti puri può impoverire il linguaggio",
+     "testo": "Isolare un operante serve a capire cosa manca, ma un programma fatto solo di risposte singole a controllo unico prepara poco alla conversazione. Il controllo multiplo si può programmare apertamente, con domande composte e motivazioni naturali, e va misurato anche fuori dal tavolo di lavoro.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Quando una risposta non compare, conviene chiedersi quali fonti di controllo mancano o non agiscono insieme, prima di concludere che manca la parola.",
+   "didascalia": "Controllo multiplo: quasi ogni frase ha più di una causa.\n\nNono episodio della serie sugli operanti verbali, e forse il più importante per tenere insieme gli altri. Mand, tact, ecoico e intraverbale sono categorie pulite, ma la conversazione è fatta di risposte controllate da più variabili insieme. Michael, Palmer e Sundberg (2011) distinguono il controllo convergente, in cui più fonti rafforzano la stessa risposta, da quello divergente, in cui una fonte rafforza molte risposte.\n\nIl limite riguarda la programmazione: insegnare solo operanti puri è comodo da misurare, ma lascia scoperta proprio la parte che serve fuori dalla terapia.\n\nNei programmi di linguaggio, quanto spazio viene dato al controllo multiplo rispetto agli operanti isolati?",
+   "hashtag": [
+    "controllomultiplo",
+    "comportamentoverbale",
+    "verbalbehavior",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "operanti-verbali-10",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "cielo",
+   "perche": "Serie «Operanti verbali», episodio 10: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 10,
+   "episodio": 9,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Operanti in clinica",
+    "parole": [],
+    "nome": "Operanti in clinica"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jeab.1985.43-5",
+     "titolo": "The functional independence of mands and tacts",
+     "autori": [
+      "J. Lamarre",
+      "J. G. Holland"
+     ],
+     "anno": 1985,
+     "rivista": "JEAB",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1177/0145445501255003",
+     "titolo": "The benefits of Skinner's analysis of verbal behavior for children with autism",
+     "autori": [
+      "M. L. Sundberg",
+      "J. Michael"
+     ],
+     "anno": 2001,
+     "rivista": "Behavior Modification",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03393025",
+     "titolo": "Empirical applications of Skinner's analysis of verbal behavior with humans",
+     "autori": [
+      "R. A. Sautter",
+      "L. A. LeBlanc"
+     ],
+     "anno": 2006,
+     "rivista": "The Analysis of Verbal Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/s40616-017-0089-3",
+     "titolo": "The impact of Verbal Behavior on the scholarly literature from 2005 to 2016",
+     "autori": [
+      "A. I. Petursdottir",
+      "B. Devine"
+     ],
+     "anno": 2017,
+     "rivista": "The Analysis of Verbal Behavior",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Operanti in clinica",
+    "autori": [],
+    "anno": "1985–2017",
+    "rivista": "4 studi"
+   },
+   "idea": "Gli operanti sono in parte indipendenti, quindi si valutano e si insegnano per funzione; la tassonomia serve a scegliere obiettivi utili per la persona.",
+   "gancio": "Operanti verbali in clinica: la stessa parola va insegnata più volte",
+   "sottotitolo": "Indipendenza funzionale, cosa dicono gli studi e quali domande restano aperte. Chiude la serie.",
+   "slide": [
+    {
+     "titolo": "Mand e tact possono essere indipendenti",
+     "testo": "Lamarre e Holland (1985) hanno insegnato a dire «a sinistra» e «a destra» come mand oppure come tact. Durante l'acquisizione, imparare una funzione non produceva l'altra, anche con parole identiche. Dopo un'inversione dell'addestramento su un operante, l'altro è cambiato solo in tre partecipanti su nove."
+    },
+    {
+     "titolo": "Per questo valutazione e obiettivi si scrivono per funzione",
+     "testo": "Se le funzioni sono in parte indipendenti, una parola insegnata come tact non garantisce il mand corrispondente. Sundberg e Michael (2001) indicano tra i contributi dell'analisi di Skinner una valutazione per operanti, l'insegnamento precoce del mand, l'attenzione alle operazioni motivazionali e all'intraverbale."
+    },
+    {
+     "titolo": "Gli studi sugli operanti crescono, in modo disomogeneo",
+     "testo": "Sautter e LeBlanc (2006) hanno trovato una base empirica in crescita, con molte aree ancora scoperte. Petursdottir e Devine (2017) documentano un forte aumento degli studi tra il 2005 e il 2016, concentrati sull'insegnamento a bambini con autismo e altre disabilità dello sviluppo."
+    },
+    {
+     "titolo": "Un programma per operanti non è automaticamente migliore",
+     "testo": "L'analisi di Skinner è un modo di descrivere le variabili, non un pacchetto di intervento con un'efficacia propria. Le prove riguardano procedure specifiche per operanti specifici: confrontare un «approccio verbale» con altri approcci come blocchi unici dice poco su cosa funziona per una certa persona.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo una valutazione che segnala molti tact e quasi nessun mand. Invece di aggiungere altri nomi, l'équipe osserva cosa fa la persona quando vuole qualcosa: tira il braccio, piange, aspetta. Il primo obiettivo diventa un mand con la forma più facile da emettere e da capire, anche non vocale.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "La tassonomia serve alla persona, non il contrario",
+     "testo": "Classificare ogni risposta può diventare un esercizio fine a sé stesso. Gli operanti servono a scegliere obiettivi utili nella vita della persona: chiedere, rifiutare, raccontare, partecipare a una conversazione. Un obiettivo perfetto sul protocollo ma senza utilità fuori dalla stanza di terapia va ripensato.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "In valutazione e nella scelta degli obiettivi conviene ragionare per funzione e verificare ogni operante separatamente, partendo da ciò che serve nella vita quotidiana della persona.",
+   "didascalia": "Operanti verbali in clinica: la stessa parola va insegnata più volte.\n\nUltimo episodio della serie. Lo studio di Lamarre e Holland (1985) spiega perché tutta questa tassonomia ha conseguenze pratiche: con parole identiche, imparare un mand non produceva il tact corrispondente, e viceversa. Da qui la valutazione per operanti e gli obiettivi scritti per funzione. La letteratura è cresciuta molto dopo il 2005, ma è concentrata soprattutto sull'insegnamento a bambini con autismo.\n\nIl punto critico è etico prima che tecnico: classificare serve solo se porta a obiettivi che contano nella vita della persona.\n\nChiudo la serie con una domanda aperta: quale operante, nella pratica, resta più spesso fuori dai programmi?",
+   "hashtag": [
+    "comportamentoverbale",
+    "verbalbehavior",
+    "analisidelcomportamento",
+    "ABA",
+    "autismo"
+   ]
+  }
+ ]
+}
