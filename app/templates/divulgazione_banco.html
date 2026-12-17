@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}{{ p.gancio or 'Idea' }} · Banco del post · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/divulgazione.css?v=20">
+<div class="pagina divulga banco d-post" data-pid="{{ p.id }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">{% if sid == 'bozze' %}<a href="/divulgazione/bozze">Bozze</a>{% else %}<a href="/divulgazione?s={{ sid }}#{{ p.id }}">Settimana {{ etichetta }}</a>{% endif %} · Banco del post</div>
+      <h1 class="k-titolo">{{ p.gancio or p.appunto or p.argomento or 'Idea senza titolo' }}</h1>
+      <div class="d-etichette">
+        <span class="badge b-neutro">{{ dove }}</span>
+        <span class="badge d-rubrica">{{ p.rubrica_nome }}{% if p.numero %} · N°{{ p.numero }}{% endif %}</span>
+        <span class="badge d-stato" data-stato="{{ p.stato }}">{{ stati.get(p.stato, p.stato) }}</span>
+        {% if p.variante_di %}<span class="badge b-neutro">Variante di «{{ p.variante_di.gancio[:50] }}»</span>{% endif %}
+        {% if p.basato_su == 'solo abstract' %}<span class="badge b-neutro" title="Claude ha letto solo l'abstract: controlla bene i dettagli">Scritto dall'abstract</span>{% endif %}
+      </div>
+    </div>
+    <div class="k-naviga">
+      {% if precedente %}<a class="btn piccolo leggero" href="/divulgazione/post/{{ sid }}/{{ precedente }}" title="Post precedente" aria-label="Post precedente">←</a>{% endif %}
+      {% if successivo %}<a class="btn piccolo leggero" href="/divulgazione/post/{{ sid }}/{{ successivo }}" title="Post successivo" aria-label="Post successivo">→</a>{% endif %}
+    </div>
+  </div>
+
+  <div class="d-azioni k-azioni">
+    {% if p.stato == 'bozza' %}
+    <button type="button" class="btn primario" data-azione="approva">{{ icon('spunta') }}{{ 'Segna come pronto' if sid == 'bozze' else 'Approva' }}</button>
+    {% elif p.stato == 'approvato' %}
+    {% if sid != 'bozze' %}<button type="button" class="btn primario" data-azione="pubblicato">{{ icon('spunta') }}Segna come pubblicato</button>{% endif %}
+    <button type="button" class="btn leggero" data-azione="bozza">Torna da rivedere</button>
+    {% elif p.stato == 'pubblicato' %}
+    <button type="button" class="btn leggero" data-azione="approva">Segna come non pubblicato</button>
+    {% endif %}
+    {% if sid == 'bozze' %}
+    <button type="button" class="btn" data-azione="programma">{{ icon('calendario') }}Programma</button>
+    {% elif p.stato != 'pubblicato' %}
+    <button type="button" class="btn" data-azione="sposta">{{ icon('cartella') }}Sposta nelle bozze</button>
+    {% endif %}
+    {% if p.stato != 'idea' %}
+    <button type="button" class="btn" data-azione="variante">{{ icon('copia') }}Crea una variante</button>
+    <button type="button" class="btn" data-azione="immagini">{{ icon('scarica') }}Immagini</button>
+    <button type="button" class="btn" data-azione="copia">{{ icon('copia') }}Copia didascalia</button>
+    {% endif %}
+    <span class="d-spazio"></span>
+    <button type="button" class="btn leggero rosso" data-azione="togli">{{ icon('cestino') }}Cestino</button>
+  </div>
+  <div class="avanzamento nascosto d-av-post" id="k-av"></div>
+  <div class="d-esporta nascosto"></div>
+  <textarea class="nascosto d-da-copiare" aria-hidden="true">{{ p.da_copiare }}</textarea>
+
+  <div class="k-corpo {{ 'k-idea' if p.stato == 'idea' }}">
+    <aside class="k-fonti">
+      <section class="riquadro k-blocco">
+        <h2>{{ 'Le fonti' if p.tipo == 'gruppo' else 'La fonte' }}</h2>
+        {% if p.stato == 'idea' %}
+          {% if p.scelti %}<ol class="k-elenco">{% for a in p.scelti %}<li><a href="/articolo/{{ a.uid }}">{{ a.titolo }}</a> <span class="muto">· {{ a.breve }}</span></li>{% endfor %}</ol>
+          {% else %}<div class="muto piccolo">Ancora nessun articolo scelto: aggiungili nell'idea qui accanto, oppure lascia scegliere a Postilla in base alla rubrica.</div>{% endif %}
+        {% elif p.tipo == 'gruppo' %}
+          {% if p.articoli %}<ol class="k-elenco">{% for a in p.articoli %}<li>{% if a.uid %}<a href="/articolo/{{ a.uid }}">{{ a.titolo }}</a>{% elif a.doi %}<a href="https://doi.org/{{ a.doi }}" target="_blank" rel="noopener">{{ a.titolo }}</a>{% else %}{{ a.titolo }}{% endif %} <span class="muto">· {{ a.breve }}</span></li>{% endfor %}</ol>
+          {% else %}<div class="muto piccolo">Senza fonti dalla libreria: controlla bene il testo.</div>{% endif %}
+        {% else %}
+          <div class="k-citazione">{% if p.articolo.uid %}<a href="/articolo/{{ p.articolo.uid }}">{{ p.citazione }}</a>{% else %}{{ p.citazione }}{% endif %}
+            {% if p.articolo.doi %}<br><a href="https://doi.org/{{ p.articolo.doi }}" target="_blank" rel="noopener">doi.org/{{ p.articolo.doi }}</a>{% endif %}</div>
+        {% endif %}
+      </section>
+      <section class="riquadro k-blocco">
+        <h2>Le tue note per questo post</h2>
+        <label class="d-campo">La tua idea<textarea data-campo="appunto" rows="3" placeholder="Cosa vuoi che passi, in due righe">{{ p.appunto or '' }}</textarea></label>
+        <label class="d-campo">Indicazioni per Claude<textarea data-campo="indicazioni" rows="3" placeholder="Valgono per «Riscrivi da capo» e per le prossime riscritture">{{ p.indicazioni or '' }}</textarea></label>
+        {% if p.idea %}<div class="d-idea"><b>L'idea del post secondo Claude:</b> {{ p.idea }}</div>{% endif %}
+      </section>
+      {% if p.revisioni %}
+      <section class="riquadro k-blocco">
+        <h2>Modifiche chieste</h2>
+        <ul class="k-storia">{% for r in p.revisioni|reverse %}<li><span class="muto">{{ r.il[8:10] }}/{{ r.il[5:7] }} {{ r.il[11:16] }}</span> {{ r.richiesta }}</li>{% endfor %}</ul>
+      </section>
+      {% endif %}
+      {% if versioni %}
+      <section class="riquadro k-blocco">
+        <h2>Versioni</h2>
+        <div class="muto piccolo">Il post com'era prima di ogni intervento di Claude e delle tue correzioni.</div>
+        <ul class="k-storia k-versioni">{% for k, v in versioni %}<li><div><span class="muto">{{ v.il[8:10] }}/{{ v.il[5:7] }} {{ v.il[11:16] }}</span> {{ v.motivo }}<div class="muto piccolo">«{{ (v.testo.gancio or '')[:70] }}» · {{ (v.testo.slide or [])|length }} slide</div></div>
+          <button type="button" class="btn piccolo leggero" data-versione="{{ k }}">Torna a questa</button></li>{% endfor %}</ul>
+      </section>
+      {% endif %}
+    </aside>
+
+    <main class="k-slide">
+      {% if p.stato == 'idea' %}
+      <section class="riquadro k-blocco k-idea-editor">
+        <h2>Ancora da scrivere</h2>
+        <div class="b-nuova-campi">
+          <label class="d-campo">Rubrica
+            <select data-idea="rubrica">{% for k, r in rubriche.items() %}<option value="{{ k }}" {{ 'selected' if k == p.rubrica }}>{{ r.nome }}</option>{% endfor %}</select></label>
+          <label class="d-campo">Tema<input type="text" data-idea="argomento" value="{{ p.argomento or '' }}" placeholder="Per esempio «estinzione»"></label>
+        </div>
+        <div class="etichetta">Articoli della libreria</div>
+        <div class="b-articoli" id="k-articoli"></div>
+        <div class="d-scegli-tasti"><button type="button" class="btn primario" id="k-scrivi">{{ icon('scintilla') }}Scrivi con Claude</button>
+          <span class="muto piccolo">Opus legge gli articoli scelti (o sceglie lui, secondo la rubrica) e scrive il carosello: un paio di minuti.</span></div>
+      </section>
+      {% else %}
+      <div id="k-voci" class="k-voci"></div>
+      <div class="k-sotto">
+        <button type="button" class="btn piccolo leggero" id="k-aggiungi">{{ icon('piu') }}Aggiungi una slide</button>
+        {% if ritagli %}
+        <div class="k-inserisci">
+          <select id="k-ritaglio" aria-label="Ritaglio"><option value="">Inserisci un ritaglio…</option>{% for r in ritagli %}<option value="{{ r.id }}">{{ (r.slide.titolo if r.tipo == 'slide' else '«' ~ r.testo[:50] ~ '»')|truncate(60) }} · da «{{ r.da.gancio[:30] }}»</option>{% endfor %}</select>
+          <select id="k-dopo" aria-label="Dove"></select>
+          <button type="button" class="btn piccolo" id="k-inserisci">Inserisci</button>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+    </main>
+
+    {% if p.stato != 'idea' %}
+    <aside class="k-testi">
+      <section class="riquadro k-blocco">
+        <h2>Aspetto</h2>
+        <div class="d-colori" role="radiogroup" aria-label="Colore del carosello">
+          {% for c in colori %}<button type="button" class="d-colore {{ 'acceso' if c == p.colore }}" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
+        </div>
+        <div class="d-layout" role="radiogroup" aria-label="Impaginazione">
+          {% for l in layout %}<button type="button" class="d-lay {{ 'acceso' if l == p.layout }}" data-layout="{{ l }}">{{ {'riquadro': 'Riquadro', 'quaderno': 'Quaderno', 'poster': 'Poster', 'postit': 'Post-it'}[l] }}</button>{% endfor %}
+        </div>
+      </section>
+      <section class="riquadro k-blocco">
+        <h2>Chiedi a Claude</h2>
+        <label class="d-campo">Cosa cambiare nel post
+          <textarea class="d-richiesta" rows="3" placeholder="Per esempio: il gancio è vago, nomina la procedura; togli l'esempio a scuola"></textarea></label>
+        <div class="k-tasti">
+          <button type="button" class="btn piccolo primario" data-azione="modifica">{{ icon('scintilla') }}Chiedi la modifica</button>
+          <button type="button" class="btn piccolo" data-azione="rifai">Riscrivi da capo</button>
+        </div>
+        <div class="muto piccolo">Le slide con il lucchetto restano come sono. Per una slide sola usa «Riscrivi questa» sotto la slide.</div>
+        {% if approfondimento %}<a class="btn piccolo leggero" href="/blog/{{ approfondimento }}">Apri l'approfondimento per il blog</a>{% endif %}
+      </section>
+      <section class="riquadro k-blocco">
+        <h2>Didascalia</h2>
+        <label class="d-campo"><textarea data-campo="didascalia" rows="10" aria-label="Didascalia">{{ p.didascalia }}</textarea></label>
+        <label class="d-campo">Hashtag<input type="text" data-campo="hashtag" value="{% for h in p.hashtag %}#{{ h }}{{ ' ' if not loop.last }}{% endfor %}"></label>
+        <button type="button" class="btn piccolo leggero" id="k-ritaglia-testo" title="Seleziona un pezzo di testo in un campo qualsiasi, poi tocca qui">✂ Metti da parte il testo selezionato</button>
+      </section>
+    </aside>
+    {% endif %}
+  </div>
+
+  {% include "_programma.html" %}
+</div>
+{% endblock %}
+{% block script %}
+<script>window.DIVULGA = {{ dati_js|tojson }};</script>
+<script src="/static/carosello.js?v=1"></script>
+<script src="/static/bozze.js?v=1"></script>
+<script src="/static/banco.js?v=1"></script>
+{% endblock %}

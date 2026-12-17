@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, vuoto %}
+{% block titolo %}Bozze · Divulgazione · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/divulgazione.css?v=20">
+<div class="pagina divulga bozze">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo"><a href="/divulgazione">Divulgazione</a> · Instagram</div>
+      <h1>Bozze</h1>
+      <div class="sottotitolo">I post senza data: quelli da rifinire con calma, le varianti, le idee ancora da scrivere. Lavorali nel banco, poi scegli il giorno con «Programma».</div>
+    </div>
+    <a class="btn" href="/divulgazione">{{ icon('indietro') }}La settimana</a>
+    <button class="btn primario" type="button" onclick="document.getElementById('b-nuova').toggleAttribute('open'); document.getElementById('i-appunto').focus()">{{ icon('piu') }}Nuova idea</button>
+  </div>
+
+  <details class="riquadro d-pref b-nuova" id="b-nuova">
+    <summary>{{ icon('piu') }}Nuova idea per un post</summary>
+    <div class="b-nuova-campi">
+      <label class="d-campo b-largo">Cosa vuoi dire
+        <textarea id="i-appunto" rows="3" placeholder="Per esempio: l'estinzione non è «ignorare»; il burst all'inizio spaventa i genitori ma è previsto"></textarea></label>
+      <label class="d-campo">Rubrica
+        <select id="i-rubrica">{% for k, r in rubriche.items() %}<option value="{{ k }}" data-fonte="{{ r.fonte }}">{{ r.nome }}</option>{% endfor %}</select></label>
+      <label class="d-campo">Tema (facoltativo)
+        <input type="text" id="i-argomento" placeholder="Per esempio «estinzione»"></label>
+      <label class="d-campo b-largo">Indicazioni per Claude (facoltative)
+        <textarea id="i-indicazioni" rows="2" placeholder="Per esempio: un esempio a scuola; meno tecnico sul metodo"></textarea></label>
+    </div>
+    <div class="etichetta">Articoli della libreria (facoltativi: con uno Claude racconta quello, con due o più scrive una sintesi)</div>
+    <div class="b-articoli" id="i-articoli"></div>
+    <div class="d-scegli-tasti">
+      <button type="button" class="btn primario" id="i-salva">{{ icon('spunta') }}Salva l'idea</button>
+      <button type="button" class="btn" id="i-scrivi">{{ icon('scintilla') }}Salva e fai scrivere a Claude</button>
+      <span class="muto piccolo">L'idea resta nelle bozze finché non la fai scrivere (Opus, un paio di minuti) o la programmi in un giorno.</span>
+    </div>
+    <div class="avanzamento nascosto" id="i-av"></div>
+  </details>
+
+  {% if post %}
+  <div class="b-filtri" role="toolbar" aria-label="Filtri">
+    {% set n_idee = post|selectattr('stato', 'equalto', 'idea')|list|length %}
+    {% set n_bozza = post|selectattr('stato', 'equalto', 'bozza')|list|length %}
+    {% set n_pronti = post|selectattr('stato', 'equalto', 'approvato')|list|length %}
+    <button type="button" class="chip-filtro acceso" data-stato="">Tutte · {{ post|length }}</button>
+    {% if n_idee %}<button type="button" class="chip-filtro" data-stato="idea">Idee · {{ n_idee }}</button>{% endif %}
+    {% if n_bozza %}<button type="button" class="chip-filtro" data-stato="bozza">Da rivedere · {{ n_bozza }}</button>{% endif %}
+    {% if n_pronti %}<button type="button" class="chip-filtro" data-stato="approvato">Pronte · {{ n_pronti }}</button>{% endif %}
+    {% if rubriche_presenti|length > 1 %}
+    <select id="f-rubrica" aria-label="Rubrica"><option value="">Tutte le rubriche</option>{% for k in rubriche_presenti %}<option value="{{ k }}">{{ rubriche[k].nome }}</option>{% endfor %}</select>
+    {% endif %}
+    {% if serie_presenti %}
+    <select id="f-serie" aria-label="Serie"><option value="">Tutte le serie</option>{% for s in serie_presenti %}<option value="{{ s }}">{{ s }}</option>{% endfor %}<option value="-">Fuori dalle serie</option></select>
+    {% endif %}
+    <input type="search" id="f-cerca" placeholder="Cerca nelle bozze…" aria-label="Cerca nelle bozze">
+  </div>
+  {% endif %}
+
+  <div class="b-corpo">
+    <div>
+      {% if not post %}
+        {% call vuoto('cartella', 'Ancora nessuna bozza', 'Dalla settimana, nel menu «Claude» di un post, scegli «Sposta nelle bozze» o «Crea una variante». Oppure parti da «Nuova idea».') %}{% endcall %}
+      {% endif %}
+      <div class="b-griglia" id="b-griglia">
+        {% for p in post %}
+        <article class="b-scheda" data-pid="{{ p.id }}" data-stato="{{ p.stato }}" data-rubrica="{{ p.rubrica }}" data-serie="{{ p.serie_nome or '-' }}"
+                 data-testo="{{ [p.gancio, p.appunto, p.argomento, p.articolo.titolo, p.rubrica_nome]|select|join(' ')|lower }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
+          <a class="b-copertina" href="/divulgazione/post/bozze/{{ p.id }}" aria-label="Apri nel banco">
+            {% if p.stato == 'idea' %}
+            <div class="b-idea">
+              <span class="badge">Idea</span>
+              <div class="b-idea-testo">{{ p.appunto or p.argomento or (p.scelti[0].titolo if p.scelti else '') }}</div>
+              {% if p.scelti %}<div class="muto piccolo">{{ icon('libri') }}{{ p.scelti|length }} {{ 'articolo' if p.scelti|length == 1 else 'articoli' }}</div>{% endif %}
+            </div>
+            {% else %}
+            <canvas class="b-canvas" width="216" height="270" aria-hidden="true"></canvas>
+            {% endif %}
+          </a>
+          <div class="b-rubrica">{{ p.rubrica_nome }}{% if p.numero %} · N°{{ p.numero }}{% endif %}</div>
+          <div class="b-titolo">{{ p.gancio or p.appunto or p.argomento or 'Idea senza titolo' }}</div>
+          <div class="b-meta"><span class="badge d-stato" data-stato="{{ p.stato }}">{{ stati.get(p.stato, p.stato) }}</span>
+            {% if p.variante_di %}<span class="muto">Variante di «{{ p.variante_di.gancio[:40] }}»</span>
+            {% elif p.da_etichetta %}<span class="muto">Dalla settimana {{ p.da_etichetta }}</span>
+            {% elif p.importato %}<span class="muto">Preparato fuori dall'app</span>{% endif %}
+          </div>
+          <div class="b-azioni">
+            <a class="btn piccolo" href="/divulgazione/post/bozze/{{ p.id }}">{{ icon('matita') }}Apri nel banco</a>
+            <button type="button" class="btn piccolo b-programma">{{ icon('calendario') }}Programma</button>
+            <details class="d-altro b-altro">
+              <summary class="btn piccolo leggero" aria-label="Altro">⋯</summary>
+              <div class="d-menu">
+                <button type="button" data-azione="variante">Crea una variante</button>
+                <button type="button" data-azione="togli" class="rosso">Metti nel cestino</button>
+              </div>
+            </details>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      <div class="muto piccolo nascosto" id="b-nessuna">Nessuna bozza con questi filtri.</div>
+    </div>
+
+    <aside class="riquadro b-lato">
+      <h2>Ritagli{% if ritagli %} · {{ ritagli|length }}{% endif %}</h2>
+      <div class="muto piccolo">Slide e pezzi di testo messi da parte dagli altri post. Nel banco di un post, «Inserisci un ritaglio» li rimette tra le slide.</div>
+      {% for r in ritagli %}
+      <div class="b-ritaglio" data-rid="{{ r.id }}">
+        {% if r.tipo == 'slide' %}<b>{{ r.slide.titolo or 'Slide senza titolo' }}</b><div class="b-rit-testo">{{ r.slide.testo }}</div>
+        {% else %}<div class="b-rit-testo b-citato">«{{ r.testo }}»</div>{% endif %}
+        <div class="muto piccolo">da «{{ r.da.gancio }}»</div>
+        <button type="button" class="b-rit-via" title="Togli il ritaglio" aria-label="Togli il ritaglio">×</button>
+      </div>
+      {% else %}
+      <div class="b-rit-vuoto muto piccolo">Ancora nessun ritaglio: nel banco, sotto ogni slide, c'è «Ai ritagli».</div>
+      {% endfor %}
+
+      <details class="b-cestino" {{ 'open' if cestino and not post }}>
+        <summary>{{ icon('cestino') }}Cestino · {{ cestino|length }} {{ 'post' }}</summary>
+        <div class="muto piccolo">I post tolti restano qui {{ giorni_cestino }} giorni, poi spariscono da soli.</div>
+        {% for p in cestino %}
+        <div class="b-cestinato" data-pid="{{ p.id }}">
+          <div><b>{{ p.gancio or p.appunto or 'Idea senza titolo' }}</b><div class="muto piccolo">{{ p.rubrica_nome }}{% if p.da_etichetta %} · da {{ p.da_etichetta }}{% endif %} · tolto il {{ p.cestinato_il[8:10] }}/{{ p.cestinato_il[5:7] }}</div></div>
+          <button type="button" class="btn piccolo leggero b-ripristina">Rimetti nelle bozze</button>
+        </div>
+        {% endfor %}
+      </details>
+    </aside>
+  </div>
+
+  {% include "_programma.html" %}
+</div>
+{% endblock %}
+{% block script %}
+<script>window.DIVULGA = {{ dati_js|tojson }};</script>
+<script src="/static/carosello.js?v=1"></script>
+<script src="/static/bozze.js?v=1"></script>
+{% endblock %}
