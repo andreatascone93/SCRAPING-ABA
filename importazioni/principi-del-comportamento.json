@@ -4,6 +4,8 @@
   "rubrica": "glossario",
   "descrizione": "I principi del comportamento, uno alla volta: approcci di lettura, condizionamento rispondente e operante, selezionismo, regole e contingenze.",
   "episodi": [
+   "Che cos'è il comportamento",
+   "Selezionismo e variazione",
    "Comportamentismo metodologico",
    "Processi inferiti",
    "Comportamentismo radicale",
@@ -25,8 +27,8 @@
    "perche": "Serie «Principi del comportamento», episodio 1: scritta da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 1,
-   "episodio": 0,
+   "numero": 3,
+   "episodio": 2,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",
@@ -127,7 +129,7 @@
     }
    ],
    "in_pratica": "Quando un'analisi si ferma all'osservabile, conviene chiedersi se è una scelta di misura o una tesi sulla persona: confondere le due cose è un errore frequente.",
-   "didascalia": "Comportamentismo metodologico: studiare solo ciò che si osserva.\n\nPrimo episodio della serie sui principi del comportamento, dopo il lancio dedicato al selezionismo. Si parte dal comportamentismo metodologico, la posizione nata con Watson (1913): una psicologia oggettiva, che lavora solo su ciò che più osservatori possono vedere e misurare.\n\nIl guadagno in rigore è stato enorme. Il prezzo è altrettanto chiaro: pensare, ricordare, descriversi restano fuori dall'analisi, ed è proprio da qui che Skinner costruirà il comportamentismo radicale.\n\nQuanto della pratica clinica di oggi è ancora, di fatto, comportamentismo metodologico? 📚",
+   "didascalia": "Comportamentismo metodologico: studiare solo ciò che si osserva.\n\nTerzo episodio della serie sui principi del comportamento, dopo la definizione di comportamento e il selezionismo. Si parte dal comportamentismo metodologico, la posizione nata con Watson (1913): una psicologia oggettiva, che lavora solo su ciò che più osservatori possono vedere e misurare.\n\nIl guadagno in rigore è stato enorme. Il prezzo è altrettanto chiaro: pensare, ricordare, descriversi restano fuori dall'analisi, ed è proprio da qui che Skinner costruirà il comportamentismo radicale.\n\nQuanto della pratica clinica di oggi è ancora, di fatto, comportamentismo metodologico? 📚",
    "hashtag": [
     "comportamentismo",
     "principidelcomportamento",
@@ -144,8 +146,8 @@
    "perche": "Serie «Principi del comportamento», episodio 2: scritta da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 2,
-   "episodio": 1,
+   "numero": 4,
+   "episodio": 3,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",
@@ -236,7 +238,7 @@
     }
    ],
    "in_pratica": "Davanti a una spiegazione, una domanda aiuta: come si saprebbe che è vera, senza osservare di nuovo il comportamento che dovrebbe spiegare?",
-   "didascalia": "Processi inferiti: quando la spiegazione gira in tondo.\n\nSecondo episodio sui principi del comportamento. L'approccio dei processi inferiti riconosce che molti comportamenti dipendono da eventi non osservabili, e li spiega con strutture ipotetiche: memorie, tratti, stati interni. Il problema, secondo Donahoe e Palmer (2004), è che queste strutture si ricavano dallo stesso comportamento che dovrebbero spiegare.\n\nDa qui il ragionamento circolare, che nella pratica ha una forma familiare: «si alza dal banco perché è iperattivo». La descrizione diventa causa, e la ricerca delle variabili ambientali si ferma.\n\nNelle relazioni cliniche, quante spiegazioni reggerebbero alla domanda «come si sa, se non da quel comportamento»?",
+   "didascalia": "Processi inferiti: quando la spiegazione gira in tondo.\n\nQuarto episodio sui principi del comportamento. L'approccio dei processi inferiti riconosce che molti comportamenti dipendono da eventi non osservabili, e li spiega con strutture ipotetiche: memorie, tratti, stati interni. Il problema, secondo Donahoe e Palmer (2004), è che queste strutture si ricavano dallo stesso comportamento che dovrebbero spiegare.\n\nDa qui il ragionamento circolare, che nella pratica ha una forma familiare: «si alza dal banco perché è iperattivo». La descrizione diventa causa, e la ricerca delle variabili ambientali si ferma.\n\nNelle relazioni cliniche, quante spiegazioni reggerebbero alla domanda «come si sa, se non da quel comportamento»?",
    "hashtag": [
     "ragionamentocircolare",
     "processiinferiti",
@@ -253,8 +255,8 @@
    "perche": "Serie «Principi del comportamento», episodio 3: scritta da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 3,
-   "episodio": 2,
+   "numero": 5,
+   "episodio": 4,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",
@@ -356,7 +358,7 @@
     }
    ],
    "in_pratica": "Quando un pensiero o un'emozione entrano in una spiegazione, la domanda utile è quale storia li abbia prodotti, non solo che cosa abbiano causato.",
-   "didascalia": "Comportamentismo radicale: anche pensare è comportamento.\n\nTerzo episodio sui principi del comportamento. «Radicale» non vuol dire estremo: rimanda alla radice. È la filosofia su cui poggia l'analisi del comportamento, e prende una strada diversa dal comportamentismo metodologico: pensieri, sensazioni e ricordi non vengono esclusi, ma trattati come comportamenti, meno accessibili ma soggetti alle stesse variabili (Skinner, 1974).\n\nLa conseguenza è doppia. Gli eventi privati entrano nell'analisi, ma perdono il ruolo di cause iniziali: anche un pensiero ha una storia da spiegare. Il rischio, riconosciuto da chi lavora in questa cornice, è far rientrare spiegazioni mentaliste con parole nuove.\n\nNella pratica, dove passa il confine tra interpretare un evento privato e inventarne uno?",
+   "didascalia": "Comportamentismo radicale: anche pensare è comportamento.\n\nQuinto episodio sui principi del comportamento. «Radicale» non vuol dire estremo: rimanda alla radice. È la filosofia su cui poggia l'analisi del comportamento, e prende una strada diversa dal comportamentismo metodologico: pensieri, sensazioni e ricordi non vengono esclusi, ma trattati come comportamenti, meno accessibili ma soggetti alle stesse variabili (Skinner, 1974).\n\nLa conseguenza è doppia. Gli eventi privati entrano nell'analisi, ma perdono il ruolo di cause iniziali: anche un pensiero ha una storia da spiegare. Il rischio, riconosciuto da chi lavora in questa cornice, è far rientrare spiegazioni mentaliste con parole nuove.\n\nNella pratica, dove passa il confine tra interpretare un evento privato e inventarne uno?",
    "hashtag": [
     "comportamentismoradicale",
     "eventiprivati",
@@ -373,8 +375,8 @@
    "perche": "Serie «Principi del comportamento», episodio 4: scritta da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 4,
-   "episodio": 3,
+   "numero": 6,
+   "episodio": 5,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",
@@ -453,7 +455,7 @@
     }
    ],
    "in_pratica": "Davanti a una procedura, tre domande aiutano: su quale principio poggia, quale ricerca applicata la sostiene, quali dati mostrano che funziona con questa persona.",
-   "didascalia": "Le quattro branche dell'analisi del comportamento.\n\nQuarto episodio sui principi del comportamento. Moore e Cooper (2003) descrivono un continuum: a un estremo la ricerca di base (EAB), al centro la ricerca applicata (ABA), all'altro estremo la pratica professionale; il comportamentismo radicale, come filosofia, orienta tutti e tre.\n\nLa distinzione sembra accademica, ma ha effetti concreti. Nel linguaggio comune «ABA» indica il servizio, e così ogni procedura rischia di sembrare validata dalla ricerca per il solo fatto di portare quel nome. Tenere separati i piani aiuta a fare promesse oneste alle famiglie e a riconoscere ciò che è ancora da dimostrare.\n\nNella formazione dei professionisti, quanto spazio trovano la ricerca di base e la filosofia rispetto alle procedure?",
+   "didascalia": "Le quattro branche dell'analisi del comportamento.\n\nSesto episodio sui principi del comportamento. Moore e Cooper (2003) descrivono un continuum: a un estremo la ricerca di base (EAB), al centro la ricerca applicata (ABA), all'altro estremo la pratica professionale; il comportamentismo radicale, come filosofia, orienta tutti e tre.\n\nLa distinzione sembra accademica, ma ha effetti concreti. Nel linguaggio comune «ABA» indica il servizio, e così ogni procedura rischia di sembrare validata dalla ricerca per il solo fatto di portare quel nome. Tenere separati i piani aiuta a fare promesse oneste alle famiglie e a riconoscere ciò che è ancora da dimostrare.\n\nNella formazione dei professionisti, quanto spazio trovano la ricerca di base e la filosofia rispetto alle procedure?",
    "hashtag": [
     "EAB",
     "ricercaapplicata",
@@ -470,8 +472,8 @@
    "perche": "Serie «Principi del comportamento», episodio 5: scritta da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 5,
-   "episodio": 4,
+   "numero": 7,
+   "episodio": 6,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",
@@ -549,7 +551,7 @@
     }
    ],
    "in_pratica": "Prima di una conclusione clinica, i sei atteggiamenti funzionano da lista di controllo: che cosa è stato osservato, che cosa manipolato, che cosa replicato.",
-   "didascalia": "Sei atteggiamenti che rendono scientifica l'analisi del comportamento.\n\nQuinto episodio sui principi del comportamento. Determinismo, empirismo, sperimentazione, replicazione, parsimonia e scetticismo filosofico: Cooper, Heron e Heward (2020) li presentano come atteggiamenti comuni a tutte le scienze, non come regole esclusive dell'ABA. Sidman (1960) ha dato alla replicazione un ruolo centrale, distinguendo quella diretta da quella sistematica.\n\nIl punto più scomodo è l'ultimo. Lo scetticismo filosofico vale anche per le procedure di cui ci si fida da anni: un intervento difeso per abitudine smette di essere un intervento scientifico, anche se nasce da una ricerca solida.\n\nTra i sei atteggiamenti, quale viene messo da parte più spesso nella pratica quotidiana?",
+   "didascalia": "Sei atteggiamenti che rendono scientifica l'analisi del comportamento.\n\nSettimo episodio sui principi del comportamento. Determinismo, empirismo, sperimentazione, replicazione, parsimonia e scetticismo filosofico: Cooper, Heron e Heward (2020) li presentano come atteggiamenti comuni a tutte le scienze, non come regole esclusive dell'ABA. Sidman (1960) ha dato alla replicazione un ruolo centrale, distinguendo quella diretta da quella sistematica.\n\nIl punto più scomodo è l'ultimo. Lo scetticismo filosofico vale anche per le procedure di cui ci si fida da anni: un intervento difeso per abitudine smette di essere un intervento scientifico, anche se nasce da una ricerca solida.\n\nTra i sei atteggiamenti, quale viene messo da parte più spesso nella pratica quotidiana?",
    "hashtag": [
     "metodoscientifico",
     "replicazione",
@@ -566,8 +568,8 @@
    "perche": "Serie «Principi del comportamento», episodio 6: scritta da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 6,
-   "episodio": 5,
+   "numero": 8,
+   "episodio": 7,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",
@@ -659,7 +661,7 @@
     }
    ],
    "in_pratica": "Nella stesura di un programma le sette dimensioni fanno da controllo di qualità; la validità sociale ricorda di chiedere a chi vive l'intervento se ne vale la pena.",
-   "didascalia": "Le sette dimensioni dell'analisi del comportamento applicata.\n\nSesto episodio sui principi del comportamento. Nel 1968 Baer, Wolf e Risley descrivono cosa deve essere un lavoro di ABA: applicato, comportamentale, analitico, tecnologico, concettualmente sistematico, efficace e con generalità. Vent'anni dopo gli stessi autori le giudicano ancora valide, e sempre più descrittive di ciò che la disciplina fa davvero.\n\nNel 1978 Wolf aggiunge un tassello che oggi sembra ovvio e allora non lo era: chiedere alle persone coinvolte se obiettivi, procedure e risultati hanno senso per loro. Un intervento può funzionare sui grafici e non nella vita di chi lo riceve.\n\nNella pratica, la validità sociale viene misurata o viene data per scontata?",
+   "didascalia": "Le sette dimensioni dell'analisi del comportamento applicata.\n\nOttavo episodio sui principi del comportamento. Nel 1968 Baer, Wolf e Risley descrivono cosa deve essere un lavoro di ABA: applicato, comportamentale, analitico, tecnologico, concettualmente sistematico, efficace e con generalità. Vent'anni dopo gli stessi autori le giudicano ancora valide, e sempre più descrittive di ciò che la disciplina fa davvero.\n\nNel 1978 Wolf aggiunge un tassello che oggi sembra ovvio e allora non lo era: chiedere alle persone coinvolte se obiettivi, procedure e risultati hanno senso per loro. Un intervento può funzionare sui grafici e non nella vita di chi lo riceve.\n\nNella pratica, la validità sociale viene misurata o viene data per scontata?",
    "hashtag": [
     "settedimensioni",
     "validitasociale",
@@ -676,8 +678,8 @@
    "perche": "Serie «Principi del comportamento», episodio 7: scritta da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 7,
-   "episodio": 6,
+   "numero": 9,
+   "episodio": 8,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",
@@ -778,7 +780,7 @@
     }
    ],
    "in_pratica": "Quando una reazione emotiva compare davanti a un luogo o a una persona, conviene chiedersi quale storia di accoppiamenti possa averla prodotta, prima di parlare di capriccio.",
-   "didascalia": "Condizionamento rispondente: quando uno stimolo neutro inizia a elicitare.\n\nSettimo episodio sui principi del comportamento. Dai riflessi incondizionati alla procedura di Pavlov (1927), con il lessico tecnico: US, UR, CS, CR ed estinzione rispondente. Rescorla (1988) ha mostrato che il condizionamento non è la semplice vicinanza tra due stimoli: l'organismo apprende relazioni tra eventi.\n\nC'è poi il caso più citato e più discusso, il piccolo Albert di Watson e Rayner (1920). Harris (2011) ricostruisce quanto il racconto sia stato semplificato nei manuali, e restano i problemi etici di una procedura che induceva paura in un bambino.\n\nNella pratica clinica, quanto spazio trova l'analisi delle risposte emotive condizionate accanto a quella operante?",
+   "didascalia": "Condizionamento rispondente: quando uno stimolo neutro inizia a elicitare.\n\nNono episodio sui principi del comportamento. Dai riflessi incondizionati alla procedura di Pavlov (1927), con il lessico tecnico: US, UR, CS, CR ed estinzione rispondente. Rescorla (1988) ha mostrato che il condizionamento non è la semplice vicinanza tra due stimoli: l'organismo apprende relazioni tra eventi.\n\nC'è poi il caso più citato e più discusso, il piccolo Albert di Watson e Rayner (1920). Harris (2011) ricostruisce quanto il racconto sia stato semplificato nei manuali, e restano i problemi etici di una procedura che induceva paura in un bambino.\n\nNella pratica clinica, quanto spazio trova l'analisi delle risposte emotive condizionate accanto a quella operante?",
    "hashtag": [
     "condizionamentoclassico",
     "pavlov",
@@ -795,8 +797,8 @@
    "perche": "Serie «Principi del comportamento», episodio 8: scritta da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 8,
-   "episodio": 7,
+   "numero": 10,
+   "episodio": 9,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",
@@ -886,7 +888,7 @@
     }
    ],
    "in_pratica": "Per capire una conseguenza conta l'andamento del comportamento nelle settimane successive: è quello a dire se si è trattato di rinforzo o di punizione.",
-   "didascalia": "Condizionamento operante: il comportamento cambia per le sue conseguenze.\n\nOttavo episodio sui principi del comportamento. Dalla legge dell'effetto di Thorndike (1898) al comportamento operante di Skinner (1938): una risposta emessa, che opera sull'ambiente e la cui frequenza dipende da ciò che produce.\n\nIl malinteso più diffuso riguarda le parole. Rinforzo non significa premio, e punizione non significa castigo: entrambi si definiscono dagli effetti sul comportamento, non dalle intenzioni di chi li usa. Un alunno mandato fuori dalla classe può ricevere un rinforzo, se il compito difficile sparisce.\n\nC'è anche una questione di responsabilità: chi gestisce le conseguenze ha un potere reale sul comportamento di un'altra persona.\n\nNei contesti educativi, quante «punizioni» funzionano in realtà come rinforzi?",
+   "didascalia": "Condizionamento operante: il comportamento cambia per le sue conseguenze.\n\nDecimo episodio sui principi del comportamento. Dalla legge dell'effetto di Thorndike (1898) al comportamento operante di Skinner (1938): una risposta emessa, che opera sull'ambiente e la cui frequenza dipende da ciò che produce.\n\nIl malinteso più diffuso riguarda le parole. Rinforzo non significa premio, e punizione non significa castigo: entrambi si definiscono dagli effetti sul comportamento, non dalle intenzioni di chi li usa. Un alunno mandato fuori dalla classe può ricevere un rinforzo, se il compito difficile sparisce.\n\nC'è anche una questione di responsabilità: chi gestisce le conseguenze ha un potere reale sul comportamento di un'altra persona.\n\nNei contesti educativi, quante «punizioni» funzionano in realtà come rinforzi?",
    "hashtag": [
     "condizionamentooperante",
     "rinforzo",
@@ -903,8 +905,8 @@
    "perche": "Serie «Principi del comportamento», episodio 9: scritta da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 9,
-   "episodio": 8,
+   "numero": 11,
+   "episodio": 10,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",
@@ -993,7 +995,7 @@
     }
    ],
    "in_pratica": "Quando un comportamento non compare, a volte manca la variazione su cui selezionare: prima di aumentare il rinforzo, conviene creare occasioni per risposte nuove.",
-   "didascalia": "Selezionismo: il comportamento si evolve per variazione e selezione.\n\nNono episodio sui principi del comportamento. Skinner (1981) descrive tre livelli di selezione per conseguenze: le specie, il comportamento del singolo, le culture. Donahoe e Palmer (2004) riprendono lo schema in tre fasi: variazione, selezione, ritenzione. Nessun progetto iniziale: ciò che funziona viene conservato.\n\nUn dettaglio spesso trascurato riguarda la variazione. Neuringer (2002) mostra che anche la variabilità è sensibile al rinforzo, e che non è solo rumore. Programmi che premiano sempre la stessa risposta possono produrre repertori rigidi, poco adatti a un ambiente che cambia.\n\nNella programmazione clinica, quanto spazio viene dato alla variabilità delle risposte rispetto alla loro correttezza?",
+   "didascalia": "Selezionismo: il comportamento si evolve per variazione e selezione.\n\nUndicesimo episodio sui principi del comportamento. Skinner (1981) descrive tre livelli di selezione per conseguenze: le specie, il comportamento del singolo, le culture. Donahoe e Palmer (2004) riprendono lo schema in tre fasi: variazione, selezione, ritenzione. Nessun progetto iniziale: ciò che funziona viene conservato.\n\nUn dettaglio spesso trascurato riguarda la variazione. Neuringer (2002) mostra che anche la variabilità è sensibile al rinforzo, e che non è solo rumore. Programmi che premiano sempre la stessa risposta possono produrre repertori rigidi, poco adatti a un ambiente che cambia.\n\nNella programmazione clinica, quanto spazio viene dato alla variabilità delle risposte rispetto alla loro correttezza?",
    "hashtag": [
     "selezionismo",
     "skinner",
@@ -1010,8 +1012,8 @@
    "perche": "Serie «Principi del comportamento», episodio 10: scritta da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 10,
-   "episodio": 9,
+   "numero": 12,
+   "episodio": 11,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",

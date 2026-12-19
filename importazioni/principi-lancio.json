@@ -9,8 +9,8 @@
    "perche": "Lancio della serie «Principi del comportamento» (selezionismo): scritto da Claude fuori dall'app",
    "rubrica": "glossario",
    "layout": "quaderno",
-   "numero": 0,
-   "episodio": -1,
+   "numero": 2,
+   "episodio": 1,
    "serie": "x",
    "gruppo": {
     "tipo": "rubrica",
@@ -144,7 +144,7 @@
     }
    ],
    "in_pratica": "Un trattamento lavora su due leve: allargare le varianti disponibili e organizzare le conseguenze che le selezionano. Guardarle entrambe evita di insistere sul rinforzo quando manca la variazione.",
-   "didascalia": "Selezionismo: il comportamento come prodotto della selezione.\n\nApro una serie sui principi del comportamento, e la apro dalla cornice che tiene insieme tutto il resto. Skinner (1981) ha descritto la selezione per conseguenze come la stessa logica della selezione naturale, applicata al comportamento di una persona: ci sono variazioni, l'ambiente ne favorisce alcune attraverso rinforzo e punizione, quelle favorite restano.\n\nNe segue un'idea con molte ricadute cliniche: senza variabilità non c'è nulla da selezionare. Molti interventi, dallo shaping ai programmi Lag, lavorano proprio qui, allargando le risposte disponibili prima di selezionarle.\n\nNei prossimi episodi: comportamentismo metodologico e radicale, condizionamento rispondente e operante, le sette dimensioni, regole e contingenze.\n\nNella programmazione di un intervento, si pensa prima alle conseguenze o alla variazione su cui agiranno?",
+   "didascalia": "Selezionismo: il comportamento come prodotto della selezione.\n\nSecondo episodio della serie sui principi del comportamento. Dopo aver definito che cos'è il comportamento, passo alla cornice che tiene insieme tutto il resto. Skinner (1981) ha descritto la selezione per conseguenze come la stessa logica della selezione naturale, applicata al comportamento di una persona: ci sono variazioni, l'ambiente ne favorisce alcune attraverso rinforzo e punizione, quelle favorite restano.\n\nNe segue un'idea con molte ricadute cliniche: senza variabilità non c'è nulla da selezionare. Molti interventi, dallo shaping ai programmi Lag, lavorano proprio qui, allargando le risposte disponibili prima di selezionarle.\n\nNei prossimi episodi: comportamentismo metodologico e radicale, condizionamento rispondente e operante, le sette dimensioni, regole e contingenze.\n\nNella programmazione di un intervento, si pensa prima alle conseguenze o alla variazione su cui agiranno?",
    "hashtag": [
     "selezionismo",
     "variabilita",
@@ -152,14 +152,6 @@
     "analisidelcomportamento",
     "ABA"
    ]
-  }
- ],
- "correzioni": [
-  {
-   "importato": "principi-comportamento-1",
-   "campo": "didascalia",
-   "da": "Comportamentismo metodologico: studiare solo ciò che si osserva.\n\nApro una seconda serie, questa volta sui principi del comportamento: gli approcci con cui si legge il comportamento, il condizionamento rispondente e operante, il selezionismo. Si parte dal comportamentismo metodologico, la posizione nata con Watson (1913): una psicologia oggettiva, che lavora solo su ciò che più osservatori possono vedere e misurare.\n\nIl guadagno in rigore è stato enorme. Il prezzo è altrettanto chiaro: pensare, ricordare, descriversi restano fuori dall'analisi, ed è proprio da qui che Skinner costruirà il comportamentismo radicale.\n\nQuanto della pratica clinica di oggi è ancora, di fatto, comportamentismo metodologico? 📚",
-   "a": "Comportamentismo metodologico: studiare solo ciò che si osserva.\n\nPrimo episodio della serie sui principi del comportamento, dopo il lancio dedicato al selezionismo. Si parte dal comportamentismo metodologico, la posizione nata con Watson (1913): una psicologia oggettiva, che lavora solo su ciò che più osservatori possono vedere e misurare.\n\nIl guadagno in rigore è stato enorme. Il prezzo è altrettanto chiaro: pensare, ricordare, descriversi restano fuori dall'analisi, ed è proprio da qui che Skinner costruirà il comportamentismo radicale.\n\nQuanto della pratica clinica di oggi è ancora, di fatto, comportamentismo metodologico? 📚"
   }
  ]
 }
