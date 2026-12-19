@@ -16,6 +16,10 @@ Chiavi facoltative del file:
   (episodi e descrizione restano come li ha lasciati Andrea).
 - "correzioni": [{"importato", "campo", "da", "a"}]: cambia un campo di un post già importato solo se contiene
   ancora esattamente il testo "da" (se Andrea l'ha già modificato, non lo tocca e lo dice).
+- "sostituisce": "<importato di un post esistente>" dentro un post: invece di aggiungerlo, ne mette il testo
+  (gancio, slide, didascalia, fonti...) al posto di quel post, che tiene id, serie, episodio, numero e stato e da
+  quel momento ha il nuovo «importato». Rilanciare il file non fa più nulla. Se il post da sostituire non c'è
+  (o è nel cestino), non aggiunge niente e lo dice.
 """
 import json
 import sys
@@ -95,6 +99,28 @@ def _correggi(c: dict) -> str:
     return f"non trovato (o nel cestino): {c['importato']}"
 
 
+TIENI = {"id", "creato", "serie", "episodio", "numero", "stato"}
+
+
+def _sostituisci(vecchio: str, nuovo: dict) -> str:
+    """Mette il testo di «nuovo» nel post importato come «vecchio», tenendo il suo posto nella serie."""
+    with dv._blocco:
+        for nome in _contenitori():
+            if nome == CESTINO:
+                continue
+            s = _leggi(nome)
+            for p in (s or {}).get("post") or []:
+                if p.get("importato") != vecchio:
+                    continue
+                for k, v in nuovo.items():
+                    if k not in TIENI and k != "sostituisce":
+                        p[k] = v
+                p["modificato"] = dv._ora()
+                dv._scrivi(s)
+                return f"sostituito: N°{p.get('numero')} {p['gancio']} (id {p.get('id')}, {nome}; prima era {vecchio})"
+    return f"da sostituire non trovato (o nel cestino): {vecchio}. Non aggiungo nulla"
+
+
 def _dove(sid: str) -> str:
     if sid == BOZZE:
         return "nelle bozze, senza data"
@@ -131,6 +157,9 @@ def main() -> None:
             print(f"Serie ed episodio aggiunti a {_dai_la_serie(serie_id, episodi)} post già importati")
     nuovi = 0
     for p in dati["post"]:
+        if p.get("sostituisce") and p["importato"] not in fatti:
+            print(_sostituisci(p["sostituisce"], p))
+            continue
         if p["importato"] in fatti:
             dove = fatti[p["importato"]]
             print(f"già presente: {p['importato']} ({'nel cestino: resta lì' if dove == CESTINO else dove})")
