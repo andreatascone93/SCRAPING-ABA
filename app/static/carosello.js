@@ -983,14 +983,15 @@ function contenuto(c, p, col, s, n, tot) {
 
 // La slide «In pratica». Su fondo scuro solo se il carosello lo chiede (chiusura_scura): prima era sempre scura
 // nel layout Poster, e Andrea non capiva perché (20/12). Senza la scelta salvata vale la vecchia regola.
+function chiusura(p) { return ["In sintesi", "Da ricordare"].includes(p.titolo_chiusura) ? p.titolo_chiusura : "In pratica"; }
 function scura(p) { return typeof p.chiusura_scura === "boolean" ? p.chiusura_scura : layout(p) === "poster"; }
 function pratica(c, p, col, n, tot) {
   const l = layout(p);
   const simb = ICONE.includes(p.simbolo_pratica) ? p.simbolo_pratica : "idea";
-  if (!scura(p) && (l === "quaderno" || l === "rivista" || A_MANO.includes(l))) return contenuto(c, p, col, { titolo: "In pratica", testo: p.in_pratica, simbolo: simb }, n, tot);
+  if (!scura(p) && (l === "quaderno" || l === "rivista" || A_MANO.includes(l))) return contenuto(c, p, col, { titolo: chiusura(p), testo: p.in_pratica, simbolo: simb }, n, tot);
   if (scura(p)) {
     c.fillStyle = INK; c.fillRect(0, 0, W, H);
-    pillola(c, "IN PRATICA", 80, 64, { px: 28, fondo: col[0] });
+    pillola(c, chiusura(p).toUpperCase(), 80, 64, { px: 28, fondo: col[0] });
     const t = adatta(c, p.in_pratica || "", { peso: 800, fam: F_TIT, max: 92, min: 50, larg: W - 160, alt: 900, interlinea: 1.12 });
     const yt = Math.max(260, (H - t.r.length * t.px * 1.12) / 2);
     icona(c, simb, 80 + 56, yt - 100, 56, true);
@@ -998,7 +999,7 @@ function pratica(c, p, col, n, tot) {
     return piede(c, p, n, tot, "#fff");
   }
   c.fillStyle = col[0]; c.fillRect(0, 0, W, H);
-  pillola(c, "IN PRATICA", 80, 64, { fondo: INK, colore: "#fff", px: 28 });
+  pillola(c, chiusura(p).toUpperCase(), 80, 64, { fondo: INK, colore: "#fff", px: 28 });
   const x = 80, w = W - 160, pad = 70;
   const t = adatta(c, p.in_pratica || "", { peso: 700, fam: F_TIT, max: 80, min: 46, larg: w - 2 * pad, alt: 820, interlinea: 1.18 });
   const h = t.r.length * t.px * 1.18 + 2 * pad, y = Math.max(200, (H - h) / 2 - 20);
@@ -1174,5 +1175,5 @@ function disegnaVisivo(canvas, tipo, colore = "lilla") {
   }
 }
 
-return { W, H, disegna, elencoSlide, anteprima, immagini, esporta, pronto, NOMI_VISIVI, NOMI_SIMBOLI, LAYOUT, disegnaVisivo };
+return { W, H, chiusura, disegna, elencoSlide, anteprima, immagini, esporta, pronto, NOMI_VISIVI, NOMI_SIMBOLI, LAYOUT, disegnaVisivo };
 })();

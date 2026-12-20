@@ -283,7 +283,7 @@ def prepara_scaletta(pid: str, avanzamento=None, poi_scrivi: bool = False) -> di
     scaletta = [{"titolo": _pulisci(x.get("titolo"), 120), "punti": _pulisci(x.get("punti"), 500),
                  "fonti": _numeri(x.get("fonti"), n),
                  "visivo": x.get("visivo") if x.get("visivo") in dv.visivi_attivi() else ""}
-                for x in dati.get("scaletta") or [] if isinstance(x, dict) and str(x.get("titolo") or "").strip()][:8]
+                for x in dati.get("scaletta") or [] if isinstance(x, dict) and str(x.get("titolo") or "").strip()][:dv.MAX_SLIDE]
     if not scaletta:
         raise ErroreMotore("altro", "Claude non ha preparato la scaletta nel formato atteso: riprova.", str(dati)[:400])
     with dv._blocco:
@@ -313,7 +313,7 @@ def salva_scaletta(pid: str, d: dict) -> dict:
             p["scaletta"] = [{"titolo": _pulisci(x.get("titolo"), 120), "punti": _pulisci(x.get("punti"), 500),
                               "fonti": _numeri(x.get("fonti"), n),
                               "visivo": x.get("visivo") if x.get("visivo") in dv.VISIVI else ""}
-                             for x in d["scaletta"] if isinstance(x, dict) and str(x.get("titolo") or x.get("punti") or "").strip()][:8]
+                             for x in d["scaletta"] if isinstance(x, dict) and str(x.get("titolo") or x.get("punti") or "").strip()][:dv.MAX_SLIDE]
         if isinstance(d.get("dossier"), list):
             p["dossier"] = [x for x in (p.get("dossier") or []) if _pulisci(x.get("punto"), 600) in
                             {_pulisci(y, 600) for y in d["dossier"]}]

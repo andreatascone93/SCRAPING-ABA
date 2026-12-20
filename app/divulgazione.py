@@ -149,7 +149,8 @@ STRUTTURA = (
     "rispetto a cosa). Non ripetere il titolo con altre parole.\n"
     "5. Una slide verso la fine è critica: un limite preciso dello studio o una domanda etica concreta "
     "(per esempio l'assenso, la generalizzazione, chi decide il comportamento target), non una frase di rito.\n"
-    "6. «In pratica»: una conclusione operativa per chi lavora, una o due frasi, coerente con l'idea centrale.\n"
+    "6. Slide finale: «In pratica», una conclusione operativa per chi lavora, se il post dà indicazioni operative; "
+    "«In sintesi», l'idea centrale in una o due frasi, se il post spiega un concetto o corregge un fraintendimento.\n"
     "7. Didascalia: prima riga che riprende il gancio; poi 2-4 frasi che contestualizzano e dicono cosa aggiunge "
     "il post; poi il limite principale; chiude con una domanda aperta e impersonale che inviti studenti e "
     "professionisti al confronto nei commenti (per esempio «Nella pratica clinica, dove si rischia di applicarla "
@@ -855,6 +856,17 @@ def _pulisci(x, massimo: int) -> str:
     return re.sub(r"\s+", " ", str(x or "")).strip()[:massimo]
 
 
+# Le slide di contenuto possono essere più di 8: la lunghezza segue il dossier (ricerca sulle strutture, 20/12).
+MAX_SLIDE = 14
+# Il titolo della slide finale. «In pratica» per i post operativi; per quelli che spiegano un concetto Andrea lo
+# trova scorretto (20/12): lì la chiusura è una sintesi.
+CHIUSURE = ("In pratica", "In sintesi", "Da ricordare")
+
+
+def titolo_chiusura(p: dict) -> str:
+    return p.get("titolo_chiusura") if p.get("titolo_chiusura") in CHIUSURE else CHIUSURE[0]
+
+
 def formato_uscita(max_slide: int = 6) -> str:
     return (
         "\"idea\": l'idea centrale del carosello, una frase (non va sulle slide, serve ad Andrea per la revisione); "
@@ -862,7 +874,10 @@ def formato_uscita(max_slide: int = 6) -> str:
         "\"sottotitolo\": al massimo 18 parole, cosa si capisce leggendo il carosello; "
         f"\"slide\": da 4 a {max_slide} oggetti {{\"titolo\": una frase informativa di al massimo 9 parole, \"testo\": 25-45 "
         "parole in 2-3 frasi complete, " + _descrizione_visivi() +
-        "\"in_pratica\": al massimo 30 parole; "
+        "\"in_pratica\": il testo della slide finale, al massimo 30 parole; "
+        "\"titolo_chiusura\": il titolo della slide finale, «In pratica» se il post dà indicazioni operative (una "
+        "procedura, uno studio applicato), «In sintesi» se spiega un concetto o corregge un fraintendimento: in quel "
+        "caso il testo riassume l'idea centrale, senza consigli operativi; "
         + ("\"simbolo\": il simbolo della copertina, uno dei simboli sopra, il più adatto al tema; "
            "\"simbolo_pratica\": il simbolo della slide «In pratica»; " if any(CATALOGO_VISIVI[k][0] == "simbolo" for k in visivi_attivi()) else "")
         + "\"didascalia\": 90-160 parole, costruita come detto sopra, senza hashtag e con al massimo 1 emoji; "
@@ -915,7 +930,7 @@ def scrivi(c: dict, motore=None, rubrica: str = "singolo", indicazioni: str = ""
 
 
 def _testo_post(dati: dict, motore) -> dict:
-    slide = [_slide_pulita(s) for s in dati.get("slide") or [] if isinstance(s, dict) and (s.get("titolo") or s.get("testo"))][:8]
+    slide = [_slide_pulita(s) for s in dati.get("slide") or [] if isinstance(s, dict) and (s.get("titolo") or s.get("testo"))][:MAX_SLIDE]
     if not dati.get("gancio") or not slide:
         raise ErroreMotore("altro", "Claude non ha scritto il carosello nel formato atteso: riprova.",
                            (str(dati) or "risposta vuota")[:500])
@@ -927,6 +942,7 @@ def _testo_post(dati: dict, motore) -> dict:
     return {"idea": _pulisci(dati.get("idea"), 300),
             "gancio": _pulisci(dati["gancio"], 90), "sottotitolo": _pulisci(dati.get("sottotitolo"), 160),
             "slide": slide, "in_pratica": _pulisci(dati.get("in_pratica"), 260),
+            **({"titolo_chiusura": dati["titolo_chiusura"]} if dati.get("titolo_chiusura") in CHIUSURE else {}),
             **{k: dati[k] for k in ("simbolo", "simbolo_pratica") if dati.get(k) in simboli()},
             "didascalia": str(dati.get("didascalia") or "").strip()[:2000], "hashtag": hashtag[:15],
             "motore": motore.nome}
@@ -1788,7 +1804,7 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
             voci = d["hashtag"] if isinstance(d["hashtag"], list) else re.split(r"[\s,]+", str(d["hashtag"] or ""))
             p["hashtag"] = [h for h in (re.sub(r"[^\w]", "", str(x).lstrip("#")) for x in voci) if h][:30]
         if "slide" in d and isinstance(d["slide"], list):
-            slide = [_slide_pulita(x) for x in d["slide"] if isinstance(x, dict) and (x.get("titolo") or x.get("testo"))][:8]
+            slide = [_slide_pulita(x) for x in d["slide"] if isinstance(x, dict) and (x.get("titolo") or x.get("testo"))][:MAX_SLIDE]
             if not slide:
                 raise NonSiPuo("Serve almeno una slide con del testo.")
             p["slide"] = slide
@@ -1804,6 +1820,11 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
                     p[k] = d[k]
                 else:
                     p.pop(k, None)
+        if "titolo_chiusura" in d:           # «In pratica», «In sintesi» o «Da ricordare»
+            if d["titolo_chiusura"] in CHIUSURE[1:]:
+                p["titolo_chiusura"] = d["titolo_chiusura"]
+            else:
+                p.pop("titolo_chiusura", None)
         if "chiusura_scura" in d:            # la slide «In pratica» su fondo scuro: scelta per ogni carosello
             p["chiusura_scura"] = bool(d["chiusura_scura"])
         if "stato" in d:

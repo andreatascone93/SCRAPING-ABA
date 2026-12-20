@@ -66,7 +66,8 @@ function campiVoce(v, i) {
     <label class="d-campo">Copertina<input type="text" data-k="gancio" value="${esc(p.gancio || "")}"></label>
     <label class="d-campo">Sottotitolo<textarea data-k="sottotitolo" rows="2">${esc(p.sottotitolo || "")}</textarea></label>
     <label class="d-campo">Simbolo in copertina<select data-k="simbolo">${Object.entries(Carosello.NOMI_SIMBOLI).map(([x, t]) => `<option value="${x}" ${x === (p.simbolo || "") ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
-  if (v.tipo === "pratica") return `<label class="d-campo">In pratica<textarea data-k="in_pratica" rows="3">${esc(p.in_pratica || "")}</textarea></label>
+  if (v.tipo === "pratica") return `<label class="d-campo">Titolo della slide finale<select data-k="titolo_chiusura">${["In pratica", "In sintesi", "Da ricordare"].map(x => `<option value="${x === "In pratica" ? "" : x}" ${x === Carosello.chiusura(p) ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+    <label class="d-campo">${esc(Carosello.chiusura(p))}<textarea data-k="in_pratica" rows="3">${esc(p.in_pratica || "")}</textarea></label>
     <label class="d-campo">Simbolo<select data-k="simbolo_pratica">${Object.entries(Carosello.NOMI_SIMBOLI).map(([x, t]) => `<option value="${x}" ${x === (p.simbolo_pratica || "") ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
   if (v.tipo === "fonte") return `<div class="muto piccolo">La slide con ${p.tipo === "gruppo" ? "le fonti" : "la fonte"} la compone Postilla dai dati ${p.tipo === "gruppo" ? "degli articoli" : "dell'articolo"}: la citazione è sempre giusta.</div>`;
   const s = v.s, k = p.slide.indexOf(s), n = p.slide.length;
