@@ -182,7 +182,7 @@ def _testo_fonte(a: dict, quanto: int) -> str:
 def _carosello_come_testo(p: dict) -> str:
     righe = [f"Copertina: {p.get('gancio', '')}", f"Sottotitolo: {p.get('sottotitolo', '')}"]
     righe += [f"- {s.get('titolo', '')}: {s.get('testo', '')}" for s in p.get("slide") or []]
-    righe.append(f"In pratica: {p.get('in_pratica', '')}")
+    righe.append(f"{dv.titolo_chiusura(p)}: {p.get('in_pratica', '')}")
     return "\n".join(righe)
 
 

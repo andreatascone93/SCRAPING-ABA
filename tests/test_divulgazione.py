@@ -155,6 +155,20 @@ class Divulgazione(unittest.TestCase):
         self.assertEqual(dopo[0]["id"], pid)
         self.assertEqual(dopo[0]["gancio"], "Nuovo titolo")
 
+    def test_titolo_chiusura_e_slide_lunghe(self):
+        s = self.prepara()
+        pid = s["post"][0]["id"]
+        url = f"/api/divulgazione/{s['id']}/{pid}"
+        self.assertEqual(self.c.post(url, json={"titolo_chiusura": "In sintesi"}).status_code, 200)
+        self.assertEqual(dv.titolo_chiusura(dv.leggi(s["id"])["post"][0]), "In sintesi")
+        self.c.post(url, json={"titolo_chiusura": "Boh"})          # un valore sconosciuto torna a «In pratica»
+        p = dv.leggi(s["id"])["post"][0]
+        self.assertNotIn("titolo_chiusura", p)
+        self.assertEqual(dv.titolo_chiusura(p), "In pratica")
+        dieci = [{"titolo": f"T{i}", "testo": f"Testo {i}"} for i in range(10)]
+        self.c.post(url, json={"slide": dieci})                      # più di 8 slide non vengono tagliate
+        self.assertEqual(len(dv.leggi(s["id"])["post"][0]["slide"]), 10)
+
     def test_cambia_articolo_rifai_e_togli(self):
         s = self.prepara()
         pid = s["post"][1]["id"]
