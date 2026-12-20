@@ -223,7 +223,8 @@ TIPI_SLOT["argomento"] = "Cosa dice la ricerca (argomento)"
 # Le impaginazioni. «postit» (e la vecchia «scheda») non c'è più: ad Andrea non piaceva (20/12), diventa «matita».
 LAYOUT_NOMI = {"riquadro": "Riquadro", "quaderno": "Quaderno a righe", "poster": "Poster",
                "matita": "Carta e matita", "quadretti": "Quadretti", "margini": "Nota a margine",
-               "grafico": "Asse del grafico"}
+               "grafico": "Asse del grafico", "taccuino": "Taccuino a spirale", "schedario": "Scheda d'archivio",
+               "appunto": "Foglio appuntato", "rivista": "Rivista"}
 LAYOUT = list(LAYOUT_NOMI)
 LAYOUT_VECCHI = {"postit": "matita", "scheda": "matita"}
 
@@ -271,6 +272,44 @@ CATALOGO_VISIVI = {
     "persone": ("simbolo", "Due persone", "due figure: relazione, operatore e persona, ascoltatore e parlante"),
     "cuore": ("simbolo", "Cuore", "un cuore: assenso, benessere, qualità della vita"),
     "bersaglio": ("simbolo", "Bersaglio", "un bersaglio: il comportamento target, l'obiettivo"),
+    # aggiunti il 20/12 (Andrea: «aumenta disegni e schemi e soprattutto i simboli»)
+    "mantenimento": ("grafico", "Mantenimento", "baseline, intervento e follow-up: il cambiamento resta nel tempo"),
+    "barre": ("grafico", "Barre prima e dopo", "due barre: il livello prima e dopo l'intervento"),
+    "scalini": ("grafico", "Rapporto fisso", "registro cumulativo a scalini: pausa dopo il rinforzo, poi corsa (rapporto fisso)"),
+    "tendenza": ("grafico", "Linea di tendenza", "punti con la loro linea di tendenza: la direzione dei dati"),
+    "catena": ("schema", "Catena di comportamenti", "anelli numerati: una catena di risposte (task analysis, concatenamento)"),
+    "rispondente": ("schema", "Condizionamento rispondente", "stimolo neutro, stimolo incondizionato, stimolo condizionato e risposte"),
+    "matrice": ("schema", "Rinforzo e punizione", "la tabella 2x2: si aggiunge/si toglie, il comportamento aumenta/diminuisce"),
+    "scala_aiuti": ("schema", "Gerarchia degli aiuti", "gradini che scendono: dal prompt fisico all'autonomia (sfumare gli aiuti)"),
+    "albero": ("schema", "Decisione sì/no", "un bivio: una domanda e due strade (un criterio decisionale)"),
+    "venn": ("schema", "Due insiemi", "due cerchi che si sovrappongono: cosa hanno in comune due concetti"),
+    "linea_tempo": ("schema", "Linea del tempo", "tappe su una freccia: valutazione, obiettivi, intervento, verifica"),
+    "avanti": ("simbolo", "Freccia avanti", "una freccia: conseguenza, passaggio, «quindi»"),
+    "su": ("simbolo", "Freccia su", "una freccia in salita: aumento"),
+    "giu": ("simbolo", "Freccia giù", "una freccia in discesa: diminuzione"),
+    "calendario": ("simbolo", "Calendario", "un calendario: sedute, frequenza, tempi dell'intervento"),
+    "matita": ("simbolo", "Matita", "una matita: registrare i dati, prendere nota"),
+    "chiave": ("simbolo", "Chiave", "una chiave: il punto chiave, la variabile che spiega"),
+    "puzzle": ("simbolo", "Puzzle", "un tassello: un pezzo del quadro, una componente"),
+    "ingranaggio": ("simbolo", "Ingranaggio", "un ingranaggio: un meccanismo, una procedura"),
+    "casa": ("simbolo", "Casa", "una casa: il contesto domestico, la famiglia"),
+    "scuola": ("simbolo", "Scuola", "un edificio scolastico: la scuola, gli insegnanti"),
+    "fulmine": ("simbolo", "Fulmine", "un fulmine: un comportamento problema intenso, una crisi"),
+    "documento": ("simbolo", "Documento", "un foglio: un protocollo, una scheda, il consenso informato"),
+    "campanella": ("simbolo", "Campanella", "una campanella: un segnale, uno stimolo"),
+    "stop": ("simbolo", "Stop", "un segnale di stop: interrompere, un limite, quando fermarsi"),
+    "semaforo": ("simbolo", "Semaforo", "un semaforo: controllo di stimolo, segnali discriminativi"),
+    "pianta": ("simbolo", "Pianta", "una pianta: crescita, apprendimento graduale"),
+    "checklist": ("simbolo", "Lista di controllo", "una lista con le spunte: criteri, passaggi da verificare"),
+    "clessidra": ("simbolo", "Clessidra", "una clessidra: attesa, ritardo del rinforzo, tolleranza"),
+    "dado": ("simbolo", "Dado", "un dado: variabilità, programmi variabili, imprevedibilità"),
+    "ponte": ("simbolo", "Ponte", "un ponte: generalizzazione, passare da un contesto all'altro"),
+    "bandiera": ("simbolo", "Bandiera", "una bandiera: obiettivo raggiunto, criterio di padronanza"),
+    "megafono": ("simbolo", "Megafono", "un megafono: comunicazione, divulgazione"),
+    "pollice": ("simbolo", "Pollice su", "un pollice in su: approvazione, rinforzo sociale"),
+    "palla": ("simbolo", "Palla", "una palla: il gioco, attività preferite"),
+    "mela": ("simbolo", "Mela", "una mela: rinforzatori primari, cibo"),
+    "grafico_mini": ("simbolo", "Piccolo grafico", "un piccolo grafico: i dati, la misura"),
 }
 VISIVI = list(CATALOGO_VISIVI)
 
@@ -294,17 +333,37 @@ def _descrizione_visivi() -> str:
         pezzi.append("grafici illustrativi, metà slide: " + ", ".join(per["grafico"]))
     if per["schema"]:
         pezzi.append("schemi, metà slide: " + ", ".join(per["schema"]))
+    testo = ""
+    if pezzi:
+        testo = ("\"visivo\": facoltativo, un grafico o uno schema stilizzato a matita (occupa metà slide), in 2-3 slide al "
+                 "massimo, solo se aiuta a capire: " + "; ".join(pezzi) + ". Un grafico solo se l'andamento è proprio quello "
+                 "descritto dalle fonti: è un disegno illustrativo, non i dati dello studio. Con un grafico o uno schema il "
+                 "testo sta sotto le 20 parole; ")
     if per["simbolo"]:
-        pezzi.append("simboli piccoli accanto al titolo: " + ", ".join(per["simbolo"]))
-    return ("\"visivo\": facoltativo, un disegno stilizzato a matita, in 2-3 slide al massimo, solo se aiuta a capire. "
-            + "; ".join(pezzi) + ". Un grafico solo se l'andamento è proprio quello descritto dalle fonti: è un disegno "
-            "illustrativo, non i dati dello studio. Con un grafico o uno schema il testo sta sotto le 20 parole}; ")
+        testo += ("\"simbolo\": un simbolo piccolo accanto al titolo, in quasi tutte le slide, scelto perché dice "
+                  "qualcosa del contenuto (non decorativo), senza ripetere lo stesso simbolo in slide vicine. Simboli: "
+                  + ", ".join(per["simbolo"]) + ". I simboli si possono usare anche come voci di un elenco nel testo: "
+                  "un paragrafo per voce, separati da a capo, che comincia con :nome: (per esempio \":vero: Si misura "
+                  "direttamente\" e \":falso: Si deduce\"), al massimo 3 voci per slide e non in ogni slide")
+    return (testo or "\"visivo\" e \"simbolo\": non usarli (Andrea non vuole disegni)") + "}; "
+
+
+def simboli() -> list[str]:
+    return [k for k, v in CATALOGO_VISIVI.items() if v[0] == "simbolo"]
+
+
+def _testo_slide(x, massimo: int = 480) -> str:
+    """Il testo di una slide: spazi puliti ma con gli a capo, che servono agli elenchi con i simboli."""
+    righe = [re.sub(r"[ \t]+", " ", r).strip() for r in str(x or "").splitlines()]
+    return "\n".join(r for r in righe if r)[:massimo]
 
 
 def _slide_pulita(x: dict) -> dict:
-    out = {"titolo": _pulisci(x.get("titolo"), 80), "testo": _pulisci(x.get("testo"), 420)}
+    out = {"titolo": _pulisci(x.get("titolo"), 80), "testo": _testo_slide(x.get("testo"))}
     if x.get("visivo") in VISIVI:
         out["visivo"] = x["visivo"]
+    if x.get("simbolo") in simboli() and not (out.get("visivo") in simboli()):
+        out["simbolo"] = x["simbolo"]
     if x.get("bloccata"):              # «Blocca» nel banco del post: Claude non la tocca
         out["bloccata"] = True
     return out
@@ -804,7 +863,9 @@ def formato_uscita(max_slide: int = 6) -> str:
         f"\"slide\": da 4 a {max_slide} oggetti {{\"titolo\": una frase informativa di al massimo 9 parole, \"testo\": 25-45 "
         "parole in 2-3 frasi complete, " + _descrizione_visivi() +
         "\"in_pratica\": al massimo 30 parole; "
-        "\"didascalia\": 90-160 parole, costruita come detto sopra, senza hashtag e con al massimo 1 emoji; "
+        + ("\"simbolo\": il simbolo della copertina, uno dei simboli sopra, il più adatto al tema; "
+           "\"simbolo_pratica\": il simbolo della slide «In pratica»; " if any(CATALOGO_VISIVI[k][0] == "simbolo" for k in visivi_attivi()) else "")
+        + "\"didascalia\": 90-160 parole, costruita come detto sopra, senza hashtag e con al massimo 1 emoji; "
         "\"hashtag\": 5 hashtag pertinenti, in italiano e in inglese, senza il simbolo #.")
 
 
@@ -866,6 +927,7 @@ def _testo_post(dati: dict, motore) -> dict:
     return {"idea": _pulisci(dati.get("idea"), 300),
             "gancio": _pulisci(dati["gancio"], 90), "sottotitolo": _pulisci(dati.get("sottotitolo"), 160),
             "slide": slide, "in_pratica": _pulisci(dati.get("in_pratica"), 260),
+            **{k: dati[k] for k in ("simbolo", "simbolo_pratica") if dati.get(k) in simboli()},
             "didascalia": str(dati.get("didascalia") or "").strip()[:2000], "hashtag": hashtag[:15],
             "motore": motore.nome}
 
@@ -1736,6 +1798,12 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
             p["layout"] = d["layout"]
         elif d.get("layout") in LAYOUT_VECCHI:
             p["layout"] = LAYOUT_VECCHI[d["layout"]]
+        for k in ("simbolo", "simbolo_pratica"):       # simbolo della copertina e della slide «In pratica»
+            if k in d:
+                if d[k] in simboli():
+                    p[k] = d[k]
+                else:
+                    p.pop(k, None)
         if "chiusura_scura" in d:            # la slide «In pratica» su fondo scuro: scelta per ogni carosello
             p["chiusura_scura"] = bool(d["chiusura_scura"])
         if "stato" in d:

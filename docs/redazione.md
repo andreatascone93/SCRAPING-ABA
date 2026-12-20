@@ -25,11 +25,13 @@ modificabile. Quando Andrea riscrive a mano un testo di Claude nel banco, la cop
 `dati/divulgazione/voce.json` e le più recenti vanno nel prompt come esempi.
 
 ## Grafica
-- Stili: Riquadro, Quaderno a righe, Poster, e i nuovi Carta e matita, Quadretti, Nota a margine, Asse del
-  grafico. Il vecchio «postit» (e «scheda») diventa «matita».
+- Stili (11): Riquadro, Quaderno a righe, Poster, Carta e matita, Quadretti, Nota a margine, Asse del
+  grafico, Taccuino a spirale, Scheda d'archivio, Foglio appuntato, Rivista. Il vecchio «postit» diventa «matita».
 - «Slide finale su fondo scuro» (`chiusura_scura`): prima era fissa nello stile Poster, ora è un'opzione di ogni
   carosello.
-- 34 disegni a matita (grafici illustrativi, schemi, simboli): impostazione `divulgazione_visivi`.
+- 71 disegni a matita: 15 grafici, 14 schemi, 42 simboli (impostazione `divulgazione_visivi`). I simboli vanno
+  accanto al titolo (`simbolo` della slide), in copertina (`simbolo`), nella slide «In pratica» (`simbolo_pratica`)
+  e come voci di elenco nel testo: un paragrafo che comincia con ✓ ✗ → ? ! oppure `:nome:`.
 
 ## Calendario (app/bozze.py)
 `calendario_mese`, `prossimi`, `metti_in_calendario` (solo approvati), `sposta_data` (anche tra settimane),
