@@ -174,6 +174,20 @@ class Redazione(unittest.TestCase):
         self.assertEqual(r["visivi"], ["calo", "abc"])
         self.assertEqual(dv.visivi_attivi(), ["calo", "abc"])
 
+    def test_simboli(self):
+        self.assertEqual(len(dv.LAYOUT), 11)
+        self.assertGreaterEqual(len(dv.simboli()), 40)
+        sl = dv._slide_pulita({"titolo": "T", "testo": "Tre punti:\n:casa:   a casa\n\n:scuola: a scuola", "simbolo": "casa"})
+        self.assertEqual((sl["testo"], sl["simbolo"]), ("Tre punti:\n:casa: a casa\n:scuola: a scuola", "casa"))
+        self.assertNotIn("simbolo", dv._slide_pulita({"titolo": "T", "testo": "x", "simbolo": "inventato"}))
+        pid = self.pronto()
+        self.ok(self.c.post(f"/api/divulgazione/bozze/{pid}", json={"simbolo": "chiave", "simbolo_pratica": "idea", "layout": "rivista"}))
+        q = self.idea(pid)
+        self.assertEqual((q["simbolo"], q["simbolo_pratica"], q["layout"]), ("chiave", "idea", "rivista"))
+        self.ok(self.c.post(f"/api/divulgazione/bozze/{pid}", json={"simbolo": ""}))
+        self.assertNotIn("simbolo", self.idea(pid))
+        self.assertIn("simbolo_pratica", dv.formato_uscita())
+
     def test_voce(self):
         self.assertIn("quindi", voce.blocco_prompt())
         self.ok(self.c.post("/api/divulgazione/voce", json={"profilo": "Scrivo breve.", "esempi": "Una frase mia.",

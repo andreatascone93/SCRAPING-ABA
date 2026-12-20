@@ -64,13 +64,17 @@ const ridisegna = attesa(() => {
 function campiVoce(v, i) {
   if (v.tipo === "copertina") return `
     <label class="d-campo">Copertina<input type="text" data-k="gancio" value="${esc(p.gancio || "")}"></label>
-    <label class="d-campo">Sottotitolo<textarea data-k="sottotitolo" rows="2">${esc(p.sottotitolo || "")}</textarea></label>`;
-  if (v.tipo === "pratica") return `<label class="d-campo">In pratica<textarea data-k="in_pratica" rows="3">${esc(p.in_pratica || "")}</textarea></label>`;
+    <label class="d-campo">Sottotitolo<textarea data-k="sottotitolo" rows="2">${esc(p.sottotitolo || "")}</textarea></label>
+    <label class="d-campo">Simbolo in copertina<select data-k="simbolo">${Object.entries(Carosello.NOMI_SIMBOLI).map(([x, t]) => `<option value="${x}" ${x === (p.simbolo || "") ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
+  if (v.tipo === "pratica") return `<label class="d-campo">In pratica<textarea data-k="in_pratica" rows="3">${esc(p.in_pratica || "")}</textarea></label>
+    <label class="d-campo">Simbolo<select data-k="simbolo_pratica">${Object.entries(Carosello.NOMI_SIMBOLI).map(([x, t]) => `<option value="${x}" ${x === (p.simbolo_pratica || "") ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
   if (v.tipo === "fonte") return `<div class="muto piccolo">La slide con ${p.tipo === "gruppo" ? "le fonti" : "la fonte"} la compone Postilla dai dati ${p.tipo === "gruppo" ? "degli articoli" : "dell'articolo"}: la citazione è sempre giusta.</div>`;
   const s = v.s, k = p.slide.indexOf(s), n = p.slide.length;
   return `
     <label class="d-campo">Titolo<input type="text" data-s="titolo" value="${esc(s.titolo)}" ${s.bloccata ? "readonly" : ""}></label>
     <label class="d-campo">Testo<textarea data-s="testo" rows="5" ${s.bloccata ? "readonly" : ""}>${esc(s.testo)}</textarea></label>
+    <div class="muto piccolo">Per un elenco con i simboli: una voce per riga che comincia con ✓, ✗, →, ?, ! oppure :nome: (per esempio :casa: A casa…).</div>
+    <label class="d-campo">Simbolo accanto al titolo<select data-s="simbolo" ${s.bloccata ? "disabled" : ""}>${Object.entries(Carosello.NOMI_SIMBOLI).map(([x, t]) => `<option value="${x}" ${x === (s.simbolo || "") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <label class="d-campo">Disegno<select data-s="visivo" ${s.bloccata ? "disabled" : ""}>${Object.entries(NOMI_VISIVI).map(([x, t]) => `<option value="${x}" ${x === (s.visivo || "") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <div class="k-attrezzi" data-k="${k}">
       <button type="button" data-m="riscrivi" ${s.bloccata ? "disabled" : ""}>✎ Riscrivi questa</button>
@@ -105,10 +109,10 @@ function elencoVoci() {
 if (voci) {
   voci.addEventListener("input", e => {
     const t = e.target;
-    if (t.dataset.k) { p[t.dataset.k] = t.value; cambia(t.dataset.k, t.value); if (t.dataset.k === "gancio") sez.querySelector(".k-titolo").textContent = t.value; return; }
+    if (t.dataset.k) { if (t.tagName === "SELECT" && !t.value) delete p[t.dataset.k]; else p[t.dataset.k] = t.value; cambia(t.dataset.k, t.value); if (t.dataset.k === "gancio") sez.querySelector(".k-titolo").textContent = t.value; return; }
     if (!t.dataset.s) return;
     const s = elencoSlide(p)[+t.closest(".k-voce").dataset.n].s;
-    if (t.dataset.s === "visivo" && !t.value) delete s.visivo; else s[t.dataset.s] = t.value;
+    if ((t.dataset.s === "visivo" || t.dataset.s === "simbolo") && !t.value) delete s[t.dataset.s]; else s[t.dataset.s] = t.value;
     cambia("slide", p.slide);
   });
   voci.addEventListener("click", async e => {
