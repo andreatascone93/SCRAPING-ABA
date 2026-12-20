@@ -21,7 +21,8 @@ import copy
 import json
 import shutil
 import uuid
-from datetime import datetime, timedelta
+import re
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -35,7 +36,7 @@ from motori import ErroreMotore
 GIORNI_CESTINO = 30
 MAX_RITAGLI = 200
 SETTIMANE_PROGRAMMA = 8
-STATI_BOZZE = {"idea": "Idea", "bozza": "Da rivedere", "approvato": "Pronto", "pubblicato": "Pubblicato"}
+STATI_BOZZE = {"idea": "Idea", "bozza": "Da rivedere", "approvato": "Approvato", "pubblicato": "Pubblicato"}
 
 
 def _vuoto(sid: str) -> dict:
@@ -68,7 +69,7 @@ def _per_le_bozze(p: dict, da: str = "") -> dict:
     """Il post come sta nelle bozze: senza giorno né posto nel piano; il N° lo riprende quando lo programmi
     (lo tengono le serie e i post importati, che hanno il numero dell'episodio)."""
     p = copy.deepcopy(p)
-    for k in ("slot", "giorno", "quando", "cestinato_il", "cestinato_da"):
+    for k in ("slot", "giorno", "ora", "quando", "cestinato_il", "cestinato_da"):
         p.pop(k, None)
     if not p.get("serie") and not p.get("importato") and p.get("numero"):
         p["numero_era"] = p.pop("numero")       # se torna in calendario e il numero è ancora libero, lo riprende
@@ -128,8 +129,9 @@ def settimane_per_programmare(n: int = SETTIMANE_PROGRAMMA) -> list[dict]:
 # Spostare i post
 # --------------------------------------------------------------------------- #
 
-def sposta_in_bozze(sid: str, pid: str) -> dict:
-    """Dalla settimana alle bozze. Se il post aveva un posto nel piano, lì torna il riquadro vuoto."""
+def sposta_in_bozze(sid: str, pid: str, rimetti_vuoto: bool = False) -> dict:
+    """Dalla settimana alle bozze. Con `rimetti_vuoto` (il vecchio piano settimanale), se il post aveva un posto nel
+    piano lì torna il riquadro vuoto; dal 20/12 il piano fisso non c'è più e il giorno resta libero."""
     if not dv._valido(sid):
         raise NonSiPuo("Settimana non valida")
     with dv._blocco:
@@ -148,7 +150,7 @@ def sposta_in_bozze(sid: str, pid: str) -> dict:
         s["post"].pop(i)
         dv._scrivi(s)
         nuovo = None
-        if p.get("slot") is not None:
+        if rimetti_vuoto and p.get("slot") is not None:
             piano = dv.piano_risolto(sid)          # l'episodio messo nelle bozze conta come già preso
             if p["slot"] < len(piano) and not any(x.get("slot") == p["slot"] for x in s["post"]):
                 v = piano[p["slot"]]
@@ -208,6 +210,159 @@ def programma(pid: str, sid: str, al_posto_di: str | None = None, slot: int | No
         dv._scrivi(s)
         dv._scrivi(b)
     return {"settimana": sid, "post": pid, "messo_da_parte": messo_da_parte["id"] if messo_da_parte else None}
+
+
+
+# --------------------------------------------------------------------------- #
+# Calendario (20/12/2026): i post programmati, mese per mese
+# --------------------------------------------------------------------------- #
+# Un post programmato è un post di una settimana (dati/divulgazione/AAAA-Wnn.json) con «giorno» (0 = lunedì) e,
+# se Andrea la indica, «ora» («18:30»). Il piano fisso non c'è più: si programma solo dalle bozze, scegliendo la
+# data, e dal calendario si sposta, si toglie (torna nelle bozze) o si segna come pubblicato.
+
+MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
+        "novembre", "dicembre"]
+RE_ORA = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+
+
+def _ora_valida(ora) -> str:
+    m = RE_ORA.match(str(ora or "").strip())
+    return f"{int(m.group(1)):02d}:{m.group(2)}" if m else ""
+
+
+def _data(x) -> date:
+    try:
+        return date.fromisoformat(str(x)[:10])
+    except ValueError:
+        raise NonSiPuo("Scegli una data.")
+
+
+def _scheda_calendario(sid: str, p: dict) -> dict:
+    dv.arricchisci(p, sid)
+    vuoto = p.get("stato") in dv.VUOTI
+    return {"sid": sid, "id": p["id"], "stato": p.get("stato"), "vuoto": vuoto, "colore": p.get("colore") or "lilla",
+            "titolo": (p.get("gancio") or p.get("argomento") or p["articolo"].get("titolo") or
+                       ("Da scrivere" if vuoto else "Senza titolo"))[:110],
+            "rubrica": p.get("rubrica_nome") or "", "numero": p.get("numero"), "ora": p.get("ora") or "",
+            "data": dv.data_slot(sid, p["giorno"]).isoformat() if isinstance(p.get("giorno"), int) else ""}
+
+
+def calendario_mese(anno: int, mese: int) -> dict:
+    """La griglia del mese (settimane intere, da lunedì) con i post di ogni giorno; e i post delle stesse
+    settimane senza giorno."""
+    primo = date(anno, mese, 1)
+    inizio = primo - timedelta(days=primo.weekday())
+    fine = (date(anno + (mese == 12), mese % 12 + 1, 1) - timedelta(days=1))
+    fine = fine + timedelta(days=6 - fine.weekday())
+    per_giorno: dict[str, list[dict]] = {}
+    senza: list[dict] = []
+    d = inizio
+    while d <= fine:
+        sid = dv.settimana_di(d)
+        for p in (dv.leggi(sid) or {}).get("post") or []:
+            x = _scheda_calendario(sid, copy.deepcopy(p))
+            if x["data"]:
+                per_giorno.setdefault(x["data"], []).append(x)
+            else:
+                senza.append(x)
+        d += timedelta(days=7)
+    oggi = date.today()
+    giorni = []
+    d = inizio
+    while d <= fine:
+        voci = sorted(per_giorno.get(d.isoformat(), []), key=lambda x: (x["ora"] or "99", x["titolo"]))
+        giorni.append({"data": d.isoformat(), "n": d.day, "nel_mese": d.month == mese, "oggi": d == oggi,
+                       "passato": d < oggi, "post": voci})
+        d += timedelta(days=1)
+    prec = date(anno - (mese == 1), (mese - 2) % 12 + 1, 1)
+    succ = date(anno + (mese == 12), mese % 12 + 1, 1)
+    return {"anno": anno, "mese": mese, "titolo": f"{MESI[mese - 1].capitalize()} {anno}", "giorni": giorni,
+            "senza_giorno": senza, "prec": f"{prec.year}-{prec.month:02d}", "succ": f"{succ.year}-{succ.month:02d}",
+            "corrente": oggi.year == anno and oggi.month == mese}
+
+
+def prossimi(n: int = 6) -> list[dict]:
+    """I prossimi post in calendario, da oggi."""
+    oggi = date.today()
+    out = []
+    for k in range(10):
+        sid = dv.settimana_di(oggi + timedelta(weeks=k))
+        for p in (dv.leggi(sid) or {}).get("post") or []:
+            x = _scheda_calendario(sid, copy.deepcopy(p))
+            if x["data"] and x["data"] >= oggi.isoformat() and x["stato"] != "pubblicato":
+                out.append(x)
+    out.sort(key=lambda x: (x["data"], x["ora"] or "99"))
+    return out[:n]
+
+
+def metti_in_calendario(pid: str, quando, ora: str = "") -> dict:
+    """Dalle bozze al calendario: il post esce nel giorno scelto. Va prima segnato come pronto (approvato)."""
+    d = _data(quando)
+    b = bozze()
+    p = dv._trova(b, pid)
+    if p.get("stato") == "idea":
+        raise NonSiPuo("Questa è ancora un'idea: prima fai scrivere il carosello e approvalo.")
+    if p.get("stato") == "bozza":
+        raise NonSiPuo("Prima approvalo: «Approva» nel banco del post, poi scegli la data.")
+    sid = dv.settimana_di(d)
+    r = programma(pid, sid, giorno=d.weekday())
+    imposta_ora(sid, pid, ora)
+    return {**r, "data": d.isoformat()}
+
+
+def imposta_ora(sid: str, pid: str, ora: str) -> None:
+    with dv._blocco:
+        s = dv.leggi(sid)
+        if not s:
+            raise NonSiPuo("Settimana non trovata")
+        p = dv._trova(s, pid)
+        o = _ora_valida(ora)
+        if o:
+            p["ora"] = o
+        else:
+            p.pop("ora", None)
+        dv._scrivi(s)
+
+
+def sposta_data(sid: str, pid: str, quando, ora=None) -> dict:
+    """Sposta un post del calendario in un altro giorno (anche di un'altra settimana)."""
+    d = _data(quando)
+    nuova = dv.settimana_di(d)
+    with dv._blocco:
+        s = dv.leggi(sid)
+        if not s:
+            raise NonSiPuo("Post non trovato")
+        p = dv._trova(s, pid)
+        p["giorno"], p["slot"] = d.weekday(), None
+        if ora is not None:
+            o = _ora_valida(ora)
+            if o:
+                p["ora"] = o
+            else:
+                p.pop("ora", None)
+        if nuova != sid:
+            s["post"] = [x for x in s["post"] if x["id"] != pid]
+            t = dv.leggi(nuova) or _vuoto(nuova)
+            if any(x["id"] == pid for x in t["post"]):
+                p["id"] = uuid.uuid4().hex[:8]
+            t["post"].append(p)
+            dv._scrivi(t)
+        dv._scrivi(s)
+    return {"settimana": nuova, "post": p["id"], "data": d.isoformat()}
+
+
+def togli_dal_calendario(sid: str, pid: str) -> dict:
+    """Il post torna nelle bozze (com'è, con il suo stato); un riquadro vuoto del vecchio piano va nel cestino."""
+    s = dv.leggi(sid)
+    if not s:
+        raise NonSiPuo("Post non trovato")
+    p = dv._trova(s, pid)
+    if p.get("stato") in ("da_scrivere", "da_scegliere"):
+        dv.togli(sid, pid)
+        return {"post": pid, "cestino": True}
+    if p.get("stato") == "pubblicato":
+        raise NonSiPuo("È già pubblicato: prima segnalo come non pubblicato.")
+    return sposta_in_bozze(sid, pid)
 
 
 def variante(sid: str, pid: str) -> dict:
@@ -422,7 +577,7 @@ def riscrivi_slide(sid: str, pid: str, indice: int, richiesta: str = "", avanzam
         + "Le altre slide restano come sono: la nuova deve legarsi a quella prima e a quella dopo, senza ripeterle. "
         "Non aggiungere fatti, numeri o studi che non siano già nel carosello o nelle fonti qui sopra."
         + (f" I rimandi alle fonti tra parentesi quadre vanno da [1] a [{n_fonti}]." if n_fonti else "")
-        + dv.REGOLE
+        + dv.regole()
         + "\nFORMATO\nRispondi SOLO con un oggetto JSON valido: {\"titolo\": titolo informativo (al massimo 60 "
         "caratteri), \"testo\": il testo della slide (al massimo 380 caratteri)}")
     dati = dv._chiedi(motore, prompt, 420, f"divulgazione · una slide · {(p.get('gancio') or '')[:40]}")
@@ -517,7 +672,7 @@ def crea_router(pagina, lavoro):
         pref = dv.preferenze()
         return pagina(request, "divulgazione_bozze.html", attivo="divulgazione", post=post, cestino=nel_cestino,
                       ritagli=ritagli(), rubriche=dv.RUBRICHE, rubriche_presenti=rubriche, serie_presenti=serie,
-                      stati=STATI_BOZZE, giorni_cestino=GIORNI_CESTINO, pref=pref,
+                      stati=STATI_BOZZE, giorni_cestino=GIORNI_CESTINO, pref=pref, scheda="bozze", n_bozze=len(post),
                       dati_js={"sid": BOZZE, "profilo": pref["profilo"], "post": [_per_js(p) for p in post],
                                "giorni": dv.GIORNI, "gruppi": dv.gruppi_disponibili(),
                                "fonti": {k: v["fonte"] for k, v in dv.RUBRICHE.items()}})
@@ -529,14 +684,14 @@ def crea_router(pagina, lavoro):
         if not p:
             return RedirectResponse("/divulgazione/bozze" if sid == BOZZE else f"/divulgazione?s={sid}", status_code=303)
         if p.get("stato") in ("da_scrivere", "da_scegliere"):
-            return RedirectResponse(f"/divulgazione?s={sid}#{pid}", status_code=303)
+            return RedirectResponse(f"/divulgazione?s={sid}", status_code=303)
         _per_pagina(p, sid)
         n = [x["id"] for x in s["post"]].index(pid)
         dove = "Nelle bozze" if sid == BOZZE else f"Settimana {dv.etichetta_settimana(sid)} · {p.get('quando') or 'fuori piano'}"
         pref = dv.preferenze()
         return pagina(request, "divulgazione_banco.html", attivo="divulgazione", sid=sid, p=p, dove=dove,
                       etichetta=dv.etichetta_settimana(sid) if dv._valido(sid) else "", colori=dv.COLORI,
-                      layout=dv.LAYOUT, rubriche=dv.RUBRICHE, ritagli=ritagli(), stati=STATI_BOZZE,
+                      layout=dv.LAYOUT, layout_nomi=dv.LAYOUT_NOMI, rubriche=dv.RUBRICHE, ritagli=ritagli(), stati=STATI_BOZZE,
                       approfondimento=dv._approfondimenti().get(f"{sid}/{pid}"),
                       precedente=s["post"][n - 1]["id"] if n > 0 else None,
                       successivo=s["post"][n + 1]["id"] if n + 1 < len(s["post"]) else None,

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}Stile e impostazioni · Divulgazione · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/divulgazione.css?v=22">
+<div class="pagina divulga impostazioni-dv">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo"><a href="/divulgazione">Divulgazione</a> · Instagram</div>
+      <h1>Stile e impostazioni</h1>
+      <div class="sottotitolo">Come scrivi, quali disegni può usare Claude nei caroselli, il profilo e il pubblico.</div>
+    </div>
+  </div>
+  {% include "_divulga_nav.html" %}
+
+  <section class="riquadro st-blocco" id="voce">
+    <h2>La tua voce</h2>
+    <p class="muto piccolo">Claude scrive ogni carosello con questo profilo di scrittura, ricavato dai messaggi che hai scritto nel progetto (le parole che usi di più, come costruisci le frasi, il tono). Cambialo come vuoi: vale dal prossimo testo.{% if voce.predefinito %} <b>Ora è il profilo di partenza.</b>{% endif %}</p>
+    <label class="d-campo">Come scrivi
+      <textarea id="v-profilo" rows="12">{{ voce.profilo }}</textarea></label>
+    <label class="d-campo">Frasi tue, come esempio di ritmo e lessico (una per riga)
+      <textarea id="v-esempi" rows="6">{{ voce.esempi }}</textarea></label>
+    <label class="spunta"><input type="checkbox" id="v-attiva" {{ 'checked' if voce.attiva }}><span>Usa la mia voce nei caroselli e nel blog</span></label>
+    <div class="d-scegli-tasti">
+      <button type="button" class="btn primario" id="v-salva">{{ icon('spunta') }}Salva la voce</button>
+      {% if not voce.predefinito %}<button type="button" class="btn leggero" id="v-ripristina">Torna al profilo di partenza</button>{% endif %}
+    </div>
+    <div class="etichetta st-corr-titolo">Imparo dalle tue correzioni{% if correzioni %} · {{ correzioni|length }}{% endif %}</div>
+    <p class="muto piccolo">Quando nel banco riscrivi a mano un testo di Claude (non per un refuso), la versione di prima e la tua finiscono qui. Le più recenti vanno a Claude come esempi di cosa cambi. Togli quelle che non vuoi insegnare.</p>
+    {% for i, c in correzioni %}
+    <div class="st-corr" data-i="{{ i }}">
+      <div class="muto piccolo">{{ c.campo }} · {{ c.il[8:10] }}/{{ c.il[5:7] }}</div>
+      <div class="st-prima">{{ c.prima }}</div>
+      <div class="st-dopo">{{ c.dopo }}</div>
+      <button type="button" class="b-rit-via st-corr-via" title="Togli" aria-label="Togli">×</button>
+    </div>
+    {% else %}
+    <div class="muto piccolo">Ancora nessuna correzione.</div>
+    {% endfor %}
+  </section>
+
+  <section class="riquadro st-blocco" id="disegni">
+    <h2>I disegni dei caroselli</h2>
+    <p class="muto piccolo">Tutti a matita, nello stile di Postilla. Spunta quelli che Claude può mettere nelle slide: grafici illustrativi e schemi occupano metà slide, i simboli stanno accanto al titolo. Nel banco puoi sempre cambiare il disegno di una slide.</p>
+    {% for gruppo, titolo in [('grafico', 'Grafici illustrativi'), ('schema', 'Schemi'), ('simbolo', 'Simboli')] %}
+    <div class="etichetta">{{ titolo }}</div>
+    <div class="st-visivi">
+      {% for v in visivi if v.gruppo == gruppo %}
+      <label class="st-visivo" title="{{ v.descrizione }}">
+        <canvas width="160" height="{{ 120 if gruppo != 'simbolo' else 90 }}" data-visivo="{{ v.k }}" data-gruppo="{{ gruppo }}" aria-hidden="true"></canvas>
+        <span><input type="checkbox" value="{{ v.k }}" {{ 'checked' if v.attivo }}> {{ v.nome }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <div class="d-scegli-tasti">
+      <button type="button" class="btn primario" id="vi-salva">{{ icon('spunta') }}Salva i disegni</button>
+      <button type="button" class="btn leggero" id="vi-tutti">Tutti</button>
+      <button type="button" class="btn leggero" id="vi-nessuno">Nessuno</button>
+    </div>
+  </section>
+
+  <section class="riquadro st-blocco">
+    <h2>Profilo e pubblico</h2>
+    <div class="d-pref-campi">
+      <label>Il tuo profilo Instagram<span class="d-chiocciola"><b>@</b><input type="text" id="p-profilo" value="{{ pref.profilo }}" placeholder="nomeprofilo" autocomplete="off" autocapitalize="off"></span>
+        <small>Compare su ogni slide.</small></label>
+      <label>A chi parli<input type="text" id="p-pubblico" value="{{ pref.pubblico }}">
+        <small>Claude adatta il linguaggio a queste persone.</small></label>
+    </div>
+    <button class="btn piccolo primario" type="button" id="p-salva">{{ icon('spunta') }}Salva</button>
+  </section>
+
+  <section class="riquadro st-blocco">
+    <h2>Slide del master</h2>
+    {% if master.slide %}<div>Claude usa come riferimento <b>{{ master.slide }} slide</b> da {{ master.file }} file: per ogni post prende solo quelle vicine al tema, per definizioni e terminologia coerenti con il corso (non le cita come fonte).</div>
+    {% else %}<div>Metti le slide del master (PDF, PowerPoint o Word) nella cartella «Materiali del master»: Claude le userà come riferimento per definizioni e terminologia.</div>{% endif %}
+    {% if master.errori %}<div class="muto piccolo">Non riesco a leggere: {{ master.errori|join(', ') }}</div>{% endif %}
+    <button type="button" class="btn piccolo leggero" id="p-master">{{ icon('cartella') }}Apri la cartella «Materiali del master»</button>
+    <small class="muto">{{ master.cartella }}</small>
+  </section>
+</div>
+{% endblock %}
+{% block script %}
+<script>window.DIVULGA = {{ dati_js|tojson }};</script>
+<script src="/static/carosello.js?v=2"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const salva = async (url, corpo, msg, ricarica) => {
+    try { await api(url, corpo); toast(msg, 2500); if (ricarica) setTimeout(() => location.reload(), 400); } catch (e) { toast(e.message, 6000); }
+  };
+  $("v-salva").onclick = () => salva("/api/divulgazione/voce", { profilo: $("v-profilo").value, esempi: $("v-esempi").value, attiva: $("v-attiva").checked }, "Voce salvata", true);
+  if ($("v-ripristina")) $("v-ripristina").onclick = () => { if (confirm("Rimetto il profilo di partenza? Le tue modifiche al profilo si perdono.")) salva("/api/divulgazione/voce", { profilo: "", esempi: "" }, "Profilo di partenza", true); };
+  document.querySelectorAll(".st-corr-via").forEach(b => b.onclick = () => salva(`/api/divulgazione/voce/correzione/${b.closest("[data-i]").dataset.i}/togli`, {}, "Tolta", true));
+  const caselle = [...document.querySelectorAll(".st-visivo input")];
+  $("vi-salva").onclick = () => salva("/api/divulgazione/visivi", { visivi: caselle.filter(x => x.checked).map(x => x.value) }, "Disegni salvati");
+  $("vi-tutti").onclick = () => caselle.forEach(x => { x.checked = true; });
+  $("vi-nessuno").onclick = () => caselle.forEach(x => { x.checked = false; });
+  $("p-salva").onclick = () => salva("/api/divulgazione/preferenze", { profilo: $("p-profilo").value, pubblico: $("p-pubblico").value }, "Salvato");
+  $("p-master").onclick = () => salva("/api/divulgazione/master/apri", {}, "Si apre il Finder");
+  const colori = ["lilla", "menta", "pesca", "cielo", "limone", "rosa"];
+  window.Carosello.pronto.then(() => document.querySelectorAll("canvas[data-visivo]").forEach((cv, i) =>
+    window.Carosello.disegnaVisivo(cv, cv.dataset.visivo, colori[i % colori.length])));
+})();
+</script>
+{% endblock %}

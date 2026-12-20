@@ -223,6 +223,8 @@ import studio  # noqa: E402  (la sezione Studio usa pagina() qui sopra)
 app.include_router(studio.crea_router(pagina, T))
 import bibliografia  # noqa: E402  (bibliografia come lista di controllo, nello Studio)
 app.include_router(bibliografia.crea_router(T, lambda *x, **k: lavoro(*x, **k)))
+import redazione  # noqa: E402  (Divulgazione: calendario, nuovo contenuto, impostazioni; prima delle altre)
+app.include_router(redazione.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 import divulgazione  # noqa: E402  (post per Instagram: tre caroselli a settimana)
 app.include_router(divulgazione.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 import bozze  # noqa: E402  (Divulgazione: bozze senza data, banco del post, ritagli, cestino)
@@ -262,8 +264,10 @@ def _esito_ia(info: dict, risultato) -> dict:
         if isinstance(r.get("post"), str) and r.get("settimana") == "bozze":
             return {"messaggio": "Post per Instagram pronto da rivedere", "link": f"/divulgazione/post/bozze/{r['post']}"}
         if isinstance(r.get("post"), str) and r.get("settimana"):
-            return {"messaggio": "Post per Instagram pronto da rivedere", "link": f"/divulgazione?s={r['settimana']}#{r['post']}"}
-        return {"messaggio": "Post per Instagram pronti da rivedere", "link": "/divulgazione"}
+            return {"messaggio": "Post per Instagram pronto da rivedere", "link": f"/divulgazione/post/{r['settimana']}/{r['post']}"}
+        if isinstance(r.get("serie"), str):
+            return {"messaggio": "Serie pronta nelle bozze", "link": "/divulgazione/bozze"}
+        return {"messaggio": "Post per Instagram pronti da rivedere", "link": "/divulgazione/bozze"}
     if tipo == "blog":
         return blog.esito_attivita(risultato)
     if tipo in ("bibliografia", "bibliografia_aggiungi"):

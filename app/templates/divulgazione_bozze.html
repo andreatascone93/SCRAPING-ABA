@@ -2,39 +2,17 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Bozze · Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=20">
+<link rel="stylesheet" href="/static/divulgazione.css?v=22">
 <div class="pagina divulga bozze">
   <div class="intestazione">
     <div class="titoli">
       <div class="sopratitolo"><a href="/divulgazione">Divulgazione</a> · Instagram</div>
       <h1>Bozze</h1>
-      <div class="sottotitolo">I post senza data: quelli da rifinire con calma, le varianti, le idee ancora da scrivere. Lavorali nel banco, poi scegli il giorno con «Programma».</div>
+      <div class="sottotitolo">Tutto quello che crei passa da qui: le idee con la loro scaletta, i caroselli da rivedere, quelli approvati. Apri un post nel banco, rivedilo, approvalo e poi scegli la data con «Metti in calendario».</div>
     </div>
-    <a class="btn" href="/divulgazione">{{ icon('indietro') }}La settimana</a>
-    <button class="btn primario" type="button" onclick="document.getElementById('b-nuova').toggleAttribute('open'); document.getElementById('i-appunto').focus()">{{ icon('piu') }}Nuova idea</button>
+    <a class="btn primario" href="/divulgazione/nuovo">{{ icon('piu') }}Nuovo contenuto</a>
   </div>
-
-  <details class="riquadro d-pref b-nuova" id="b-nuova">
-    <summary>{{ icon('piu') }}Nuova idea per un post</summary>
-    <div class="b-nuova-campi">
-      <label class="d-campo b-largo">Cosa vuoi dire
-        <textarea id="i-appunto" rows="3" placeholder="Per esempio: l'estinzione non è «ignorare»; il burst all'inizio spaventa i genitori ma è previsto"></textarea></label>
-      <label class="d-campo">Rubrica
-        <select id="i-rubrica">{% for k, r in rubriche.items() %}<option value="{{ k }}" data-fonte="{{ r.fonte }}">{{ r.nome }}</option>{% endfor %}</select></label>
-      <label class="d-campo">Tema (facoltativo)
-        <input type="text" id="i-argomento" placeholder="Per esempio «estinzione»"></label>
-      <label class="d-campo b-largo">Indicazioni per Claude (facoltative)
-        <textarea id="i-indicazioni" rows="2" placeholder="Per esempio: un esempio a scuola; meno tecnico sul metodo"></textarea></label>
-    </div>
-    <div class="etichetta">Articoli della libreria (facoltativi: con uno Claude racconta quello, con due o più scrive una sintesi)</div>
-    <div class="b-articoli" id="i-articoli"></div>
-    <div class="d-scegli-tasti">
-      <button type="button" class="btn primario" id="i-salva">{{ icon('spunta') }}Salva l'idea</button>
-      <button type="button" class="btn" id="i-scrivi">{{ icon('scintilla') }}Salva e fai scrivere a Claude</button>
-      <span class="muto piccolo">L'idea resta nelle bozze finché non la fai scrivere (Opus, un paio di minuti) o la programmi in un giorno.</span>
-    </div>
-    <div class="avanzamento nascosto" id="i-av"></div>
-  </details>
+  {% include "_divulga_nav.html" %}
 
   {% if post %}
   <div class="b-filtri" role="toolbar" aria-label="Filtri">
@@ -44,7 +22,7 @@
     <button type="button" class="chip-filtro acceso" data-stato="">Tutte · {{ post|length }}</button>
     {% if n_idee %}<button type="button" class="chip-filtro" data-stato="idea">Idee · {{ n_idee }}</button>{% endif %}
     {% if n_bozza %}<button type="button" class="chip-filtro" data-stato="bozza">Da rivedere · {{ n_bozza }}</button>{% endif %}
-    {% if n_pronti %}<button type="button" class="chip-filtro" data-stato="approvato">Pronte · {{ n_pronti }}</button>{% endif %}
+    {% if n_pronti %}<button type="button" class="chip-filtro" data-stato="approvato">Approvate · {{ n_pronti }}</button>{% endif %}
     {% if rubriche_presenti|length > 1 %}
     <select id="f-rubrica" aria-label="Rubrica"><option value="">Tutte le rubriche</option>{% for k in rubriche_presenti %}<option value="{{ k }}">{{ rubriche[k].nome }}</option>{% endfor %}</select>
     {% endif %}
@@ -58,7 +36,7 @@
   <div class="b-corpo">
     <div>
       {% if not post %}
-        {% call vuoto('cartella', 'Ancora nessuna bozza', 'Dalla settimana, nel menu «Claude» di un post, scegli «Sposta nelle bozze» o «Crea una variante». Oppure parti da «Nuova idea».') %}{% endcall %}
+        {% call vuoto('cartella', 'Ancora nessuna bozza', 'Parti da «Nuovo contenuto»: scegli formato, tema, fonti e cosa vuoi dire. Il post arriva qui.') %}{% endcall %}
       {% endif %}
       <div class="b-griglia" id="b-griglia">
         {% for p in post %}
@@ -84,7 +62,7 @@
           </div>
           <div class="b-azioni">
             <a class="btn piccolo" href="/divulgazione/post/bozze/{{ p.id }}">{{ icon('matita') }}Apri nel banco</a>
-            <button type="button" class="btn piccolo b-programma">{{ icon('calendario') }}Programma</button>
+            {% if p.stato == 'approvato' %}<button type="button" class="btn piccolo b-programma">{{ icon('calendario') }}Metti in calendario</button>{% endif %}
             <details class="d-altro b-altro">
               <summary class="btn piccolo leggero" aria-label="Altro">⋯</summary>
               <div class="d-menu">
@@ -131,6 +109,6 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=1"></script>
-<script src="/static/bozze.js?v=1"></script>
+<script src="/static/carosello.js?v=2"></script>
+<script src="/static/bozze.js?v=2"></script>
 {% endblock %}

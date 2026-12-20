@@ -117,7 +117,7 @@ class Divulgazione(unittest.TestCase):
         self.assertEqual(len({x["colore"] for x in s["post"]}), 3)
         self.assertIn("letto", [x["articolo"]["fonte"] for x in s["post"]])
         self.assertEqual(len(s["candidati"]), 1)
-        html = self.c.get("/divulgazione").text
+        html = self.c.get("/divulgazione/settimana").text
         self.assertIn("Divulgazione", html)
         self.assertIn("Letto da te", html)
         self.assertIn("divulgazione.js", html)
@@ -143,7 +143,7 @@ class Divulgazione(unittest.TestCase):
         self.assertIn("Fonte:", r.json()["da_copiare"])
         p = dv.leggi(s["id"])["post"][0]
         self.assertEqual((p["gancio"], p["colore"], len(p["slide"])), ("Nuovo titolo", "rosa", 1))
-        self.assertEqual((p["slide"][0]["visivo"], p["layout"]), ("vero", "postit"))   # «scheda» è diventata «postit»
+        self.assertEqual((p["slide"][0]["visivo"], p["layout"]), ("vero", "matita"))   # «scheda» (poi «postit») è diventata «matita»
         r = self.c.post(f"/api/divulgazione/{s['id']}/{pid}", json={"stato": "approvato"})
         self.assertEqual(r.json()["stato"], "approvato")
         self.assertEqual(self.c.post(f"/api/divulgazione/{s['id']}/{pid}", json={"stato": "boh"}).status_code, 400)
@@ -192,8 +192,7 @@ class Divulgazione(unittest.TestCase):
         impostazioni.salva({"divulgazione_auto": True})   # la vecchia impostazione non la riaccende
         self.assertIsNone(dv.prepara_se_serve())
         self.c.post("/api/divulgazione/preferenze", json={"auto": True})
-        self.assertIsNotNone(dv.prepara_se_serve())
-        self.assertIsNone(dv.prepara_se_serve())          # già fatta questa settimana
+        self.assertIsNone(dv.prepara_se_serve())          # dal 20/12 niente più bozze automatiche
 
     def test_opus_per_la_divulgazione(self):
         visti = []
@@ -216,7 +215,7 @@ class Divulgazione(unittest.TestCase):
         self.assertEqual([p["stato"] for p in s["post"]], ["da_scrivere"] * 3)
         self.assertFalse(any(v["tipo"] == "divulgazione" for v in attivita.elenco(n=10)))   # Claude non lavora
         self.assertEqual(len(s["candidati"]), 4)
-        html = self.c.get("/divulgazione").text
+        html = self.c.get("/divulgazione/settimana").text
         self.assertIn("Scrivi questo post", html)
         self.assertIn("Scrivi tutti i post vuoti (3)", html)
         self.assertEqual(self.c.post("/api/divulgazione/imposta", json={}).status_code, 400)   # già tutti lì
@@ -278,7 +277,7 @@ class Divulgazione(unittest.TestCase):
         with mock.patch.object(motori.Simulato, "chiedi", spia):
             self.prepara()      # il letto parla di «vocal stereotypy»
         self.assertTrue(any("Lezione 3.pptx · slide 10" in p for p in visti if "FORMATO_JSON_DIVULGA_POST" in p))
-        self.assertIn("3 slide", self.c.get("/divulgazione").text)
+        self.assertIn("3 slide", self.c.get("/divulgazione/settimana").text)
 
     def test_gruppo_scelto_in_un_post_vuoto(self):
         self.c.post("/api/divulgazione/imposta", json={})
@@ -293,7 +292,7 @@ class Divulgazione(unittest.TestCase):
         self.assertEqual((p["tipo"], p["stato"], p["slot"], p["giorno"], p["indicazioni"]),
                          ("gruppo", "bozza", 2, ven["giorno"], "Confronta i due"))
         self.assertTrue(p["articoli"])
-        self.assertIn("Oppure scegli tu uno o più articoli", self.c.get("/divulgazione").text)
+        self.assertIn("Oppure scegli tu uno o più articoli", self.c.get("/divulgazione/settimana").text)
 
     def test_serie_e_calendario(self):
         r = self.c.post("/api/divulgazione/serie", json={"nome": "Operanti verbali", "rubrica": "glossario",
@@ -336,7 +335,7 @@ class Divulgazione(unittest.TestCase):
         self.assertTrue(any("«Mand»" in p for p in visti))
         p = dv._trova(dv.leggi(s["id"]), lun["id"])
         self.assertEqual((p["serie"], p["episodio"], p["numero"]), (se["id"], 0, 1))
-        html = self.c.get("/divulgazione").text
+        html = self.c.get("/divulgazione/settimana").text
         self.assertIn("Glossario ABA · Operanti verbali", html)
         self.assertIn("Linea editoriale", html)
         # la settimana prossima ora parte dall'episodio 2 (il primo è usato) e la serie mostra lo stato
@@ -389,7 +388,7 @@ class Divulgazione(unittest.TestCase):
 
     def test_post_di_gruppo(self):
         self.raccolta()
-        disp = self.c.get("/divulgazione").text
+        disp = self.c.get("/divulgazione/settimana").text
         self.assertIn('"nome": "Rinforzo", "valore": "Rinforzo"', disp)
         r = self.c.post("/api/divulgazione/gruppo", json={"tipo": "tag", "valore": "Rinforzo"})
         s = self.aspetta(r.json()["lavoro"])
@@ -404,7 +403,7 @@ class Divulgazione(unittest.TestCase):
         self.assertEqual(p["articolo"]["anno"], "2018–2020")
         testo = dv.testo_da_copiare(p)
         self.assertIn("[1] Cognome0 e Autore (2018), JABA doi.org/10.3/r0", testo)
-        html = self.c.get("/divulgazione").text
+        html = self.c.get("/divulgazione/settimana").text
         self.assertIn("Cosa dice la ricerca · N°1", html)
         self.assertIn("3 studi</span>", html)
         self.assertIn("Cosa dice la ricerca su «Rinforzo»", html)
@@ -424,7 +423,7 @@ class Divulgazione(unittest.TestCase):
         s = self.prepara()                 # piano predefinito: singolo, argomento scelto da Claude, singolo
         self.assertEqual([p.get("tipo", "singolo") for p in s["post"]], ["singolo", "gruppo", "singolo"])
         self.assertEqual([p["giorno"] for p in s["post"]], [0, 2, 4])
-        self.assertIn("Lunedì", self.c.get("/divulgazione").text)
+        self.assertIn("Lunedì", self.c.get("/divulgazione/settimana").text)
         # la settimana dopo la stessa raccolta non si ripete
         prossima = dv.settimana_di(date.today() + timedelta(days=7))
         self.assertIsNone(dv.scegli_argomento_auto(dv._gruppi_recenti(tranne=prossima)))
@@ -446,7 +445,7 @@ class Divulgazione(unittest.TestCase):
         attesa, sintesi = s["post"]
         self.assertEqual((attesa["stato"], attesa["slot"]), ("da_scegliere", 0))
         self.assertEqual((sintesi["tipo"], sintesi["gruppo"]["valore"]), ("gruppo", "Rinforzo"))
-        self.assertIn("Articoli che scegli tu", self.c.get("/divulgazione").text)
+        self.assertIn("Articoli che scegli tu", self.c.get("/divulgazione/settimana").text)
         # ricerca nella libreria
         trovati = self.c.get("/api/divulgazione/articoli", params={"q": "rinforzo"}).json()["articoli"]
         self.assertEqual(len(trovati), 3)
@@ -494,14 +493,14 @@ class Divulgazione(unittest.TestCase):
         r = self.c.post("/api/divulgazione/rubrica", json={"rubrica": "procedura", "argomento": "stereotypy"})
         self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
         q = dv.leggi(sid)["post"][-1]
-        self.assertEqual((q["rubrica"], q["articolo"]["uid"], q["layout"]), ("procedura", self.uid, "postit"))
+        self.assertEqual((q["rubrica"], q["articolo"]["uid"], q["layout"]), ("procedura", self.uid, "quadretti"))
         # riscrivere tiene numero e impaginazione; il layout si cambia
         self.c.post(f"/api/divulgazione/{sid}/{p['id']}", json={"layout": "poster"})
         r = self.c.post(f"/api/divulgazione/{sid}/{p['id']}/rifai", json={})
         self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "fatto")
         p = next(x for x in dv.leggi(sid)["post"] if x["id"] == p["id"])
         self.assertEqual((p["numero"], p["layout"], p["rubrica"]), (1, "poster", "glossario"))
-        html = self.c.get("/divulgazione").text
+        html = self.c.get("/divulgazione/settimana").text
         self.assertIn("Glossario ABA · N°2", html)
         self.assertEqual(self.c.post("/api/divulgazione/rubrica", json={"rubrica": "singolo"}).status_code, 400)
 

@@ -50,8 +50,8 @@ class Bozze(unittest.TestCase):
         self.assertNotIn("slot", q)
         self.assertNotIn("numero", q)                             # il N° lo prende quando lo programmi
         w = dv.leggi(sid)
-        self.assertEqual(w["post"][0]["id"], r["posto"])           # al suo posto il riquadro vuoto del piano
-        self.assertEqual((w["post"][0]["stato"], w["post"][0]["slot"]), ("da_scrivere", 0))
+        self.assertIsNone(r["posto"])                              # dal 20/12 niente riquadro vuoto al suo posto
+        self.assertNotIn(p["id"], [x["id"] for x in w["post"]])
         # l'articolo nelle bozze non torna tra i candidati delle settimane
         self.assertIn(p["articolo"]["doi"] or p["articolo"]["uid"], dv._gia_usati())
         # pagine
@@ -59,17 +59,19 @@ class Bozze(unittest.TestCase):
         self.assertIn(p["gancio"], html)
         self.assertIn("carosello.js", html)
         self.assertIn("Dalla settimana", html)
-        self.assertIn("Bozze (1)", self.c.get(f"/divulgazione?s={sid}").text)
+        self.assertIn('dv-conta">1<', self.c.get(f"/divulgazione?s={sid}").text)
         self.assertEqual(self.c.get(f"/divulgazione/post/bozze/{p['id']}").status_code, 200)
         # torno al suo posto: riprende il riquadro e il numero
-        self.ok(self.c.post("/api/bozze/programma", json={"post": p["id"], "settimana": sid, "al_posto_di": r["posto"]}))
+        self.ok(self.c.post("/api/bozze/programma", json={"post": p["id"], "settimana": sid, "giorno": "0"}))
         w = dv.leggi(sid)
-        self.assertEqual((w["post"][0]["id"], w["post"][0]["slot"], w["post"][0]["numero"]), (p["id"], 0, 1))
-        self.assertNotIn("da_settimana", w["post"][0])
+        q = dv._trova(w, p["id"])
+        self.assertEqual((q["giorno"], q["numero"]), (0, 1))
+        self.assertNotIn("da_settimana", q)
         self.assertEqual(dv.leggi(dv.BOZZE)["post"], [])
-        # vuoti e pubblicati non si spostano
-        self.c.post(f"/api/divulgazione/{sid}/{w['post'][1]['id']}", json={"stato": "pubblicato"})
-        self.assertEqual(self.c.post("/api/bozze/sposta", json={"settimana": sid, "post": w["post"][1]["id"]}).status_code, 400)
+        # i pubblicati non si spostano
+        altro = next(x for x in w["post"] if x["id"] != p["id"])
+        self.c.post(f"/api/divulgazione/{sid}/{altro['id']}", json={"stato": "pubblicato"})
+        self.assertEqual(self.c.post("/api/bozze/sposta", json={"settimana": sid, "post": altro["id"]}).status_code, 400)
 
     def test_programma_al_posto_di_un_post_scritto_e_in_piu(self):
         s = self.prepara()
@@ -80,8 +82,8 @@ class Bozze(unittest.TestCase):
         r = self.ok(self.c.post("/api/bozze/programma", json={"post": a["id"], "settimana": sid, "al_posto_di": b["id"]}))
         self.assertEqual(r["messo_da_parte"], b["id"])
         w = dv.leggi(sid)
-        self.assertEqual(w["post"][1]["id"], a["id"])
-        self.assertEqual(w["post"][1]["slot"], b["slot"])
+        self.assertEqual(dv._trova(w, a["id"])["slot"], b["slot"])
+        self.assertNotIn(b["id"], [x["id"] for x in w["post"]])
         self.assertEqual([x["id"] for x in dv.leggi(dv.BOZZE)["post"]], [b["id"]])
         # in più, fuori piano, il giovedì della settimana prossima
         prossima = dv.settimana_di(date.today() + timedelta(weeks=1))
@@ -157,7 +159,7 @@ class Bozze(unittest.TestCase):
         self.assertIn("Vocal stereotypy and RIRD", html)
         # una settimana vuota offre le bozze
         self.c.post("/api/divulgazione/imposta", json={})
-        self.assertIn("Oppure metti qui una delle tue bozze", self.c.get("/divulgazione").text)
+        self.assertIn("Oppure metti qui una delle tue bozze", self.c.get("/divulgazione/settimana").text)
         self.fatto(self.c.post(f"/api/divulgazione/bozze/{p['id']}/scrivi", json={}))
         q = dv._trova(dv.leggi(dv.BOZZE), p["id"])
         self.assertEqual((q["stato"], q["articolo"]["uid"], q["appunto"], q["indicazioni"]),
@@ -224,7 +226,7 @@ class Bozze(unittest.TestCase):
         html = self.c.get(f"/divulgazione/post/{sid}/{p['id']}").text
         self.assertIn("Versioni", html)
         self.assertIn("banco.js", html)
-        self.assertIn("Sposta nelle bozze", html)
+        self.assertIn("Togli dal calendario", html)
 
     def test_ritagli(self):
         s = self.prepara()
@@ -257,9 +259,8 @@ class Bozze(unittest.TestCase):
         self.ok(self.c.post("/api/bozze/sposta", json={"settimana": s["id"], "post": lun["id"]}))
         q = dv.leggi(dv.BOZZE)["post"][0]
         self.assertEqual((q["serie"], q["episodio"], q["numero"]), (se["id"], 0, 1))     # la serie tiene il suo N°
-        w = dv.leggi(s["id"])["post"][0]
-        self.assertEqual((w["stato"], w["episodio"], w["argomento"]), ("da_scrivere", 1, "Tatto"))   # il successivo
-        self.assertEqual(dv.stato_serie()[0]["stati"][:2], ["nelle bozze", "da_scrivere"])
+        self.assertEqual(dv.leggi(s["id"])["post"], [])          # dal 20/12 nessun riquadro vuoto al suo posto
+        self.assertEqual(dv.stato_serie()[0]["stati"][:1], ["nelle bozze"])
 
     def test_post_importati_passano_nelle_bozze_una_volta(self):
         sid = dv.settimana_di()

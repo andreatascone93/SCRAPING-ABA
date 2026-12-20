@@ -43,10 +43,12 @@ sez.querySelectorAll(".d-colore").forEach(b => b.addEventListener("click", () =>
   sez.style.setProperty("--d-colore", `var(--${p.colore})`); sez.style.setProperty("--d-tenue", `var(--${p.colore}-tenue)`);
   cambia("colore", p.colore);
 }));
-sez.querySelectorAll(".d-lay").forEach(b => b.addEventListener("click", () => {
-  sez.querySelectorAll(".d-lay").forEach(x => x.classList.toggle("acceso", x === b));
+sez.querySelectorAll(".d-lay[data-layout]").forEach(b => b.addEventListener("click", () => {
+  sez.querySelectorAll(".d-lay[data-layout]").forEach(x => x.classList.toggle("acceso", x === b));
   p.layout = b.dataset.layout; cambia("layout", p.layout);
 }));
+const scura = document.getElementById("k-scura");
+if (scura) scura.addEventListener("change", () => { p.chiusura_scura = scura.checked; cambia("chiusura_scura", scura.checked); });
 
 // ---------------------------------------------------------------- le slide, una per una
 const voci = document.getElementById("k-voci");
@@ -169,19 +171,64 @@ if (btnTesto) {
   });
 }
 
-// ---------------------------------------------------------------- un'idea ancora da scrivere
+// ---------------------------------------------------------------- un'idea ancora da scrivere: dossier e scaletta
 const boxArt = document.getElementById("k-articoli");
 if (boxArt) {
-  const salvaIdea = attesa(async corpo => { try { await api(base, corpo); } catch (e) { toast(e.message, 5000); } }, 600);
+  const urlIdea = `/api/redazione/${p.id}`;
+  const salvaIdea = attesa(async corpo => { try { await api(`${urlIdea}/scaletta/salva`, corpo); } catch (e) { toast(e.message, 5000); } }, 600);
   window.Bozze.sceltaArticoli(boxArt, p.scelti || [], uids => salvaIdea({ uids }));
-  sez.querySelectorAll("[data-idea]").forEach(el => el.addEventListener(el.tagName === "SELECT" ? "change" : "input",
-    () => salvaIdea({ [el.dataset.idea]: el.value })));
-  document.getElementById("k-scrivi").addEventListener("click", async e => {
-    e.target.disabled = true;
+  sez.querySelectorAll("[data-idea]").forEach(el => el.addEventListener(el.tagName === "SELECT" || el.type === "checkbox" ? "change" : "input",
+    () => salvaIdea({ [el.dataset.idea]: el.type === "checkbox" ? el.checked : el.value })));
+  // la scaletta: una riga per slide
+  const righe = document.getElementById("k-scaletta");
+  const leggiScaletta = () => [...righe.querySelectorAll(".k-riga")].map(r => ({ titolo: r.querySelector("[data-r=titolo]").value,
+    punti: r.querySelector("[data-r=punti]").value, visivo: r.querySelector("[data-r=visivo]").value, fonti: (r.dataset.fonti || "").split(",").filter(Boolean).map(Number) }));
+  const salvaScaletta = attesa(async () => { try { await api(`${urlIdea}/scaletta/salva`, { scaletta: leggiScaletta() }); } catch (e) { toast(e.message, 5000); } }, 700);
+  const riga = (x = {}) => {
+    const d = document.createElement("div"); d.className = "k-riga"; d.dataset.fonti = (x.fonti || []).join(",");
+    d.innerHTML = `<span class="k-riga-n"></span><div class="k-riga-campi">
+      <input type="text" data-r="titolo" placeholder="Il punto della slide, come titolo" value="${esc(x.titolo || "")}">
+      <textarea data-r="punti" rows="2" placeholder="Cosa dire">${esc(x.punti || "")}</textarea>
+      <div class="k-riga-sotto"><select data-r="visivo">${Object.entries(NOMI_VISIVI).map(([k, t]) => `<option value="${k}" ${k === (x.visivo || "") ? "selected" : ""}>${t}</option>`).join("")}</select>
+      ${(x.fonti || []).length ? `<span class="muto piccolo">fonti [${x.fonti.join(", ")}]</span>` : ""}
+      <button type="button" class="btn piccolo leggero" data-r="su" title="Sposta su">↑</button><button type="button" class="btn piccolo leggero" data-r="giu" title="Sposta giù">↓</button>
+      <button type="button" class="btn piccolo leggero rosso" data-r="via" title="Togli la slide">×</button></div></div>`;
+    return d;
+  };
+  const numera = () => righe.querySelectorAll(".k-riga-n").forEach((n, i) => { n.textContent = i + 1; });
+  if (righe) {
+    (p.scaletta || []).forEach(x => righe.appendChild(riga(x))); numera();
+    righe.addEventListener("input", salvaScaletta); righe.addEventListener("change", salvaScaletta);
+    righe.addEventListener("click", e => {
+      const b = e.target.closest("[data-r=su],[data-r=giu],[data-r=via]"); if (!b) return;
+      const r = b.closest(".k-riga");
+      if (b.dataset.r === "via") r.remove();
+      else if (b.dataset.r === "su" && r.previousElementSibling) r.parentNode.insertBefore(r, r.previousElementSibling);
+      else if (b.dataset.r === "giu" && r.nextElementSibling) r.parentNode.insertBefore(r.nextElementSibling, r);
+      numera(); salvaScaletta();
+    });
+    const piu = document.getElementById("k-scaletta-piu");
+    if (piu) piu.addEventListener("click", () => { righe.appendChild(riga()); numera(); righe.lastElementChild.querySelector("input").focus(); });
+  }
+  // togliere un punto del dossier
+  sez.querySelectorAll(".k-dossier [data-via]").forEach(b => b.addEventListener("click", async () => {
+    b.closest("li").remove();
+    const resto = [...sez.querySelectorAll(".k-dossier li")].map(li => li.dataset.punto);
+    try { await api(`${urlIdea}/scaletta/salva`, { dossier: resto }); } catch (e) { toast(e.message, 5000); }
+  }));
+  const lancia = async (btn, url) => {
+    btn.disabled = true;
     await salvaSubito();
-    try { const r = await api(`${base}/scrivi`, {}); await segui(r.lavoro); } catch (er) { toast(er.message, 6000); }
-    e.target.disabled = false;
+    try { const r = await api(url, {}); await segui(r.lavoro); } catch (er) { toast(er.message, 6000); }
+    btn.disabled = false;
+  };
+  const bs = document.getElementById("k-scaletta-prepara");
+  if (bs) bs.addEventListener("click", () => {
+    if (p.scaletta && p.scaletta.length && !confirm("Claude rifà dossier e scaletta da capo: le tue correzioni alla scaletta si perdono. Procedo?")) return;
+    lancia(bs, `${urlIdea}/scaletta`);
   });
+  const bw = document.getElementById("k-scrivi");
+  if (bw) bw.addEventListener("click", () => lancia(bw, `${urlIdea}/scrivi`));
 }
 
 // ---------------------------------------------------------------- versioni
@@ -205,9 +252,9 @@ sez.querySelectorAll("[data-azione]").forEach(el => el.addEventListener("click",
     await salvaSubito();
     window.Bozze.apriProgramma(p.id, p.gancio || p.appunto || "Idea", el);
   } else if (a === "sposta") {
-    if (!confirm("Sposto il post nelle bozze? Nella settimana, al suo posto, torna il riquadro vuoto del piano.")) return;
+    if (!confirm("Tolgo il post dal calendario? Torna nelle bozze così com'è.")) return;
     await salvaSubito();
-    try { await api("/api/bozze/sposta", { settimana: D.sid, post: p.id }); location.href = `/divulgazione/post/bozze/${p.id}`; } catch (e) { toast(e.message, 5000); }
+    try { await api("/api/calendario/togli", { settimana: D.sid, post: p.id }); location.href = `/divulgazione/post/bozze/${p.id}`; } catch (e) { toast(e.message, 5000); }
   } else if (a === "variante") {
     await salvaSubito();
     try { const r = await api("/api/bozze/variante", { settimana: D.sid, post: p.id }); location.href = `/divulgazione/post/bozze/${r.post}`; } catch (e) { toast(e.message, 5000); }
@@ -223,7 +270,7 @@ sez.querySelectorAll("[data-azione]").forEach(el => el.addEventListener("click",
     catch (e) { toast(e.message, 6000); }
   } else if (a === "togli") {
     if (!confirm("Metto il post nel cestino? Resta recuperabile per 30 giorni, dalle Bozze.")) return;
-    try { await api(`${base}/togli`, {}); location.href = D.sid === "bozze" ? "/divulgazione/bozze" : `/divulgazione?s=${D.sid}`; } catch (e) { toast(e.message, 5000); }
+    try { await api(`${base}/togli`, {}); location.href = D.sid === "bozze" ? "/divulgazione/bozze" : "/divulgazione"; } catch (e) { toast(e.message, 5000); }
   }
 }));
 })();

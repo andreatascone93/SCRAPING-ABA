@@ -124,6 +124,14 @@ REGOLE = (
     "- Niente numeri di slide o di pagina nel testo («slide 3», «1/7», «nella prossima»): li gestisce la grafica.\n"
     "- Riporta solo ciò che c'è nei testi forniti: mai inventare riferimenti bibliografici, autori, numeri, "
     "percentuali o linee guida. Se un dato non c'è, non scriverlo.\n")
+
+
+def regole() -> str:
+    """La voce di Andrea (voce.py) e poi le regole di registro: in ogni prompt che scrive testi pubblicati."""
+    import voce
+    return voce.blocco_prompt() + REGOLE
+
+
 ESEMPIO = (f"\nESEMPIO DALLA PRATICA\nUna delle slide, con il titolo \"{TITOLO_ESEMPIO}\", porta un esempio concreto e "
            "breve (situazione, cosa fa l'operatore, cosa succede al comportamento), in terapia, a casa o a scuola. È "
            "illustrativo, non un dato degli studi: dillo con una formula come «Per esempio» o «Immaginiamo», senza "
@@ -165,7 +173,7 @@ RUBRICHE = {
     "scelti": {"nome": "Dalla letteratura", "fonte": "scelti", "layout": "riquadro", "esempio": True,
                "descrizione": "Uno solo diventa un post sull'articolo, più di uno una sintesi.",
                "compito": ""},
-    "procedura": {"nome": "Procedura in pillole", "fonte": "procedura", "layout": "postit", "esempio": True,
+    "procedura": {"nome": "Procedura in pillole", "fonte": "procedura", "layout": "quadretti", "esempio": True,
                   "descrizione": "Una procedura spiegata passo per passo, da un articolo della tua libreria.",
                   "compito": "trasforma la procedura descritta in una guida pratica: a cosa serve, cosa serve prima "
                              "(valutazione, prerequisiti), i passi in ordine (titoli delle slide numerati: «Passo 1…»), "
@@ -188,7 +196,7 @@ RUBRICHE = {
                "descrizione": "3-5 errori frequenti su un tema, ognuno con la versione corretta.",
                "compito": "elenca 3-5 errori frequenti su «{tema}»: una slide per errore, con il titolo che nomina "
                           "l'errore e il testo che spiega perché è un errore e come si fa correttamente."},
-    "genitori": {"nome": "Per genitori e scuola", "fonte": "tema", "layout": "postit", "esempio": True,
+    "genitori": {"nome": "Per genitori e scuola", "fonte": "tema", "layout": "matita", "esempio": True,
                  "descrizione": "Una scheda pratica da salvare: cosa fare, cosa evitare, quando chiedere aiuto.",
                  "compito": "scrivi una scheda pratica su «{tema}» per genitori e insegnanti, con un linguaggio "
                             "semplicissimo e senza gergo: cosa fare, cosa evitare, quando chiedere aiuto a un professionista."},
@@ -204,7 +212,7 @@ RUBRICHE = {
               "descrizione": "Consenso, dignità, pratica basata sull'assenso: le questioni etiche del lavoro quotidiano.",
               "compito": "affronta «{tema}»: perché è una questione etica, cosa dicono gli studi forniti, come si traduce "
                          "nel lavoro quotidiano, le domande che un professionista dovrebbe farsi."},
-    "lettura": {"nome": "Come si legge uno studio", "fonte": "tema", "layout": "postit", "esempio": False,
+    "lettura": {"nome": "Come si legge uno studio", "fonte": "tema", "layout": "grafico", "esempio": False,
                 "descrizione": "Un aspetto del metodo di ricerca spiegato a chi non fa ricerca (baseline, disegni, grafici).",
                 "compito": "spiega «{tema}», un aspetto del metodo di ricerca in analisi del comportamento, a chi non fa "
                            "ricerca, usando come esempio uno degli studi forniti."},
@@ -212,9 +220,85 @@ RUBRICHE = {
 TIPI_SLOT = {k: v["nome"] if k not in ("singolo", "scelti") else
              ("Un articolo singolo" if k == "singolo" else "Articoli che scegli tu") for k, v in RUBRICHE.items()}
 TIPI_SLOT["argomento"] = "Cosa dice la ricerca (argomento)"
-LAYOUT = ["riquadro", "quaderno", "poster", "postit"]
-# Disegni stilizzati che Claude può mettere su una slide: grafici a fasi (illustrativi) e simboli
-VISIVI = ["calo", "aumento", "alternanza", "vero", "falso", "domanda", "attenzione", "idea"]
+# Le impaginazioni. «postit» (e la vecchia «scheda») non c'è più: ad Andrea non piaceva (20/12), diventa «matita».
+LAYOUT_NOMI = {"riquadro": "Riquadro", "quaderno": "Quaderno a righe", "poster": "Poster",
+               "matita": "Carta e matita", "quadretti": "Quadretti", "margini": "Nota a margine",
+               "grafico": "Asse del grafico"}
+LAYOUT = list(LAYOUT_NOMI)
+LAYOUT_VECCHI = {"postit": "matita", "scheda": "matita"}
+
+
+def layout_di(p: dict) -> str:
+    l = LAYOUT_VECCHI.get(p.get("layout"), p.get("layout"))
+    return l if l in LAYOUT_NOMI else "riquadro"
+
+
+# Disegni stilizzati che Claude può mettere su una slide (static/carosello.js li disegna a matita). Andrea sceglie
+# in Impostazioni quali può usare (divulgazione_visivi). gruppo: grafico (illustrativo, metà slide), schema
+# (metà slide), simbolo (piccolo, accanto al titolo).
+CATALOGO_VISIVI = {
+    "calo": ("grafico", "Un comportamento cala", "grafico a fasi, baseline e intervento, con un comportamento che diminuisce"),
+    "aumento": ("grafico", "Un'abilità aumenta", "grafico a fasi: un'abilità che aumenta con l'intervento"),
+    "alternanza": ("grafico", "Disegno ABAB", "disegno ABAB: il comportamento cambia quando si introduce e si toglie l'intervento"),
+    "linee_multiple": ("grafico", "Linee di base multiple", "tre pannelli sfalsati: l'intervento entra in momenti diversi e il cambiamento lo segue"),
+    "trattamenti_alternati": ("grafico", "Trattamenti alternati", "due condizioni alternate nelle stesse sedute: una linea si stacca dall'altra"),
+    "burst": ("grafico", "Esplosione da estinzione", "in estinzione il comportamento prima aumenta (burst) e poi cala"),
+    "criterio_variabile": ("grafico", "Criterio variabile", "il criterio sale a gradini e il comportamento lo segue"),
+    "cumulativo": ("grafico", "Registro cumulativo", "registrazione cumulativa: la pendenza dice la velocità di risposta"),
+    "smerlo": ("grafico", "Intervallo fisso (smerlo)", "registro cumulativo a smerlo tipico dell'intervallo fisso: pausa dopo il rinforzo, poi accelera"),
+    "variabilita": ("grafico", "Variabilità", "risposte molto variabili prima, più stabili dopo (o il contrario se si rinforza la variabilità)"),
+    "gradiente": ("grafico", "Gradiente di generalizzazione", "curva a campana: si risponde di più agli stimoli simili a quello addestrato"),
+    "abc": ("schema", "Antecedente, comportamento, conseguenza", "tre riquadri collegati: A → B → C"),
+    "contingenza4": ("schema", "Contingenza a quattro termini", "operazione motivante e stimolo discriminativo → risposta → conseguenza"),
+    "selezione": ("schema", "Selezione per conseguenze", "un ramo di varianti: alcune rinforzate continuano, altre si interrompono"),
+    "ciclo": ("schema", "Ciclo", "frecce in cerchio: un processo che si ripete (per esempio valutazione, intervento, misura)"),
+    "confronto": ("schema", "Confronto", "due colonne affiancate a confronto (per esempio regole e contingenze)"),
+    "passi": ("schema", "Passi in ordine", "tre gradini numerati: una sequenza di passi"),
+    "bilancia": ("schema", "Bilancia", "una bilancia: costi e benefici, una scelta etica"),
+    "vero": ("simbolo", "Vero", "segno di spunta: un'affermazione corretta"),
+    "falso": ("simbolo", "Falso", "una x: un'affermazione sbagliata o un errore"),
+    "domanda": ("simbolo", "Domanda", "punto interrogativo: un dubbio aperto"),
+    "attenzione": ("simbolo", "Attenzione", "punto esclamativo: un rischio o una cautela"),
+    "idea": ("simbolo", "Idea", "lampadina: un'intuizione o un suggerimento pratico"),
+    "fumetto": ("simbolo", "Fumetto", "un fumetto: comportamento verbale, ciò che si dice"),
+    "orecchio": ("simbolo", "Orecchio", "un orecchio: l'ascoltatore, ciò che si sente"),
+    "occhio": ("simbolo", "Occhio", "un occhio: osservazione, misura diretta"),
+    "mano": ("simbolo", "Mano", "una mano: prompt fisico, aiuto"),
+    "stella": ("simbolo", "Stella", "una stella: rinforzo, token"),
+    "cronometro": ("simbolo", "Cronometro", "un cronometro: tempo, latenza, durata, intervalli"),
+    "lente": ("simbolo", "Lente", "una lente: ricerca, analisi, guardare da vicino"),
+    "libro": ("simbolo", "Libro", "un libro aperto: la letteratura, una definizione"),
+    "persone": ("simbolo", "Due persone", "due figure: relazione, operatore e persona, ascoltatore e parlante"),
+    "cuore": ("simbolo", "Cuore", "un cuore: assenso, benessere, qualità della vita"),
+    "bersaglio": ("simbolo", "Bersaglio", "un bersaglio: il comportamento target, l'obiettivo"),
+}
+VISIVI = list(CATALOGO_VISIVI)
+
+
+def visivi_attivi() -> list[str]:
+    scelti = impostazioni.leggi().get("divulgazione_visivi")
+    if not isinstance(scelti, list):
+        return list(VISIVI)
+    return [k for k in VISIVI if k in scelti]
+
+
+def _descrizione_visivi() -> str:
+    attivi = visivi_attivi()
+    if not attivi:
+        return "\"visivo\": non usarlo (Andrea non vuole disegni)}; "
+    per = {"grafico": [], "schema": [], "simbolo": []}
+    for k in attivi:
+        per[CATALOGO_VISIVI[k][0]].append(f"\"{k}\" ({CATALOGO_VISIVI[k][2]})")
+    pezzi = []
+    if per["grafico"]:
+        pezzi.append("grafici illustrativi, metà slide: " + ", ".join(per["grafico"]))
+    if per["schema"]:
+        pezzi.append("schemi, metà slide: " + ", ".join(per["schema"]))
+    if per["simbolo"]:
+        pezzi.append("simboli piccoli accanto al titolo: " + ", ".join(per["simbolo"]))
+    return ("\"visivo\": facoltativo, un disegno stilizzato a matita, in 2-3 slide al massimo, solo se aiuta a capire. "
+            + "; ".join(pezzi) + ". Un grafico solo se l'andamento è proprio quello descritto dalle fonti: è un disegno "
+            "illustrativo, non i dati dello studio. Con un grafico o uno schema il testo sta sotto le 20 parole}; ")
 
 
 def _slide_pulita(x: dict) -> dict:
@@ -712,20 +796,17 @@ def _pulisci(x, massimo: int) -> str:
     return re.sub(r"\s+", " ", str(x or "")).strip()[:massimo]
 
 
-FORMATO_USCITA = (
-    "\"idea\": l'idea centrale del carosello, una frase (non va sulle slide, serve ad Andrea per la revisione); "
-    "\"gancio\": titolo della copertina, al massimo 10 parole; "
-    "\"sottotitolo\": al massimo 18 parole, cosa si capisce leggendo il carosello; "
-    "\"slide\": da 4 a 6 oggetti {\"titolo\": una frase informativa di al massimo 9 parole, \"testo\": 25-45 "
-    "parole in 2-3 frasi complete, \"visivo\": facoltativo, un disegno stilizzato accanto al testo, in 2 slide al "
-    "massimo: \"calo\" (grafico a fasi, baseline e intervento, con un comportamento che diminuisce), \"aumento\" "
-    "(un'abilità che aumenta con l'intervento), \"alternanza\" (disegno ABAB: il comportamento cambia quando si "
-    "introduce e si toglie l'intervento), \"vero\", \"falso\", \"domanda\", \"attenzione\", \"idea\". Usa un "
-    "grafico solo se l'andamento è proprio quello descritto dalle fonti: è un disegno illustrativo, non i dati "
-    "dello studio. Il grafico occupa metà slide: lì il testo sta sotto le 20 parole}; "
-    "\"in_pratica\": al massimo 30 parole; "
-    "\"didascalia\": 90-160 parole, costruita come detto sopra, senza hashtag e con al massimo 1 emoji; "
-    "\"hashtag\": 5 hashtag pertinenti, in italiano e in inglese, senza il simbolo #.")
+def formato_uscita(max_slide: int = 6) -> str:
+    return (
+        "\"idea\": l'idea centrale del carosello, una frase (non va sulle slide, serve ad Andrea per la revisione); "
+        "\"gancio\": titolo della copertina, al massimo 10 parole; "
+        "\"sottotitolo\": al massimo 18 parole, cosa si capisce leggendo il carosello; "
+        f"\"slide\": da 4 a {max_slide} oggetti {{\"titolo\": una frase informativa di al massimo 9 parole, \"testo\": 25-45 "
+        "parole in 2-3 frasi complete, " + _descrizione_visivi() +
+        "\"in_pratica\": al massimo 30 parole; "
+        "\"didascalia\": 90-160 parole, costruita come detto sopra, senza hashtag e con al massimo 1 emoji; "
+        "\"hashtag\": 5 hashtag pertinenti, in italiano e in inglese, senza il simbolo #.")
+
 
 # Il modello per la Divulgazione: Opus, indipendente dalla velocità scelta nelle Impostazioni (lì di solito c'è
 # Sonnet, giusto per riassunti e traduzioni). Scegliere gli articoli o un tema è un lavoro più semplice.
@@ -761,19 +842,19 @@ def scrivi(c: dict, motore=None, rubrica: str = "singolo", indicazioni: str = ""
         f"Rivista: {c['rivista'] or 'non indicata'} ({c.get('anno') or 's.d.'})\n\n<documento>\n{materiale}\n</documento>\n\n"
         "FORMATO_JSON_DIVULGA_POST. Scrivi in italiano un carosello Instagram divulgativo su questo articolo per il "
         f"profilo di Andrea, analista del comportamento in formazione. Pubblico: {pref['pubblico']}. "
-        + _compito(rubrica) + REGOLE + STRUTTURA
+        + _compito(rubrica) + regole() + STRUTTURA
         + master.blocco_prompt(f"{c['titolo']} {c.get('abstract') or ''} {indicazioni}") + _indicazioni(indicazioni)
         + "\nNumeri di partecipanti e risultati solo se presenti; se lo studio ha pochi partecipanti dillo. "
         + ("Hai solo l'abstract: resta sulle informazioni dell'abstract e non inventare dettagli della procedura. "
            if solo_abstract else "")
-        + "\n\nFORMATO\nRispondi SOLO con un oggetto JSON valido con questi campi: " + FORMATO_USCITA
+        + "\n\nFORMATO\nRispondi SOLO con un oggetto JSON valido con questi campi: " + formato_uscita()
     )
     dati = _chiedi(motore, prompt, 1200, f"divulgazione · {RUBRICHE[rubrica]['nome']} · {c['titolo'][:50]}")
     return {**_testo_post(dati, motore), "basato_su": fonte}
 
 
 def _testo_post(dati: dict, motore) -> dict:
-    slide = [_slide_pulita(s) for s in dati.get("slide") or [] if isinstance(s, dict) and (s.get("titolo") or s.get("testo"))][:6]
+    slide = [_slide_pulita(s) for s in dati.get("slide") or [] if isinstance(s, dict) and (s.get("titolo") or s.get("testo"))][:8]
     if not dati.get("gancio") or not slide:
         raise ErroreMotore("altro", "Claude non ha scritto il carosello nel formato atteso: riprova.",
                            (str(dati) or "risposta vuota")[:500])
@@ -994,11 +1075,11 @@ def scrivi_gruppo(nome: str, arts: list[dict], motore=None, rubrica: str = "argo
         ("<documento>\n" + "\n\n".join(voci) + "\n</documento>\n\n" if arts else "")
         + f"FORMATO_JSON_DIVULGA_GRUPPO. Tema: «{nome}». Scrivi in italiano un carosello Instagram per il profilo di "
         f"Andrea, analista del comportamento in formazione. Pubblico: {pref['pubblico']}. " + _compito(rubrica, nome)
-        + REGOLE + STRUTTURA + "\nFONTI\n" + fonti + "\n"
+        + regole() + STRUTTURA + "\nFONTI\n" + fonti + "\n"
         + master.blocco_prompt(" ".join([nome, indicazioni, *(a["titolo"] for a in arts[:12])])) + _indicazioni(indicazioni)
         + "\nFORMATO\nRispondi SOLO con un oggetto JSON valido con: "
         "\"usati\": i numeri N degli articoli citati, in ordine di importanza (vuoto se non ne citi); "
-        "\"tema\": il tema del post, al massimo 6 parole; " + FORMATO_USCITA
+        "\"tema\": il tema del post, al massimo 6 parole; " + formato_uscita()
     )
     dati = _chiedi(motore, prompt, 1200, f"divulgazione · {RUBRICHE[rubrica]['nome']} · {nome[:50]}")
     usati = []
@@ -1500,8 +1581,8 @@ def revisiona(sid: str, pid: str, richiesta: str, avanzamento=None) -> dict:
            if n_fonti else "")
         + (" Le slide con \"bloccata\": true (numero " + ", ".join(map(str, bloccate)) + ") Andrea le ha già "
            "sistemate: restano identiche e al loro posto." if bloccate else "")
-        + REGOLE + "\nFORMATO\nRispondi SOLO con il carosello completo, come oggetto JSON valido con questi campi: "
-        + FORMATO_USCITA)
+        + regole() + "\nFORMATO\nRispondi SOLO con il carosello completo, come oggetto JSON valido con questi campi: "
+        + formato_uscita(8))
     dati = _chiedi(motore, prompt, 900, f"divulgazione · modifica · {(p.get('gancio') or '')[:50]}")
     mappa = {i: i for i in range(1, n_fonti + 1)}      # rimandi a fonti che non ci sono: tolti
     for sl in dati.get("slide") or []:
@@ -1621,6 +1702,7 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
         if not s:
             raise NonSiPuo("Settimana non trovata")
         p = _trova(s, pid)
+        prima = {k: p.get(k) for k in CAMPI_TESTO} if p.get("motore") and p.get("stato") not in VUOTI else None
         if any(k in d for k in CAMPI_TESTO):
             ult = (p.get("versioni") or [{}])[-1]
             if ult.get("tipo") != "mano" or _piu_vecchio_di(ult.get("il"), minuti=30):
@@ -1652,8 +1734,10 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
             p["colore"] = d["colore"]
         if d.get("layout") in LAYOUT:
             p["layout"] = d["layout"]
-        elif d.get("layout") == "scheda":
-            p["layout"] = "postit"
+        elif d.get("layout") in LAYOUT_VECCHI:
+            p["layout"] = LAYOUT_VECCHI[d["layout"]]
+        if "chiusura_scura" in d:            # la slide «In pratica» su fondo scuro: scelta per ogni carosello
+            p["chiusura_scura"] = bool(d["chiusura_scura"])
         if "stato" in d:
             if d["stato"] not in STATI:
                 raise NonSiPuo("Stato non valido")
@@ -1661,6 +1745,12 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
             p[d["stato"] + "_il"] = _ora()
         p["modificato"] = _ora()
         _scrivi(s)
+    if prima and any(k in d for k in CAMPI_TESTO):
+        try:
+            import voce
+            voce.registra_post(prima, {k: p.get(k) for k in CAMPI_TESTO if k in d})
+        except Exception:        # imparare lo stile non deve mai far fallire un salvataggio
+            pass
     return p
 
 
@@ -1755,22 +1845,9 @@ def salva_immagini(sid: str, pid: str, immagini: list[bytes]) -> Path:
 # --------------------------------------------------------------------------- #
 
 def prepara_se_serve(log=None) -> dict | None:
-    """Chiamato dal report giornaliero: se questa settimana non ha ancora i post, li prepara."""
-    if not preferenze()["auto"]:
-        return None
-    sid = settimana_di()
-    if leggi(sid):
-        return None
-    if not motori.qualcuno_collegato():
-        if log:
-            log.info("Divulgazione: Claude non è collegato, post della settimana rimandati")
-        return None
-    try:
-        return prepara(sid)
-    except NonSiPuo as e:
-        if log:
-            log.info("Divulgazione: %s", e)
-        return None
+    """Chiamato dal report giornaliero. Dal 20/12/2026 non fa più niente: Andrea non vuole bozze automatiche, sceglie
+    lui la linea di ogni contenuto da «Nuovo contenuto»."""
+    return None
 
 
 # --------------------------------------------------------------------------- #
@@ -1806,7 +1883,7 @@ def arricchisci(p: dict, sid: str) -> dict:
             p["rubrica_nome"] = f"{p['rubrica_nome']} · {p['serie_nome']}"
     p.setdefault("layout", RUBRICHE[p["rubrica"]]["layout"])
     if p["layout"] not in LAYOUT:
-        p["layout"] = "postit" if p["layout"] == "scheda" else "riquadro"
+        p["layout"] = layout_di(p)
     for a in p.get("articoli") or []:
         a["breve"] = citazione_breve(a)
     p["da_copiare"] = testo_da_copiare(p)
@@ -1821,7 +1898,9 @@ def crea_router(pagina, lavoro, solo_mac):
     def errore(e: Exception):
         return JSONResponse({"errore": str(e)}, status_code=400)
 
-    @r.get("/divulgazione", response_class=HTMLResponse)
+    # La vecchia pagina della settimana (piano fisso, «Prepara la settimana»): dal 20/12 la Divulgazione parte dal
+    # calendario (redazione.py). Resta raggiungibile solo per guardare le settimane passate.
+    @r.get("/divulgazione/settimana", response_class=HTMLResponse)
     def pagina_divulgazione(request: Request, s: str = "", linea: str = ""):
         sid = s if _valido(s) else settimana_di()
         sett = leggi(sid)

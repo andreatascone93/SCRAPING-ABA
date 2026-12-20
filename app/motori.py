@@ -529,6 +529,29 @@ class Simulato:
                                 "descrizione": "Descrizione di prova.", "parole_chiave": ["ABA", "prova"]})
                     + "\n---TESTO---\n# Titolo da togliere\n\nApertura di prova." + cita + "\n\n" + sezioni
                     + "\n\n## Un esempio dalla pratica\n\nCaso composto.\n\nQuale criterio è più difendibile?")
+        if "FORMATO_JSON_DIVULGA_SCALETTA" in prompt:
+            import re
+            numeri = [int(x) for x in re.findall(r"^N: (\d+)", prompt, re.MULTILINE)] or [1]
+            return json.dumps({
+                "idea": "Idea di prova", "gancio": "Cosa cambia davvero?",
+                "dossier": [{"punto": "Definizione di prova.", "tipo": "definizione", "fonti": numeri[:1]},
+                            {"punto": "Un dato di prova.", "tipo": "dato", "fonti": numeri[-1:]}],
+                "scaletta": [{"titolo": "La definizione", "punti": "Cosa è e cosa non è.", "fonti": numeri[:1]},
+                             {"titolo": "Il dato", "punti": "Cosa dice lo studio.", "fonti": numeri[-1:], "visivo": "calo"},
+                             {"titolo": "Un esempio dalla pratica", "punti": "Caso composto.", "fonti": []},
+                             {"titolo": "I limiti", "punti": "Pochi partecipanti.", "fonti": []}],
+                "da_verificare": ["Un numero da controllare"]})
+        if "FORMATO_JSON_DIVULGA_DALLA_SCALETTA" in prompt:
+            import re
+            numeri = [int(x) for x in re.findall(r"^N: (\d+)", prompt, re.MULTILINE)]
+            cita = f" [{numeri[-1]}]" if numeri else ""
+            return json.dumps({
+                "usati": numeri[-1:], "gancio": "Cosa cambia davvero?", "sottotitolo": "Dalla scaletta.",
+                "slide": [{"titolo": "La definizione", "testo": "Testo di prova." + cita},
+                          {"titolo": "Il dato", "testo": "Testo di prova sul dato."},
+                          {"titolo": "Un esempio dalla pratica", "testo": "Caso composto."},
+                          {"titolo": "I limiti", "testo": "Pochi partecipanti."}],
+                "in_pratica": "Messaggio di prova.", "didascalia": "Didascalia di prova.", "hashtag": ["ABA"]})
         if "FORMATO_JSON_DIVULGA_SERIE" in prompt:
             return json.dumps({"episodi": ["Mand (richiesta)", "Tatto (tact)", "Ecoico", "Intraverbale"],
                                "descrizione": "Gli operanti verbali di Skinner, uno alla volta."})

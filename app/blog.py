@@ -239,7 +239,7 @@ def scrivi_da_post(sid: str, pid: str, avanzamento=None) -> dict:
         "«## …» brevi; elenchi solo quando servono davvero. Una sezione «## Un esempio dalla pratica» con un caso "
         "composto, dichiarato come illustrativo e non riconducibile a persone reali, senza nomi né età precise o luoghi. "
         "Chiudi con una domanda aperta e impersonale che inviti studenti e professionisti al confronto. "
-        + dv.REGOLE + citazioni
+        + dv.regole() + citazioni
         + "Rispondi così: prima un oggetto JSON valido con \"titolo\" (al massimo 12 parole, diverso dalla copertina "
         "del carosello), \"sottotitolo\" (al massimo 30 parole), \"descrizione\" (al massimo 155 caratteri, per i motori "
         "di ricerca), \"parole_chiave\" (da 3 a 6); poi una riga che contiene solo " + SEGNO + " e sotto l'articolo in "
