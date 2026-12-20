@@ -1,0 +1,7 @@
+{# Le quattro schede della Divulgazione (20/12/2026): calendario, bozze, nuovo contenuto, impostazioni #}
+<nav class="dv-schede" aria-label="Divulgazione">
+  <a href="/divulgazione" class="{{ 'acceso' if scheda == 'calendario' }}">{{ icon('calendario') }}Calendario</a>
+  <a href="/divulgazione/bozze" class="{{ 'acceso' if scheda == 'bozze' }}">{{ icon('cartella') }}Bozze{% if n_bozze %} <span class="dv-conta">{{ n_bozze }}</span>{% endif %}</a>
+  <a href="/divulgazione/nuovo" class="{{ 'acceso' if scheda == 'nuovo' }}">{{ icon('piu') }}Nuovo contenuto</a>
+  <a href="/divulgazione/impostazioni" class="{{ 'acceso' if scheda == 'impostazioni' }}">{{ icon('ingranaggio') }}Stile e impostazioni</a>
+</nav>

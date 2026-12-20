@@ -2,11 +2,11 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}{{ p.gancio or 'Idea' }} · Banco del post · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=20">
+<link rel="stylesheet" href="/static/divulgazione.css?v=22">
 <div class="pagina divulga banco d-post" data-pid="{{ p.id }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
   <div class="intestazione">
     <div class="titoli">
-      <div class="sopratitolo">{% if sid == 'bozze' %}<a href="/divulgazione/bozze">Bozze</a>{% else %}<a href="/divulgazione?s={{ sid }}#{{ p.id }}">Settimana {{ etichetta }}</a>{% endif %} · Banco del post</div>
+      <div class="sopratitolo">{% if sid == 'bozze' %}<a href="/divulgazione/bozze">Bozze</a>{% else %}<a href="/divulgazione?s={{ sid }}">Calendario</a>{% endif %} · Banco del post</div>
       <h1 class="k-titolo">{{ p.gancio or p.appunto or p.argomento or 'Idea senza titolo' }}</h1>
       <div class="d-etichette">
         <span class="badge b-neutro">{{ dove }}</span>
@@ -24,17 +24,17 @@
 
   <div class="d-azioni k-azioni">
     {% if p.stato == 'bozza' %}
-    <button type="button" class="btn primario" data-azione="approva">{{ icon('spunta') }}{{ 'Segna come pronto' if sid == 'bozze' else 'Approva' }}</button>
+    <button type="button" class="btn primario" data-azione="approva">{{ icon('spunta') }}Approva</button>
     {% elif p.stato == 'approvato' %}
     {% if sid != 'bozze' %}<button type="button" class="btn primario" data-azione="pubblicato">{{ icon('spunta') }}Segna come pubblicato</button>{% endif %}
     <button type="button" class="btn leggero" data-azione="bozza">Torna da rivedere</button>
     {% elif p.stato == 'pubblicato' %}
     <button type="button" class="btn leggero" data-azione="approva">Segna come non pubblicato</button>
     {% endif %}
-    {% if sid == 'bozze' %}
-    <button type="button" class="btn" data-azione="programma">{{ icon('calendario') }}Programma</button>
-    {% elif p.stato != 'pubblicato' %}
-    <button type="button" class="btn" data-azione="sposta">{{ icon('cartella') }}Sposta nelle bozze</button>
+    {% if sid == 'bozze' and p.stato == 'approvato' %}
+    <button type="button" class="btn primario" data-azione="programma">{{ icon('calendario') }}Metti in calendario</button>
+    {% elif sid != 'bozze' and p.stato != 'pubblicato' %}
+    <button type="button" class="btn" data-azione="sposta">{{ icon('cartella') }}Togli dal calendario</button>
     {% endif %}
     {% if p.stato != 'idea' %}
     <button type="button" class="btn" data-azione="variante">{{ icon('copia') }}Crea una variante</button>
@@ -90,15 +90,50 @@
       <section class="riquadro k-blocco k-idea-editor">
         <h2>Ancora da scrivere</h2>
         <div class="b-nuova-campi">
-          <label class="d-campo">Rubrica
-            <select data-idea="rubrica">{% for k, r in rubriche.items() %}<option value="{{ k }}" {{ 'selected' if k == p.rubrica }}>{{ r.nome }}</option>{% endfor %}</select></label>
+          <label class="d-campo">Formato
+            <select data-idea="rubrica">{% for k, r in rubriche.items() if k != 'scelti' or k == p.rubrica %}<option value="{{ k }}" {{ 'selected' if k == p.rubrica }}>{{ r.nome }}</option>{% endfor %}</select></label>
           <label class="d-campo">Tema<input type="text" data-idea="argomento" value="{{ p.argomento or '' }}" placeholder="Per esempio «estinzione»"></label>
         </div>
-        <div class="etichetta">Articoli della libreria</div>
+        <label class="d-campo">Annotazioni da considerare
+          <textarea data-idea="annotazioni" rows="3" placeholder="Dubbi, esempi dalla pratica, collegamenti">{{ p.annotazioni or '' }}</textarea></label>
+        <div class="k-opzioni">
+          <label class="spunta"><input type="checkbox" data-idea="usa_note" {{ 'checked' if p.usa_note is not defined or p.usa_note }}><span>Usa le mie note del taccuino</span></label>
+          <label class="d-campo">Slide di contenuto
+            <select data-idea="n_slide"><option value="0">Decide Claude</option>{% for n in range(4, 9) %}<option value="{{ n }}" {{ 'selected' if p.n_slide == n }}>{{ n }}</option>{% endfor %}</select></label>
+        </div>
+        <div class="etichetta">Articoli da citare</div>
         <div class="b-articoli" id="k-articoli"></div>
-        <div class="d-scegli-tasti"><button type="button" class="btn primario" id="k-scrivi">{{ icon('scintilla') }}Scrivi con Claude</button>
-          <span class="muto piccolo">Opus legge gli articoli scelti (o sceglie lui, secondo la rubrica) e scrive il carosello: un paio di minuti.</span></div>
       </section>
+
+      <section class="riquadro k-blocco">
+        <h2>Scaletta{% if p.scaletta %} · {{ p.scaletta|length }} slide{% endif %}</h2>
+        {% if p.scaletta %}
+          {% if p.scaletta_idea %}<label class="d-campo">L'idea centrale<input type="text" data-idea="scaletta_idea" value="{{ p.scaletta_idea }}"></label>{% endif %}
+          {% if p.scaletta_gancio %}<div class="muto piccolo">Copertina proposta: «{{ p.scaletta_gancio }}»</div>{% endif %}
+          <div class="muto piccolo">Correggi titoli e punti, cambia l'ordine, togli o aggiungi slide: Claude scriverà seguendo questa scaletta. Si salva da sola.</div>
+          <div id="k-scaletta" class="k-scaletta"></div>
+          <button type="button" class="btn piccolo leggero" id="k-scaletta-piu">{{ icon('piu') }}Aggiungi una slide</button>
+          <div class="d-scegli-tasti">
+            <button type="button" class="btn primario" id="k-scrivi">{{ icon('scintilla') }}Scrivi il carosello dalla scaletta</button>
+            <button type="button" class="btn leggero" id="k-scaletta-prepara">Rifai dossier e scaletta</button>
+          </div>
+        {% else %}
+          <div class="muto piccolo">Claude legge le fonti, tiene solo quello che serve (il dossier) e ti propone una scaletta da correggere prima di scrivere.</div>
+          <div class="d-scegli-tasti">
+            <button type="button" class="btn primario" id="k-scaletta-prepara">{{ icon('scintilla') }}Prepara dossier e scaletta</button>
+            <button type="button" class="btn" id="k-scrivi">Scrivi subito il carosello</button>
+          </div>
+        {% endif %}
+      </section>
+      {% if p.dossier %}
+      <details class="riquadro k-blocco k-dossier" open>
+        <summary><h2>Dossier · {{ p.dossier|length }} punti</h2></summary>
+        <div class="muto piccolo">Quello che Claude ha tenuto delle fonti: è l'unico materiale che userà. Togli i punti che non vuoi.</div>
+        <ul>{% for x in p.dossier %}<li data-punto="{{ x.punto }}"><span class="badge b-neutro">{{ x.tipo }}</span> {{ x.punto }}{% if x.fonti %} <span class="muto">[{{ x.fonti|join(', ') }}]</span>{% endif %} <button type="button" class="b-rit-via" data-via title="Togli" aria-label="Togli">×</button></li>{% endfor %}</ul>
+        {% if p.fonti_scaletta %}<div class="etichetta">Le fonti</div><ol class="k-elenco">{% for a in p.fonti_scaletta %}<li>{{ a.titolo }} <span class="muto">· {{ (a.autori or [])[:1]|join('') }}{{ ' et al.' if (a.autori or [])|length > 1 }} {{ a.anno or '' }}</span></li>{% endfor %}</ol>{% endif %}
+        {% if p.da_verificare %}<div class="etichetta">Da verificare</div><ul class="k-storia">{% for x in p.da_verificare %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      </details>
+      {% endif %}
       {% else %}
       <div id="k-voci" class="k-voci"></div>
       <div class="k-sotto">
@@ -122,8 +157,9 @@
           {% for c in colori %}<button type="button" class="d-colore {{ 'acceso' if c == p.colore }}" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
         </div>
         <div class="d-layout" role="radiogroup" aria-label="Impaginazione">
-          {% for l in layout %}<button type="button" class="d-lay {{ 'acceso' if l == p.layout }}" data-layout="{{ l }}">{{ {'riquadro': 'Riquadro', 'quaderno': 'Quaderno', 'poster': 'Poster', 'postit': 'Post-it'}[l] }}</button>{% endfor %}
+          {% for l in layout %}<button type="button" class="d-lay {{ 'acceso' if l == p.layout }}" data-layout="{{ l }}">{{ layout_nomi[l] }}</button>{% endfor %}
         </div>
+        <label class="spunta k-scura"><input type="checkbox" id="k-scura" {{ 'checked' if p.chiusura_scura }}><span>Slide finale («In pratica») su fondo scuro</span></label>
       </section>
       <section class="riquadro k-blocco">
         <h2>Chiedi a Claude</h2>
@@ -151,7 +187,7 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=1"></script>
-<script src="/static/bozze.js?v=1"></script>
-<script src="/static/banco.js?v=1"></script>
+<script src="/static/carosello.js?v=2"></script>
+<script src="/static/bozze.js?v=2"></script>
+<script src="/static/banco.js?v=2"></script>
 {% endblock %}

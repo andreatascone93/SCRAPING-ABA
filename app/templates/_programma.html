@@ -1,12 +1,10 @@
-{# Il riquadro «Programma» delle bozze e del banco del post (bozze.js) #}
-<div class="b-pop riquadro nascosto" id="b-pop" role="dialog" aria-label="Programma">
-  <div class="b-pop-testa"><b id="b-pop-titolo">Programma</b><button type="button" class="b-pop-chiudi" aria-label="Chiudi">×</button></div>
-  <select id="b-pop-settimana" aria-label="Settimana"></select>
-  <div id="b-pop-posti" class="b-posti"></div>
-  <div class="b-pop-piu">
-    <span>Oppure in più, fuori piano:</span>
-    <select id="b-pop-giorno" aria-label="Giorno"><option value="">senza giorno</option>{% for g in ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'] %}<option value="{{ loop.index0 }}">{{ g }}</option>{% endfor %}</select>
-    <button type="button" class="btn piccolo" id="b-pop-aggiungi">Aggiungi</button>
+{# «Metti in calendario» delle bozze e del banco del post (bozze.js): giorno e ora di uscita #}
+<div class="b-pop riquadro nascosto" id="b-pop" role="dialog" aria-label="Metti in calendario">
+  <div class="b-pop-testa"><b id="b-pop-titolo">Metti in calendario</b><button type="button" class="b-pop-chiudi" aria-label="Chiudi">×</button></div>
+  <div class="cal-pop-campi">
+    <label class="d-campo">Giorno<input type="date" id="b-pop-data"></label>
+    <label class="d-campo">Ora (facoltativa)<input type="time" id="b-pop-ora" step="300"></label>
   </div>
-  <div class="muto piccolo">Al posto di un post già scritto: quello torna nelle bozze. Il N° della rubrica il post lo prende qui.</div>
+  <button type="button" class="btn piccolo primario" id="b-pop-metti">Metti in calendario</button>
+  <div class="muto piccolo">Solo i post approvati. Dal calendario lo sposti o lo togli quando vuoi; il N° della rubrica lo prende qui.</div>
 </div>

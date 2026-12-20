@@ -44,55 +44,34 @@ function sceltaArticoli(box, iniziali, cambia) {
   return () => [...scelti.keys()];
 }
 
-// ---------------------------------------------------------------- «Programma»: in quale giorno esce
+// ---------------------------------------------------------------- «Metti in calendario»: giorno e ora di uscita
 const pop = document.getElementById("b-pop");
-let settimane = null, daProgrammare = null;
-async function apriProgramma(pid, titolo, vicino) {
+let daProgrammare = null;
+function apriProgramma(pid, titolo, vicino) {
   daProgrammare = pid;
-  pop.querySelector("#b-pop-titolo").textContent = `Programma «${(titolo || "").slice(0, 50)}»`;
+  pop.querySelector("#b-pop-titolo").textContent = `Quando esce «${(titolo || "").slice(0, 44)}»?`;
   pop.classList.remove("nascosto");
   const r = vicino ? vicino.getBoundingClientRect() : null;
-  const larg = Math.min(380, window.innerWidth - 24);
+  const larg = Math.min(340, window.innerWidth - 24);
   pop.style.width = larg + "px";
   pop.style.left = Math.max(12, Math.min(window.innerWidth - larg - 12, r ? r.left : (window.innerWidth - larg) / 2)) + "px";
-  pop.style.top = Math.max(12, Math.min(window.innerHeight - 440, r ? r.bottom + 8 : 120)) + "px";
-  const sel = pop.querySelector("#b-pop-settimana"), posti = pop.querySelector("#b-pop-posti");
-  if (!settimane) {
-    posti.innerHTML = `<div class="muto piccolo">Carico le settimane…</div>`;
-    try { settimane = (await api("/api/bozze/settimane", undefined, "GET")).settimane; }
-    catch (e) { toast(e.message, 5000); return; }
-    sel.innerHTML = settimane.map((w, k) => `<option value="${k}">${k === 0 ? "Questa settimana" : k === 1 ? "La prossima" : "Settimana"} · ${esc(w.etichetta)}${w.preparata ? "" : " (da preparare)"}</option>`).join("");
-  }
-  mostraPosti();
-}
-function mostraPosti() {
-  const w = settimane[+pop.querySelector("#b-pop-settimana").value], posti = pop.querySelector("#b-pop-posti");
-  posti.innerHTML = w.posti.length ? w.posti.map((x, i) => `
-    <div class="b-posto ${x.vuoto ? "libero" : ""}">
-      <span><b>${esc(x.quando)}</b> · ${esc(x.testo)}</span>
-      ${x.pubblicato ? `<span class="muto piccolo">pubblicato</span>`
-        : `<button type="button" class="btn piccolo ${x.vuoto ? "" : "leggero"}" data-i="${i}">${x.vuoto ? "Metti qui" : "Al suo posto"}</button>`}
-    </div>`).join("") : `<div class="muto piccolo">Il piano di questa settimana è vuoto: aggiungilo fuori piano.</div>`;
-}
-async function programma(corpo) {
-  const w = settimane[+pop.querySelector("#b-pop-settimana").value];
-  try {
-    const r = await api("/api/bozze/programma", { post: daProgrammare, settimana: w.id, ...corpo });
-    toast(`Programmato nella settimana ${w.etichetta}`, 3000);
-    setTimeout(() => { location.href = `/divulgazione?s=${r.settimana}#${r.post}`; }, 500);
-  } catch (e) { toast(e.message, 6000); }
+  pop.style.top = Math.max(12, Math.min(window.innerHeight - 280, r ? r.bottom + 8 : 120)) + "px";
+  const d = pop.querySelector("#b-pop-data");
+  if (!d.value) { const t = new Date(); t.setDate(t.getDate() + 1); d.value = t.toISOString().slice(0, 10); }
+  d.focus();
 }
 if (pop) {
-  pop.querySelector("#b-pop-settimana").addEventListener("change", mostraPosti);
   pop.querySelector(".b-pop-chiudi").addEventListener("click", () => pop.classList.add("nascosto"));
-  pop.querySelector("#b-pop-posti").addEventListener("click", e => {
-    const b = e.target.closest("button[data-i]"); if (!b) return;
-    const w = settimane[+pop.querySelector("#b-pop-settimana").value], x = w.posti[+b.dataset.i];
-    if (!x.vuoto && !confirm(`Al posto di «${x.testo}»? Quel post torna nelle bozze, com'è adesso.`)) return;
-    b.disabled = true;
-    programma(x.id ? { al_posto_di: x.id } : { slot: x.slot });
+  pop.querySelector("#b-pop-metti").addEventListener("click", async e => {
+    const data = pop.querySelector("#b-pop-data").value;
+    if (!data) return toast("Scegli il giorno");
+    e.target.disabled = true;
+    try {
+      const r = await api("/api/calendario/metti", { post: daProgrammare, data, ora: pop.querySelector("#b-pop-ora").value });
+      toast("Messo in calendario", 2500);
+      setTimeout(() => { location.href = `/divulgazione?m=${r.data.slice(0, 7)}`; }, 400);
+    } catch (er) { toast(er.message, 6000); e.target.disabled = false; }
   });
-  pop.querySelector("#b-pop-aggiungi").addEventListener("click", () => programma({ giorno: pop.querySelector("#b-pop-giorno").value }));
   document.addEventListener("keydown", e => { if (e.key === "Escape") pop.classList.add("nascosto"); });
 }
 

@@ -48,8 +48,8 @@ class Blog(unittest.TestCase):
         b = self.scrivi(letto)
         self.assertEqual(a["id"], b["id"])
         self.assertEqual(len(blog.elenco()), 1)
-        # la Divulgazione mostra il collegamento
-        self.assertIn(f"/blog/{a['id']}", self.c.get("/divulgazione").text)
+        # il banco del post mostra il collegamento
+        self.assertIn(f"/blog/{a['id']}", self.c.get(f"/divulgazione/post/{s['id']}/{letto['id']}").text)
         # pagine dell'app
         self.assertIn("Un approfondimento di prova", self.c.get("/blog").text)
         self.assertIn("Approva per il sito", self.c.get(f"/blog/{a['id']}").text)
