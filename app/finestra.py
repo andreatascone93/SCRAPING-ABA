@@ -19,11 +19,19 @@ import server  # noqa: E402
 URL = f"http://127.0.0.1:{server.PORTA}/"
 
 
-def gia_attivo() -> bool:
+def gia_attivo(attesa: float = 1) -> bool:
     try:
-        return requests.get(URL + "api/stato", timeout=1).json().get("app") == "ABA Libreria"
+        return requests.get(URL + "api/stato", timeout=attesa).json().get("app") == "ABA Libreria"
     except Exception:
         return False
+
+
+def porta_occupata() -> bool:
+    """La porta dell'app è già presa (di solito dall'app tenuta accesa in sottofondo, magari un po' lenta)."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", server.PORTA)) == 0
 
 
 def icona_dock() -> None:
@@ -70,12 +78,14 @@ def chiedi_prima_di_chiudere(finestra) -> None:
 
 
 def main() -> None:
-    if not gia_attivo():
+    # Se l'app è già accesa in sottofondo uso quella, anche quando il Mac è carico e risponde lenta:
+    # prima la finestra provava ad avviarne una seconda, si scontrava con la prima e restava ferma
+    # fino a due minuti senza mostrare nulla.
+    if not gia_attivo(attesa=5) and not porta_occupata():
         threading.Thread(target=server.avvia, daemon=True).start()
-        for _ in range(100):
-            if gia_attivo():
-                break
-            time.sleep(0.1)
+        fine = time.monotonic() + 15
+        while time.monotonic() < fine and not gia_attivo():
+            time.sleep(0.2)
     finestra = webview.create_window("Postilla", URL, width=1380, height=900, min_size=(960, 640),
                                      background_color="#f6f5f2", text_select=True, localization=ITALIANO)
     threading.Thread(target=chiedi_prima_di_chiudere, args=(finestra,), daemon=True).start()
