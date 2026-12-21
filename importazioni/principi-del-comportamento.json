@@ -1,0 +1,1135 @@
+{
+ "serie": {
+  "nome": "Principi del comportamento",
+  "rubrica": "glossario",
+  "descrizione": "I principi del comportamento, uno alla volta: approcci di lettura, condizionamento rispondente e operante, selezionismo, regole e contingenze.",
+  "episodi": [
+   "Che cos'è il comportamento",
+   "Selezionismo e variazione",
+   "Comportamentismo metodologico",
+   "Processi inferiti",
+   "Comportamentismo radicale",
+   "Le quattro branche",
+   "Atteggiamenti della scienza",
+   "Le sette dimensioni",
+   "Condizionamento rispondente",
+   "Condizionamento operante",
+   "Selezionismo",
+   "Regole e contingenze"
+  ]
+ },
+ "post": [
+  {
+   "importato": "principi-comportamento-1",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "lilla",
+   "perche": "Serie «Principi del comportamento», episodio 1: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 3,
+   "episodio": 2,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Comportamentismo metodologico",
+    "parole": [],
+    "nome": "Comportamentismo metodologico"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Psychology as the behaviorist views it",
+     "autori": [
+      "J. B. Watson"
+     ],
+     "anno": 1913,
+     "rivista": "Psychological Review",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Learning and complex behavior",
+     "autori": [
+      "J. W. Donahoe",
+      "D. C. Palmer"
+     ],
+     "anno": 2004,
+     "rivista": "Learning and Complex Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "The operational analysis of psychological terms",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1945,
+     "rivista": "Psychological Review",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "About behaviorism",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1974,
+     "rivista": "About Behaviorism",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Comportamentismo metodologico",
+    "autori": [],
+    "anno": "1913–2004",
+    "rivista": "4 studi"
+   },
+   "idea": "Il comportamentismo metodologico limita la scienza a ciò che più osservatori misurano: guadagna rigore, ma lascia fuori i comportamenti non osservabili.",
+   "gancio": "Comportamentismo metodologico: studiare solo ciò che si osserva",
+   "sottotitolo": "Da dove nasce, cosa ha guadagnato in rigore e cosa ha lasciato fuori dalla scienza.",
+   "slide": [
+    {
+     "titolo": "Il comportamentismo metodologico limita la scienza all'osservabile",
+     "testo": "Nei primi decenni del Novecento molti psicologi seguono Watson (1913): l'oggetto della psicologia è il comportamento osservabile, non la coscienza. Donahoe e Palmer (2004) ne riassumono la regola: una scienza del comportamento dovrebbe limitarsi a cercare relazioni funzionali tra eventi ambientali e comportamenti osservati."
+    },
+    {
+     "titolo": "Il criterio è l'accordo tra più osservatori",
+     "testo": "Ciò che entra nella scienza è ciò che più persone possono osservare e misurare. Pensieri, immagini e sensazioni, accessibili a una sola persona, restano fuori dall'analisi. Skinner (1945; 1974) contesta proprio questo punto: un evento percepito da un solo osservatore non è, per questo, di natura diversa."
+    },
+    {
+     "titolo": "Escludere gli eventi interni non significa negarli",
+     "testo": "Il comportamentismo metodologico non afferma che la mente non esiste: sceglie di non usare ciò che non si può verificare pubblicamente. È una scelta di metodo, non una tesi sulla natura umana. E non coincide con l'analisi del comportamento: la sua filosofia è il comportamentismo radicale, che su questo punto prende un'altra strada.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Watson (1913): la psicologia come scienza naturale oggettiva",
+     "testo": "In «Psychology as the behaviorist views it» Watson propone una psicologia sperimentale e oggettiva, con lo scopo di prevedere e controllare il comportamento. L'introspezione viene abbandonata come metodo, e non si traccia una linea netta tra lo studio dell'uomo e quello degli altri animali."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Immaginiamo una persona con paura dei cani. Il clinico mostra la foto di un cane e osserva se resta seduta o chiede di interrompere; poi passa ai video, o torna indietro se compaiono richieste di fermarsi. Ogni passo dipende da ciò che si osserva. Ciò che la persona immagina o si dice durante la seduta non entra nell'analisi.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Il rigore del metodo ha un costo per i comportamenti complessi",
+     "testo": "Molti comportamenti osservabili sono mediati da comportamenti che un osservatore esterno non vede: ricordare, contare a mente, descriversi una situazione. Donahoe e Palmer (2004) lo indicano tra i problemi centrali nell'analisi dei comportamenti complessi. Escluderli del tutto lascia spiegazioni incomplete, o le consegna ad altre teorie.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Quando un'analisi si ferma all'osservabile, conviene chiedersi se è una scelta di misura o una tesi sulla persona: confondere le due cose è un errore frequente.",
+   "didascalia": "Comportamentismo metodologico: studiare solo ciò che si osserva.\n\nTerzo episodio della serie sui principi del comportamento, dopo la definizione di comportamento e il selezionismo. Si parte dal comportamentismo metodologico, la posizione nata con Watson (1913): una psicologia oggettiva, che lavora solo su ciò che più osservatori possono vedere e misurare.\n\nIl guadagno in rigore è stato enorme. Il prezzo è altrettanto chiaro: pensare, ricordare, descriversi restano fuori dall'analisi, ed è proprio da qui che Skinner costruirà il comportamentismo radicale.\n\nQuanto della pratica clinica di oggi è ancora, di fatto, comportamentismo metodologico? 📚",
+   "hashtag": [
+    "comportamentismo",
+    "principidelcomportamento",
+    "storiadellapsicologia",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "principi-comportamento-2",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "pesca",
+   "perche": "Serie «Principi del comportamento», episodio 2: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 4,
+   "episodio": 3,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Processi inferiti",
+    "parole": [],
+    "nome": "Processi inferiti"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Learning and complex behavior",
+     "autori": [
+      "J. W. Donahoe",
+      "D. C. Palmer"
+     ],
+     "anno": 2004,
+     "rivista": "Learning and Complex Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1037/h0054367",
+     "titolo": "Are theories of learning necessary?",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1950,
+     "rivista": "Psychological Review",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Applied behavior analysis (3rd ed.)",
+     "autori": [
+      "J. O. Cooper",
+      "T. E. Heron",
+      "W. L. Heward"
+     ],
+     "anno": 2020,
+     "rivista": "Applied Behavior Analysis",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Processi inferiti",
+    "autori": [],
+    "anno": "1950–2020",
+    "rivista": "3 studi"
+   },
+   "idea": "I processi inferiti si ricavano dal comportamento che dovrebbero spiegare: da qui il ragionamento circolare, che nella pratica ferma la ricerca delle variabili.",
+   "gancio": "Processi inferiti: quando la spiegazione gira in tondo",
+   "sottotitolo": "Cosa sono i processi inferiti, perché portano al ragionamento circolare e cosa propone l'analisi del comportamento.",
+   "slide": [
+    {
+     "titolo": "Un processo inferito si ricava dal comportamento che dovrebbe spiegare",
+     "testo": "Nell'approccio dei processi inferiti si osserva una relazione tra ambiente e comportamento e si ipotizza una struttura interna che la produce. Donahoe e Palmer (2004) sottolineano il punto critico: questi processi non sono osservati a nessun livello di analisi, nemmeno fisiologico. Restano metafore la cui esistenza fisica non è dimostrata."
+    },
+    {
+     "titolo": "L'esempio classico: due memorie per due tipi di errore",
+     "testo": "Con lettere mostrate per tempi brevissimi, gli errori sono lettere visivamente simili (una B ricordata come R); con tempi più lunghi, lettere dal suono simile (una T ricordata come D). Da qui si inferiscono una memoria sensoriale e una memoria a breve termine. Il dato è la relazione tra tempo e tipo di errore; le due memorie sono aggiunte."
+    },
+    {
+     "titolo": "Ripetere un esperimento non dimostra che il processo esista",
+     "testo": "Se esperimenti simili danno risultati simili, si dimostra che il dato è affidabile, non che la struttura inferita sia valida. Se i risultati cambiano, spesso si inferisce un nuovo processo e il ciclo riparte. Donahoe e Palmer (2004) descrivono proprio questa sequenza come il limite della ricerca basata su processi inferiti.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Skinner (1950) mette in dubbio la necessità delle teorie",
+     "testo": "In «Are theories of learning necessary?» Skinner critica le spiegazioni che ricorrono a eventi che accadono altrove, a un altro livello di osservazione e descritti in termini diversi. Propone di studiare direttamente il tasso di risposta e le variabili che lo modificano, e mostra che molti fenomeni si descrivono senza strutture ipotetiche."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "«Si alza dal banco ogni trenta secondi perché è iperattivo.» E come si sa che è iperattivo? «Perché si alza ogni trenta secondi.» L'etichetta descrive, ma non spiega. Un'ipotesi verificabile è diversa: sono quattro ore che non può muoversi, e dopo una pausa attiva le alzate diminuiscono. Questa si può mettere alla prova.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Un'etichetta circolare può chiudere la ricerca delle cause",
+     "testo": "Una diagnosi è utile per descrivere e comunicare. Il rischio nasce quando diventa la causa: «lo fa perché è autistico» non indica nulla da cambiare nell'ambiente. Cooper, Heron e Heward (2020) parlano di finzioni esplicative. Il costo ricade sulla persona, se l'analisi delle variabili si ferma all'etichetta.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Davanti a una spiegazione, una domanda aiuta: come si saprebbe che è vera, senza osservare di nuovo il comportamento che dovrebbe spiegare?",
+   "didascalia": "Processi inferiti: quando la spiegazione gira in tondo.\n\nQuarto episodio sui principi del comportamento. L'approccio dei processi inferiti riconosce che molti comportamenti dipendono da eventi non osservabili, e li spiega con strutture ipotetiche: memorie, tratti, stati interni. Il problema, secondo Donahoe e Palmer (2004), è che queste strutture si ricavano dallo stesso comportamento che dovrebbero spiegare.\n\nDa qui il ragionamento circolare, che nella pratica ha una forma familiare: «si alza dal banco perché è iperattivo». La descrizione diventa causa, e la ricerca delle variabili ambientali si ferma.\n\nNelle relazioni cliniche, quante spiegazioni reggerebbero alla domanda «come si sa, se non da quel comportamento»?",
+   "hashtag": [
+    "ragionamentocircolare",
+    "processiinferiti",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "principi-comportamento-3",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "menta",
+   "perche": "Serie «Principi del comportamento», episodio 3: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 5,
+   "episodio": 4,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Comportamentismo radicale",
+    "parole": [],
+    "nome": "Comportamentismo radicale"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "About behaviorism",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1974,
+     "rivista": "About Behaviorism",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Applied behavior analysis (3rd ed.)",
+     "autori": [
+      "J. O. Cooper",
+      "T. E. Heron",
+      "W. L. Heward"
+     ],
+     "anno": 2020,
+     "rivista": "Applied Behavior Analysis",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392250",
+     "titolo": "Consideration of private events is required in a comprehensive science of behavior",
+     "autori": [
+      "D. C. Palmer"
+     ],
+     "anno": 2011,
+     "rivista": "The Behavior Analyst",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "The operational analysis of psychological terms",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1945,
+     "rivista": "Psychological Review",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Comportamentismo radicale",
+    "autori": [],
+    "anno": "1945–2020",
+    "rivista": "4 studi"
+   },
+   "idea": "Il comportamentismo radicale include gli eventi privati come comportamento, ma non li usa come cause iniziali: anche un pensiero ha una storia da spiegare.",
+   "gancio": "Comportamentismo radicale: anche pensare è comportamento",
+   "sottotitolo": "Perché radicale significa «alla radice», che posto hanno gli eventi privati e cosa cambia nelle spiegazioni.",
+   "slide": [
+    {
+     "titolo": "Il comportamentismo radicale è la filosofia dell'analisi del comportamento",
+     "testo": "Non è una tecnica né un metodo di ricerca: è la filosofia della scienza su cui poggia l'analisi del comportamento. «Radicale» rimanda alla radice: una scienza naturale del comportamento, senza finzioni mentali. Skinner (1974) la lega a una domanda precisa: cosa c'è dentro la pelle, e come lo si può conoscere."
+    },
+    {
+     "titolo": "Gli eventi privati sono comportamento, solo meno accessibile",
+     "testo": "Cooper, Heron e Heward (2020) riassumono tre assunti: pensieri e sensazioni sono comportamenti; si distinguono da quelli pubblici solo perché un osservatore esterno non può osservarli; sono influenzati dalle stesse variabili. Una parola detta sempre più piano, fino a non sentirsi più, resta lo stesso comportamento."
+    },
+    {
+     "titolo": "Includere gli eventi privati non significa farne la causa",
+     "testo": "A differenza del metodologico, il comportamentismo radicale non mette da parte pensieri ed emozioni: li include nell'analisi. Ma non li tratta come cause iniziali. Un pensiero è a sua volta un comportamento da spiegare, con la sua storia di apprendimento; le cause si cercano nelle relazioni con l'ambiente.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Palmer (2011): una scienza completa deve considerare gli eventi privati",
+     "testo": "Palmer sostiene che per spiegare comportamenti complessi, come ricordare o risolvere un problema, l'analisi del comportamento debba interpretare anche ciò che accade sotto la pelle. L'interpretazione non è un esperimento, ma resta vincolata ai principi che gli esperimenti hanno già stabilito."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Una persona viene punita duramente per un comportamento: smette di farlo, evita di pensarci e arriva a negare di averlo fatto. Una lettura per processi inferiti parla di rimozione. Una lettura comportamentale usa un processo dimostrato: la punizione rende avversivi gli stimoli prodotti dal comportamento punito, compreso il pensarci.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Interpretare gli eventi privati richiede disciplina",
+     "testo": "Ammettere gli eventi privati apre una porta delicata: è facile tornare a spiegazioni mentaliste con un vocabolario nuovo. E c'è un limite pratico, già indicato da Skinner (1945): la comunità verbale insegna a descrivere gli eventi privati con mezzi indiretti, quindi ciò che una persona riferisce di sé va letto con cautela.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Quando un pensiero o un'emozione entrano in una spiegazione, la domanda utile è quale storia li abbia prodotti, non solo che cosa abbiano causato.",
+   "didascalia": "Comportamentismo radicale: anche pensare è comportamento.\n\nQuinto episodio sui principi del comportamento. «Radicale» non vuol dire estremo: rimanda alla radice. È la filosofia su cui poggia l'analisi del comportamento, e prende una strada diversa dal comportamentismo metodologico: pensieri, sensazioni e ricordi non vengono esclusi, ma trattati come comportamenti, meno accessibili ma soggetti alle stesse variabili (Skinner, 1974).\n\nLa conseguenza è doppia. Gli eventi privati entrano nell'analisi, ma perdono il ruolo di cause iniziali: anche un pensiero ha una storia da spiegare. Il rischio, riconosciuto da chi lavora in questa cornice, è far rientrare spiegazioni mentaliste con parole nuove.\n\nNella pratica, dove passa il confine tra interpretare un evento privato e inventarne uno?",
+   "hashtag": [
+    "comportamentismoradicale",
+    "eventiprivati",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "principi-comportamento-4",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "cielo",
+   "perche": "Serie «Principi del comportamento», episodio 4: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 6,
+   "episodio": 5,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Le quattro branche",
+    "parole": [],
+    "nome": "Le quattro branche"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392068",
+     "titolo": "Some proposed relations among the domains of behavior analysis",
+     "autori": [
+      "J. Moore",
+      "J. O. Cooper"
+     ],
+     "anno": 2003,
+     "rivista": "The Behavior Analyst",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Applied behavior analysis (3rd ed.)",
+     "autori": [
+      "J. O. Cooper",
+      "T. E. Heron",
+      "W. L. Heward"
+     ],
+     "anno": 2020,
+     "rivista": "Applied Behavior Analysis",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Le quattro branche",
+    "autori": [],
+    "anno": "2003–2020",
+    "rivista": "2 studi"
+   },
+   "idea": "Filosofia, ricerca di base, ricerca applicata e pratica professionale sono piani diversi: confonderli porta a promesse di efficacia che la ricerca non sostiene.",
+   "gancio": "Le quattro branche dell'analisi del comportamento",
+   "sottotitolo": "Filosofia, ricerca di base, ricerca applicata e pratica professionale: cosa fa ciascuna e come si collegano.",
+   "slide": [
+    {
+     "titolo": "L'analisi del comportamento ha quattro branche",
+     "testo": "Si distinguono quattro domini: il comportamentismo radicale, cioè la filosofia; l'analisi sperimentale del comportamento (EAB), la ricerca di base; l'analisi del comportamento applicata (ABA), la ricerca su comportamenti socialmente rilevanti; la pratica professionale guidata dalla scienza del comportamento (Cooper et al., 2020)."
+    },
+    {
+     "titolo": "La ricerca di base cerca principi, quella applicata li mette alla prova",
+     "testo": "L'EAB studia i principi fondamentali, spesso in laboratorio e con organismi non umani: rinforzo, programmi, controllo di stimolo. L'ABA usa quei principi per migliorare comportamenti importanti per le persone e dimostra sperimentalmente che il cambiamento dipende dall'intervento. Entrambe producono conoscenza."
+    },
+    {
+     "titolo": "L'ABA non coincide con la pratica clinica",
+     "testo": "Nel linguaggio comune «ABA» indica il servizio offerto a famiglie e scuole. In senso tecnico l'ABA è una branca della ricerca: la pratica professionale ne applica i risultati, ma non ha lo scopo di dimostrare relazioni funzionali con il rigore richiesto alla ricerca. La distinzione conta quando si valutano affermazioni di efficacia.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Moore e Cooper (2003): un continuum con una filosofia comune",
+     "testo": "Gli autori propongono criteri per distinguere EAB, ABA e pratica professionale e le collocano su un continuum: la ricerca di base a un estremo, quella applicata al centro, il servizio all'altro estremo. Il comportamentismo radicale orienta tutti e tre. Chiarire le differenze, secondo loro, aiuta anche a organizzare la formazione."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Un laboratorio studia come cambia la risposta dei piccioni con programmi di rinforzo diversi: EAB. Un gruppo confronta due procedure per insegnare a chiedere aiuto, con un disegno sperimentale: ABA. Un'équipe usa la procedura migliore con un bambino e ne monitora i dati: pratica professionale. Tutti e tre poggiano sulla stessa filosofia.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Confondere le branche ha conseguenze per le famiglie",
+     "testo": "Quando una pratica viene presentata come «ABA», chi la riceve può pensare che ogni procedura sia stata validata dalla ricerca. Non è sempre così: la qualità della pratica dipende da quanto resta legata ai dati e alla letteratura. Distinguere i piani aiuta a fare promesse oneste e a riconoscere ciò che è ancora da dimostrare.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Davanti a una procedura, tre domande aiutano: su quale principio poggia, quale ricerca applicata la sostiene, quali dati mostrano che funziona con questa persona.",
+   "didascalia": "Le quattro branche dell'analisi del comportamento.\n\nSesto episodio sui principi del comportamento. Moore e Cooper (2003) descrivono un continuum: a un estremo la ricerca di base (EAB), al centro la ricerca applicata (ABA), all'altro estremo la pratica professionale; il comportamentismo radicale, come filosofia, orienta tutti e tre.\n\nLa distinzione sembra accademica, ma ha effetti concreti. Nel linguaggio comune «ABA» indica il servizio, e così ogni procedura rischia di sembrare validata dalla ricerca per il solo fatto di portare quel nome. Tenere separati i piani aiuta a fare promesse oneste alle famiglie e a riconoscere ciò che è ancora da dimostrare.\n\nNella formazione dei professionisti, quanto spazio trovano la ricerca di base e la filosofia rispetto alle procedure?",
+   "hashtag": [
+    "EAB",
+    "ricercaapplicata",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "principi-comportamento-5",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "rosa",
+   "perche": "Serie «Principi del comportamento», episodio 5: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 7,
+   "episodio": 6,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Atteggiamenti della scienza",
+    "parole": [],
+    "nome": "Atteggiamenti della scienza"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Applied behavior analysis (3rd ed.)",
+     "autori": [
+      "J. O. Cooper",
+      "T. E. Heron",
+      "W. L. Heward"
+     ],
+     "anno": 2020,
+     "rivista": "Applied Behavior Analysis",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Tactics of scientific research",
+     "autori": [
+      "M. Sidman"
+     ],
+     "anno": 1960,
+     "rivista": "Tactics of Scientific Research",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Atteggiamenti della scienza",
+    "autori": [],
+    "anno": "1960–2020",
+    "rivista": "2 studi"
+   },
+   "idea": "Determinismo, empirismo, sperimentazione, replicazione, parsimonia e scetticismo filosofico valgono anche per le procedure di cui ci si fida da anni.",
+   "gancio": "Sei atteggiamenti che rendono scientifica l'analisi del comportamento",
+   "sottotitolo": "Determinismo, empirismo, sperimentazione, replicazione, parsimonia e scetticismo filosofico, con un esempio per ciascuno.",
+   "slide": [
+    {
+     "titolo": "Determinismo ed empirismo: il comportamento segue leggi osservabili",
+     "testo": "Cooper, Heron e Heward (2020) indicano sei atteggiamenti condivisi dalle scienze. Il determinismo assume che gli eventi, comportamento compreso, accadano in modo ordinato e in relazione con altri eventi: senza questo non avrebbe senso cercare relazioni funzionali. L'empirismo aggiunge che la conoscenza nasce dall'osservazione sistematica."
+    },
+    {
+     "titolo": "Sperimentazione e replicazione distinguono una relazione da una coincidenza",
+     "testo": "La sperimentazione manipola una variabile e ne misura l'effetto su un'altra, tenendo costanti le altre condizioni. La replicazione ripete l'esperimento. Sidman (1960) distingue la replicazione diretta, nelle stesse condizioni, da quella sistematica, che varia alcune condizioni per verificare quanto un effetto si estende."
+    },
+    {
+     "titolo": "Parsimonia non vuol dire ignorare la complessità",
+     "testo": "La parsimonia chiede di preferire le spiegazioni più semplici compatibili con i dati, prima di ricorrere a quelle più complesse o astratte. Non chiede di trascurare la complessità: chiede di non aggiungere ipotesi che i dati non richiedono. Lo scetticismo filosofico completa il quadro: ogni conoscenza resta provvisoria.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Sidman (1960): la replicazione come prova di affidabilità",
+     "testo": "In Tactics of Scientific Research Sidman difende lo studio intensivo del singolo organismo e indica la replicazione come strumento principale per valutare i dati, al posto del solo confronto statistico tra gruppi. Un effetto replicato in più soggetti e in condizioni diverse è più affidabile e più generale."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Un'équipe nota che le crisi di un ragazzo aumentano il lunedì. Prima delle ipotesi elaborate vengono quelle semplici: cambia la routine, il sonno, l'operatore? Si raccolgono dati, si modifica una variabile alla volta e si osserva. Se l'effetto si ripete per più settimane l'ipotesi diventa più credibile, ma resta rivedibile.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Lo scetticismo vale anche per le procedure di cui ci si fida",
+     "testo": "Lo scetticismo filosofico non riguarda solo le teorie altrui. Una procedura che ha funzionato per anni va rivista quando i dati di una persona dicono altro. Nella pratica il rischio è opposto: difendere un intervento per abitudine o per appartenenza. L'atteggiamento scientifico è anche una forma di rispetto per chi riceve l'intervento.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Prima di una conclusione clinica, i sei atteggiamenti funzionano da lista di controllo: che cosa è stato osservato, che cosa manipolato, che cosa replicato.",
+   "didascalia": "Sei atteggiamenti che rendono scientifica l'analisi del comportamento.\n\nSettimo episodio sui principi del comportamento. Determinismo, empirismo, sperimentazione, replicazione, parsimonia e scetticismo filosofico: Cooper, Heron e Heward (2020) li presentano come atteggiamenti comuni a tutte le scienze, non come regole esclusive dell'ABA. Sidman (1960) ha dato alla replicazione un ruolo centrale, distinguendo quella diretta da quella sistematica.\n\nIl punto più scomodo è l'ultimo. Lo scetticismo filosofico vale anche per le procedure di cui ci si fida da anni: un intervento difeso per abitudine smette di essere un intervento scientifico, anche se nasce da una ricerca solida.\n\nTra i sei atteggiamenti, quale viene messo da parte più spesso nella pratica quotidiana?",
+   "hashtag": [
+    "metodoscientifico",
+    "replicazione",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "principi-comportamento-6",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "limone",
+   "perche": "Serie «Principi del comportamento», episodio 6: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 8,
+   "episodio": 7,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Le sette dimensioni",
+    "parole": [],
+    "nome": "Le sette dimensioni"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jaba.1968.1-91",
+     "titolo": "Some current dimensions of applied behavior analysis",
+     "autori": [
+      "D. M. Baer",
+      "M. M. Wolf",
+      "T. R. Risley"
+     ],
+     "anno": 1968,
+     "rivista": "JABA",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jaba.1987.20-313",
+     "titolo": "Some still-current dimensions of applied behavior analysis",
+     "autori": [
+      "D. M. Baer",
+      "M. M. Wolf",
+      "T. R. Risley"
+     ],
+     "anno": 1987,
+     "rivista": "JABA",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jaba.1978.11-203",
+     "titolo": "Social validity: The case for subjective measurement or how applied behavior analysis is finding its heart",
+     "autori": [
+      "M. M. Wolf"
+     ],
+     "anno": 1978,
+     "rivista": "JABA",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Le sette dimensioni",
+    "autori": [],
+    "anno": "1968–1987",
+    "rivista": "3 studi"
+   },
+   "idea": "Le sette dimensioni di Baer, Wolf e Risley definiscono un lavoro di ABA; la validità sociale di Wolf ricorda che il criterio finale è la vita di chi riceve l'intervento.",
+   "gancio": "Le sette dimensioni dell'analisi del comportamento applicata",
+   "sottotitolo": "Applicata, comportamentale, analitica, tecnologica, concettualmente sistematica, efficace, con generalità: cosa chiede ciascun criterio.",
+   "slide": [
+    {
+     "titolo": "Baer, Wolf e Risley (1968) fissano sette criteri",
+     "testo": "Nel primo numero del Journal of Applied Behavior Analysis gli autori descrivono cosa deve essere un lavoro di ABA: applicato, comportamentale, analitico, tecnologico, concettualmente sistematico, efficace e con generalità. Nel 1987 gli stessi autori le giudicano ancora valide, e sempre più descrittive di ciò che la disciplina fa."
+    },
+    {
+     "titolo": "Applicata, comportamentale, analitica",
+     "testo": "Applicata: il comportamento scelto è importante per la persona e per chi le sta intorno. Comportamentale: si misura ciò che la persona fa, non ciò che dice di fare, salvo quando il dire è il comportamento di interesse. Analitica: si dimostra in modo credibile che il cambiamento dipende dall'intervento."
+    },
+    {
+     "titolo": "Tecnologica, concettuale, efficace, con generalità",
+     "testo": "Tecnologica: la procedura è descritta così bene da poter essere replicata. Concettualmente sistematica: si collega ai principi di base. Efficace: il cambiamento è abbastanza grande da avere valore pratico. Generalità: dura nel tempo, compare in ambienti diversi o si estende ad altri comportamenti."
+    },
+    {
+     "titolo": "Un effetto dimostrato non è per forza un effetto efficace",
+     "testo": "Nel senso di Baer, Wolf e Risley l'efficacia è pratica. Un calo dei comportamenti autolesivi dal 40% al 30% degli intervalli può essere dimostrato in modo pulito e restare insufficiente per la vita della persona. Analitico ed efficace sono criteri diversi, e un buon lavoro dovrebbe soddisfarli entrambi.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Un programma insegna a una ragazza ad allacciarsi le scarpe. In seduta arriva al 100%, ma a casa non lo fa: manca la generalità. Si aggiunge l'insegnamento con scarpe diverse, in luoghi diversi e con i genitori. Si chiede anche alla famiglia se l'obiettivo era davvero prioritario: è già validità sociale.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "La validità sociale chiede il parere di chi riceve l'intervento",
+     "testo": "Wolf (1978) propone di chiedere alle persone coinvolte se gli obiettivi sono importanti, le procedure accettabili e i risultati soddisfacenti. È una misura soggettiva, ma necessaria: un intervento efficace sui grafici può essere rifiutato da chi lo vive. Ascoltare non è un accessorio, è parte del criterio «applicata».",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Nella stesura di un programma le sette dimensioni fanno da controllo di qualità; la validità sociale ricorda di chiedere a chi vive l'intervento se ne vale la pena.",
+   "didascalia": "Le sette dimensioni dell'analisi del comportamento applicata.\n\nOttavo episodio sui principi del comportamento. Nel 1968 Baer, Wolf e Risley descrivono cosa deve essere un lavoro di ABA: applicato, comportamentale, analitico, tecnologico, concettualmente sistematico, efficace e con generalità. Vent'anni dopo gli stessi autori le giudicano ancora valide, e sempre più descrittive di ciò che la disciplina fa davvero.\n\nNel 1978 Wolf aggiunge un tassello che oggi sembra ovvio e allora non lo era: chiedere alle persone coinvolte se obiettivi, procedure e risultati hanno senso per loro. Un intervento può funzionare sui grafici e non nella vita di chi lo riceve.\n\nNella pratica, la validità sociale viene misurata o viene data per scontata?",
+   "hashtag": [
+    "settedimensioni",
+    "validitasociale",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "principi-comportamento-7",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "lilla",
+   "perche": "Serie «Principi del comportamento», episodio 7: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 9,
+   "episodio": 8,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Condizionamento rispondente",
+    "parole": [],
+    "nome": "Condizionamento rispondente"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Conditioned reflexes",
+     "autori": [
+      "I. P. Pavlov"
+     ],
+     "anno": 1927,
+     "rivista": "Conditioned Reflexes",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1037/0003-066X.43.3.151",
+     "titolo": "Pavlovian conditioning: It's not what you think it is",
+     "autori": [
+      "R. A. Rescorla"
+     ],
+     "anno": 1988,
+     "rivista": "American Psychologist",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Conditioned emotional reactions",
+     "autori": [
+      "J. B. Watson",
+      "R. Rayner"
+     ],
+     "anno": 1920,
+     "rivista": "J Exp Psychol",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1002/jhbs.20470",
+     "titolo": "Letting go of Little Albert: Disciplinary memory, history, and the uses of myth",
+     "autori": [
+      "B. Harris"
+     ],
+     "anno": 2011,
+     "rivista": "J Hist Behav Sci",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Condizionamento rispondente",
+    "autori": [],
+    "anno": "1920–2011",
+    "rivista": "4 studi"
+   },
+   "idea": "Nel condizionamento rispondente uno stimolo neutro arriva a elicitare una risposta; non è semplice vicinanza tra stimoli, e il caso di Albert resta un problema etico.",
+   "gancio": "Condizionamento rispondente: quando uno stimolo neutro inizia a elicitare",
+   "sottotitolo": "Riflessi, procedura di Pavlov, estinzione rispondente e perché il condizionamento non è una semplice associazione.",
+   "slide": [
+    {
+     "titolo": "Il comportamento rispondente è elicitato da uno stimolo antecedente",
+     "testo": "Nel riflesso incondizionato uno stimolo (US) elicita una risposta (UR) senza apprendimento: il cibo in bocca elicita la salivazione. La parola chiave è elicitare: la risposta segue lo stimolo in modo automatico, e la sua probabilità non dipende dalle conseguenze, come invece accade nel comportamento operante."
+    },
+    {
+     "titolo": "La procedura di Pavlov: uno stimolo neutro diventa condizionato",
+     "testo": "Pavlov (1927) presentava un suono, per esempio un metronomo, poco prima del cibo. All'inizio il suono non elicitava salivazione: era uno stimolo neutro. Dopo ripetuti accoppiamenti il solo suono la elicitava: era diventato uno stimolo condizionato (CS), e la salivazione una risposta condizionata (CR)."
+    },
+    {
+     "titolo": "Il condizionamento non è la semplice vicinanza tra due stimoli",
+     "testo": "Rescorla (1988) mostra che l'accoppiamento non basta: conta l'informazione che lo stimolo dà sull'arrivo dell'US. Se l'US compare spesso anche senza lo stimolo, il condizionamento è debole o assente. Il condizionamento rispondente è un processo con cui l'organismo apprende relazioni tra eventi, non un riflesso cieco.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Watson e Rayner (1920): il caso del piccolo Albert",
+     "testo": "Un bambino di circa undici mesi, noto come Albert, non mostrava paura di un ratto bianco. Gli autori accoppiarono la comparsa del ratto con un forte rumore. Dopo pochi accoppiamenti il solo ratto elicitava pianto e ritiro, e la reazione compariva anche con altri oggetti pelosi. È lo studio più citato sul condizionamento emotivo nell'uomo."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Dopo visite mediche dolorose, la sola sala d'attesa elicita pianto in un bambino: è diventata uno stimolo condizionato. Presentarla più volte senza dolore produce estinzione rispondente, e la risposta cala. Può ricomparire dopo una pausa.",
+     "visivo": "calo"
+    },
+    {
+     "titolo": "Il caso di Albert pone problemi etici e di metodo",
+     "testo": "La paura non fu estinta prima che il bambino lasciasse l'ospedale, i risultati non furono replicati in modo convincente e il racconto è stato spesso semplificato nei manuali. Harris (2011) ricostruisce come il caso sia diventato un mito della disciplina. Oggi una procedura che induce paura in un bambino non sarebbe accettabile.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Quando una reazione emotiva compare davanti a un luogo o a una persona, conviene chiedersi quale storia di accoppiamenti possa averla prodotta, prima di parlare di capriccio.",
+   "didascalia": "Condizionamento rispondente: quando uno stimolo neutro inizia a elicitare.\n\nNono episodio sui principi del comportamento. Dai riflessi incondizionati alla procedura di Pavlov (1927), con il lessico tecnico: US, UR, CS, CR ed estinzione rispondente. Rescorla (1988) ha mostrato che il condizionamento non è la semplice vicinanza tra due stimoli: l'organismo apprende relazioni tra eventi.\n\nC'è poi il caso più citato e più discusso, il piccolo Albert di Watson e Rayner (1920). Harris (2011) ricostruisce quanto il racconto sia stato semplificato nei manuali, e restano i problemi etici di una procedura che induceva paura in un bambino.\n\nNella pratica clinica, quanto spazio trova l'analisi delle risposte emotive condizionate accanto a quella operante?",
+   "hashtag": [
+    "condizionamentoclassico",
+    "pavlov",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "principi-comportamento-8",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "pesca",
+   "perche": "Serie «Principi del comportamento», episodio 8: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 10,
+   "episodio": 9,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Condizionamento operante",
+    "parole": [],
+    "nome": "Condizionamento operante"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "The behavior of organisms",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1938,
+     "rivista": "The Behavior of Organisms",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Animal intelligence: An experimental study of the associative processes in animals",
+     "autori": [
+      "E. L. Thorndike"
+     ],
+     "anno": 1898,
+     "rivista": "Psychological Review Monographs",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Applied behavior analysis (3rd ed.)",
+     "autori": [
+      "J. O. Cooper",
+      "T. E. Heron",
+      "W. L. Heward"
+     ],
+     "anno": 2020,
+     "rivista": "Applied Behavior Analysis",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Condizionamento operante",
+    "autori": [],
+    "anno": "1898–2020",
+    "rivista": "3 studi"
+   },
+   "idea": "Il comportamento operante è emesso e selezionato dalle conseguenze; rinforzo e punizione si definiscono dagli effetti, non dalle intenzioni di chi li usa.",
+   "gancio": "Condizionamento operante: il comportamento cambia per le sue conseguenze",
+   "sottotitolo": "Dalla legge dell'effetto al rinforzo: cosa significa operante, e perché rinforzo non vuol dire premio.",
+   "slide": [
+    {
+     "titolo": "Il comportamento operante è emesso e selezionato dalle conseguenze",
+     "testo": "A differenza del rispondente, il comportamento operante non è elicitato da uno stimolo: è emesso, e la sua frequenza futura dipende dalle conseguenze che ha prodotto. Skinner (1938) lo chiama operante perché opera sull'ambiente. Gli antecedenti contano lo stesso: segnalano quando una risposta è stata seguita da quella conseguenza."
+    },
+    {
+     "titolo": "Thorndike (1898): l'origine della legge dell'effetto",
+     "testo": "Thorndike chiudeva gatti affamati in gabbie problema che si aprivano agendo su una leva o un anello, con il cibo all'esterno. Prova dopo prova, il tempo per uscire calava gradualmente, senza salti improvvisi. Ne ricavò il principio che poi chiamerà legge dell'effetto: le risposte seguite da conseguenze soddisfacenti diventano più probabili in quella situazione."
+    },
+    {
+     "titolo": "Rinforzo e punizione si definiscono dagli effetti",
+     "testo": "Un rinforzo aumenta la probabilità futura della risposta; una punizione la riduce. «Positivo» e «negativo» indicano se uno stimolo viene aggiunto o tolto, non se è piacevole. Cooper, Heron e Heward (2020) insistono su questo: la funzione si stabilisce osservando cosa succede al comportamento nel tempo."
+    },
+    {
+     "titolo": "Rinforzo non significa premio",
+     "testo": "Un premio è ciò che l'adulto ritiene gradito; un rinforzo è ciò che, di fatto, aumenta il comportamento. Un adesivo può non rinforzare nulla, e un rimprovero può rinforzare, se porta attenzione. Lo stesso vale per la punizione: ciò che l'adulto considera una punizione può funzionare al contrario.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Un alunno lancia il quaderno durante matematica e viene mandato fuori: per l'insegnante è una punizione. Ma nelle settimane dopo i lanci aumentano. La conseguenza ha funzionato come rinforzo negativo, perché ha tolto il compito.",
+     "visivo": "aumento"
+    },
+    {
+     "titolo": "Conoscere il potere delle conseguenze impone responsabilità",
+     "testo": "Se le conseguenze modellano il comportamento, chi le gestisce ha un potere reale sulla vita di un'altra persona. Per questo le scelte vanno motivate, documentate e discusse con la persona e la famiglia, preferendo il rinforzo alle procedure punitive. Un principio efficace non è automaticamente un principio usato bene.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Per capire una conseguenza conta l'andamento del comportamento nelle settimane successive: è quello a dire se si è trattato di rinforzo o di punizione.",
+   "didascalia": "Condizionamento operante: il comportamento cambia per le sue conseguenze.\n\nDecimo episodio sui principi del comportamento. Dalla legge dell'effetto di Thorndike (1898) al comportamento operante di Skinner (1938): una risposta emessa, che opera sull'ambiente e la cui frequenza dipende da ciò che produce.\n\nIl malinteso più diffuso riguarda le parole. Rinforzo non significa premio, e punizione non significa castigo: entrambi si definiscono dagli effetti sul comportamento, non dalle intenzioni di chi li usa. Un alunno mandato fuori dalla classe può ricevere un rinforzo, se il compito difficile sparisce.\n\nC'è anche una questione di responsabilità: chi gestisce le conseguenze ha un potere reale sul comportamento di un'altra persona.\n\nNei contesti educativi, quante «punizioni» funzionano in realtà come rinforzi?",
+   "hashtag": [
+    "condizionamentooperante",
+    "rinforzo",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "principi-comportamento-9",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "menta",
+   "perche": "Serie «Principi del comportamento», episodio 9: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 11,
+   "episodio": 10,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Selezionismo",
+    "parole": [],
+    "nome": "Selezionismo"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1126/science.7244649",
+     "titolo": "Selection by consequences",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1981,
+     "rivista": "Science",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Learning and complex behavior",
+     "autori": [
+      "J. W. Donahoe",
+      "D. C. Palmer"
+     ],
+     "anno": 2004,
+     "rivista": "Learning and Complex Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.3758/BF03196324",
+     "titolo": "Operant variability: Evidence, functions, and theory",
+     "autori": [
+      "A. Neuringer"
+     ],
+     "anno": 2002,
+     "rivista": "Psychonomic Bulletin & Review",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Selezionismo",
+    "autori": [],
+    "anno": "1981–2004",
+    "rivista": "3 studi"
+   },
+   "idea": "Il selezionismo spiega la complessità del comportamento con variazione, selezione e ritenzione; anche la variabilità è sensibile al rinforzo.",
+   "gancio": "Selezionismo: il comportamento si evolve per variazione e selezione",
+   "sottotitolo": "Variazione, selezione e ritenzione: come un principio della biologia spiega la complessità del comportamento appreso.",
+   "slide": [
+    {
+     "titolo": "Skinner (1981): tre livelli di selezione per conseguenze",
+     "testo": "In «Selection by consequences» Skinner descrive tre livelli in cui opera la selezione: la selezione naturale delle specie, il condizionamento operante nella vita del singolo, l'evoluzione delle pratiche culturali. In tutti e tre i casi ciò che sopravvive non è progettato in anticipo: è selezionato dalle conseguenze."
+    },
+    {
+     "titolo": "Variazione, selezione, ritenzione",
+     "testo": "Donahoe e Palmer (2004) descrivono la complessità organizzata come il risultato di un processo in tre fasi. Ci sono variazioni nelle risposte; l'ambiente ne favorisce alcune a scapito di altre; quelle favorite vengono conservate. Cicli ripetuti bastano a produrre complessità, nel mondo biologico come in quello del comportamento."
+    },
+    {
+     "titolo": "La variazione non avviene «per» uno scopo",
+     "testo": "Le risposte non variano al fine di produrre comportamenti complessi: la variazione è indiretta, cieca rispetto a ciò che verrà selezionato. Non è però indipendente dalla storia: le selezioni precedenti cambiano le variazioni disponibili dopo. Il selezionismo non ha bisogno di un progettista, né nell'evoluzione né nell'apprendimento.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Neuringer (2002): anche la variabilità si può rinforzare",
+     "testo": "Neuringer rivede la ricerca sulla variabilità operante: quando il rinforzo dipende dal fare qualcosa di diverso dalle risposte recenti, umani e animali diventano più variabili. La variabilità non è solo rumore: è una dimensione del comportamento sensibile alle conseguenze, utile quando l'ambiente cambia."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Durante la lallazione un bambino di dieci mesi produce molti suoni; per caso, «mamma». La madre accorre, sorride, gli parla: è la selezione. Nei giorni dopo quel suono diventa più frequente e resta nel repertorio per anni: è la ritenzione. La varietà dei suoni iniziali è la materia prima: senza variazione non c'è nulla da selezionare.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Ridurre la variabilità può impoverire il repertorio",
+     "testo": "Molti programmi rinforzano una sola risposta corretta, sempre uguale. Funziona per acquisire abilità, ma può produrre repertori rigidi, poco adatti a un ambiente che cambia. Se la variazione è la materia prima della selezione, insegnare anche a rispondere in modi diversi, quando ha senso, è una scelta clinica oltre che teorica.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Quando un comportamento non compare, a volte manca la variazione su cui selezionare: prima di aumentare il rinforzo, conviene creare occasioni per risposte nuove.",
+   "didascalia": "Selezionismo: il comportamento si evolve per variazione e selezione.\n\nUndicesimo episodio sui principi del comportamento. Skinner (1981) descrive tre livelli di selezione per conseguenze: le specie, il comportamento del singolo, le culture. Donahoe e Palmer (2004) riprendono lo schema in tre fasi: variazione, selezione, ritenzione. Nessun progetto iniziale: ciò che funziona viene conservato.\n\nUn dettaglio spesso trascurato riguarda la variazione. Neuringer (2002) mostra che anche la variabilità è sensibile al rinforzo, e che non è solo rumore. Programmi che premiano sempre la stessa risposta possono produrre repertori rigidi, poco adatti a un ambiente che cambia.\n\nNella programmazione clinica, quanto spazio viene dato alla variabilità delle risposte rispetto alla loro correttezza?",
+   "hashtag": [
+    "selezionismo",
+    "skinner",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  },
+  {
+   "importato": "principi-comportamento-10",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "cielo",
+   "perche": "Serie «Principi del comportamento», episodio 10: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 12,
+   "episodio": 11,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Regole e contingenze",
+    "parole": [],
+    "nome": "Regole e contingenze"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Applied behavior analysis (3rd ed.)",
+     "autori": [
+      "J. O. Cooper",
+      "T. E. Heron",
+      "W. L. Heward"
+     ],
+     "anno": 2020,
+     "rivista": "Applied Behavior Analysis",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1007/BF03392405",
+     "titolo": "Function-altering effects of contingency-specifying stimuli",
+     "autori": [
+      "H. Schlinger",
+      "E. Blakely"
+     ],
+     "anno": 1987,
+     "rivista": "The Behavior Analyst",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jeab.1982.38-233",
+     "titolo": "Instructed versus shaped human verbal behavior: Interactions with nonverbal responding",
+     "autori": [
+      "A. C. Catania",
+      "B. A. Matthews",
+      "E. Shimoff"
+     ],
+     "anno": 1982,
+     "rivista": "JEAB",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jeab.1986.45-237",
+     "titolo": "Rule-governed behavior and sensitivity to changing consequences of responding",
+     "autori": [
+      "S. C. Hayes",
+      "A. J. Brownstein",
+      "R. D. Zettle",
+      "I. Rosenfarb",
+      "Z. Korn"
+     ],
+     "anno": 1986,
+     "rivista": "JEAB",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Regole e contingenze",
+    "autori": [],
+    "anno": "1982–2020",
+    "rivista": "4 studi"
+   },
+   "idea": "Il comportamento può formarsi a contatto con le conseguenze o da una regola verbale; le regole aiutano ma possono ridurre la sensibilità ai cambiamenti, anche nei clinici.",
+   "gancio": "Comportamento governato da regole e modellato dalle contingenze",
+   "sottotitolo": "Due modi di apprendere: dall'esperienza diretta delle conseguenze o da una descrizione verbale della contingenza.",
+   "slide": [
+    {
+     "titolo": "Il comportamento modellato dalle contingenze nasce dal contatto diretto",
+     "testo": "Un comportamento è modellato dalle contingenze quando si forma attraverso l'esperienza diretta delle conseguenze, con rinforzo differenziale e shaping (Cooper et al., 2020). Il bambino che tocca un fornello caldo e poi lo evita non ha avuto bisogno di istruzioni: è la conseguenza stessa ad aver cambiato il comportamento."
+    },
+    {
+     "titolo": "Una regola specifica una contingenza e altera la funzione degli stimoli",
+     "testo": "Una regola è uno stimolo verbale che descrive una contingenza. Schlinger e Blakely (1987) propongono che spesso non evochi subito una risposta, ma alteri la funzione di altri stimoli: «al cartello, girare a destra» rende il cartello uno stimolo discriminativo, anche molto dopo. Serve però un repertorio verbale adeguato."
+    },
+    {
+     "titolo": "Saper dire la regola non significa esserne controllati",
+     "testo": "Catania, Matthews e Shimoff (1982) chiedevano a studenti di descrivere come guadagnare punti. Quando le descrizioni venivano modellate con conseguenze, controllavano il modo di premere, anche contro le contingenze. Quando erano solo istruite, il legame era incostante. Ripetere una regola e seguirla sono comportamenti diversi.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Hayes et al. (1986): le istruzioni cambiano il contatto con le conseguenze",
+     "testo": "In un compito al computer, istruzioni come «premere veloce» o «premere piano» cambiavano il modo in cui le persone entravano in contatto con le conseguenze programmate. In alcuni casi si continuava a seguire la regola anche dopo aver incontrato conseguenze che, senza istruzioni, avrebbero prodotto un altro modo di rispondere."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "A un genitore viene detto di non dare attenzione ai capricci. Il primo giorno è facile; poi arriva il picco iniziale dell'estinzione e i capricci peggiorano. La conseguenza diretta va contro la regola, che rischia di essere abbandonata. Inserire il picco nella regola stessa («all'inizio potrebbe peggiorare») la rende più robusta.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Una regola rigida può resistere anche ai dati",
+     "testo": "Le regole sono indispensabili nella formazione: nessuno impara la clinica solo per tentativi. Ma una regola appresa a lezione o in supervisione può rendere meno sensibili a ciò che accade con la singola persona. Riconoscere quando si segue una regola e quando si risponde ai dati è parte del comportamento del clinico.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Quando un'indicazione ai genitori non tiene, conviene chiedersi se la regola descrive davvero le contingenze che la famiglia incontrerà, compresi i momenti peggiori.",
+   "didascalia": "Comportamento governato da regole e modellato dalle contingenze.\n\nUltimo episodio sui principi del comportamento. Alcuni comportamenti si formano a contatto con le conseguenze, altri a partire da una descrizione verbale della contingenza. Le regole permettono di agire per conseguenze lontane o mai incontrate, ma hanno un prezzo: Hayes e colleghi (1986) hanno visto che le istruzioni cambiano il modo in cui le persone entrano in contatto con le conseguenze, e a volte la regola continua a essere seguita anche quando le contingenze direbbero altro.\n\nVale per i genitori a cui si danno indicazioni, e vale per i clinici: anche le regole imparate in formazione possono resistere ai dati.\n\nNella supervisione, come si distingue un comportamento clinico guidato dai dati da uno guidato da una regola appresa?",
+   "hashtag": [
+    "regole",
+    "contingenze",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  }
+ ]
+}

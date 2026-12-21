@@ -1,0 +1,135 @@
+{
+ "collega_a_serie": "Principi del comportamento",
+ "post": [
+  {
+   "importato": "principi-comportamento-intro",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "lilla",
+   "perche": "Serie «Principi del comportamento», episodio 1: scritta da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 1,
+   "episodio": 0,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Che cos'è il comportamento",
+    "parole": [],
+    "nome": "Che cos'è il comportamento"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Strategies and tactics of behavioral research",
+     "autori": [
+      "J. M. Johnston",
+      "H. S. Pennypacker"
+     ],
+     "anno": 2009,
+     "rivista": "Routledge",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Applied behavior analysis (3rd ed.)",
+     "autori": [
+      "J. O. Cooper",
+      "T. E. Heron",
+      "W. L. Heward"
+     ],
+     "anno": 2020,
+     "rivista": "Applied Behavior Analysis",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jaba.1991.24-449",
+     "titolo": "From technical jargon to plain English for application",
+     "autori": [
+      "O. R. Lindsley"
+     ],
+     "anno": 1991,
+     "rivista": "Journal of Applied Behavior Analysis",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jaba.1994.27-197",
+     "titolo": "Toward a functional analysis of self-injury",
+     "autori": [
+      "B. A. Iwata",
+      "M. F. Dorsey",
+      "K. J. Slifer",
+      "K. E. Bauman",
+      "G. S. Richman"
+     ],
+     "anno": 1994,
+     "rivista": "Journal of Applied Behavior Analysis",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Che cos'è il comportamento",
+    "autori": [],
+    "anno": "1991–2020",
+    "rivista": "4 studi"
+   },
+   "idea": "Per l'analisi del comportamento il comportamento è un'interazione tra organismo e ambiente: si descrive con azioni, distinguendo forma e funzione, non con etichette.",
+   "gancio": "Cos'è il comportamento, e come se ne parla in modo tecnico",
+   "sottotitolo": "Una definizione, un test, la differenza tra risposta e classe, tra forma e funzione.",
+   "slide": [
+    {
+     "titolo": "Il comportamento è un'interazione tra organismo e ambiente",
+     "testo": "Johnston e Pennypacker (2009) lo definiscono come la porzione dell'interazione di un organismo con il suo ambiente che coinvolge il movimento di qualche parte dell'organismo. Tre parole chiave: organismo, quindi non il «comportamento» dei mercati o delle macchine; interazione, quindi non una proprietà della persona; movimento, anche minimo o interno."
+    },
+    {
+     "titolo": "Anche pensare e sentire sono comportamento",
+     "testo": "Una parte del comportamento è manifesta: camminare, parlare, scrivere. Un'altra avviene sotto la pelle: pensare, immaginare, la tensione dei muscoli. Per Cooper, Heron e Heward (2020) la differenza riguarda l'accesso di un osservatore, non la natura dell'evento. Gli eventi interni non spiegano il comportamento: fanno parte del comportamento da spiegare."
+    },
+    {
+     "titolo": "Se lo può fare un uomo morto, non è comportamento",
+     "testo": "«Non urlare», «stare seduto in silenzio», «non colpire i compagni» descrivono ciò che un corpo immobile fa benissimo: non sono obiettivi comportamentali. Il dead man test, proposto da Ogden Lindsley (1991), serve a riformularli in azioni: alzare la mano prima di parlare, chiedere la pausa con il simbolo, guardare il materiale per trenta secondi.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Forma e funzione: la stessa parola può essere due comportamenti",
+     "testo": "Ciò che si osserva sono risposte, istanze singole in un momento preciso. La topografia ne descrive la forma: dà un calcio, dice «acqua». Ma la forma non dice perché avviene: «acqua» detto per sete o davanti a una foto sono due comportamenti diversi. Al contrario, toccare il braccio, dire «guarda!» o piangere possono formare una sola classe di risposte, se ottengono tutte attenzione."
+    },
+    {
+     "titolo": "Iwata et al. (1982/1994): stessa forma, ragioni diverse",
+     "testo": "Nove persone con disabilità dello sviluppo che si facevano del male furono osservate in condizioni diverse: con o senza giochi, con o senza richieste, con attenzione assente, continua o dopo l'autolesionismo. In sei casi su nove l'autolesionismo era più frequente in una condizione specifica, non la stessa per tutti. Da qui nasce l'analisi funzionale."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Una relazione scolastica dice: «è oppositivo e non tollera l'attesa». Riscritta in termini di comportamento diventa: dice «no» e spinge via il materiale quando arriva una richiesta; urla e batte le mani mentre aspetta il turno. La seconda versione si può contare, due persone possono osservarla allo stesso modo e indica dove guardare: le richieste e l'attesa.",
+     "visivo": "idea"
+    },
+    {
+     "titolo": "Descrivere il comportamento non riduce la persona al comportamento",
+     "testo": "Parlare di risposte e di classi può sembrare freddo. Spesso sono più riduttive le etichette: «oppositivo», «aggressivo», «timido» diventano tratti, seguono la persona da una relazione all'altra e non indicano nulla da cambiare. Una descrizione precisa lascia aperta la domanda più rispettosa: in quali condizioni succede, e che cosa ottiene?",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Prima di scrivere un obiettivo, due controlli: lo potrebbe «fare» un corpo immobile? Due osservatori conterebbero le stesse risposte? Se sì alla prima o no alla seconda, va riscritto.",
+   "didascalia": "Cos'è il comportamento, e come se ne parla in modo tecnico.\n\nPrimo episodio della serie sui principi del comportamento, e parto dalla domanda più elementare, che elementare non è. Per l'analisi del comportamento il comportamento è un'interazione tra un organismo e il suo ambiente (Johnston e Pennypacker, 2009): comprende ciò che si vede e ciò che avviene sotto la pelle, come pensare o sentire.\n\nDa qui discendono alcune abitudini di linguaggio che distinguono la disciplina: descrivere azioni invece di tratti, separare la forma di una risposta dalla sua funzione, chiedersi in quali condizioni accade. Il secondo episodio è dedicato al selezionismo, la cornice che spiega da dove arriva il comportamento.\n\nNelle relazioni cliniche e scolastiche, quante descrizioni supererebbero il dead man test?",
+   "hashtag": [
+    "comportamento",
+    "deadmantest",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ],
+   "sostituisce": "principi-comportamento-definizione"
+  }
+ ]
+}

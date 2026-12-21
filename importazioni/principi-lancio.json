@@ -1,0 +1,157 @@
+{
+ "collega_a_serie": "Principi del comportamento",
+ "post": [
+  {
+   "importato": "principi-comportamento-0",
+   "tipo": "gruppo",
+   "stato": "bozza",
+   "colore": "cielo",
+   "perche": "Lancio della serie «Principi del comportamento» (selezionismo): scritto da Claude fuori dall'app",
+   "rubrica": "glossario",
+   "layout": "quaderno",
+   "numero": 2,
+   "episodio": 1,
+   "serie": "x",
+   "gruppo": {
+    "tipo": "rubrica",
+    "valore": "Selezionismo (lancio della serie)",
+    "parole": [],
+    "nome": "Selezionismo (lancio della serie)"
+   },
+   "articoli": [
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1126/science.7244649",
+     "titolo": "Selection by consequences",
+     "autori": [
+      "B. F. Skinner"
+     ],
+     "anno": 1981,
+     "rivista": "Science",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Learning and complex behavior",
+     "autori": [
+      "J. W. Donahoe",
+      "D. C. Palmer"
+     ],
+     "anno": 2004,
+     "rivista": "Learning and Complex Behavior",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "",
+     "titolo": "Stability and variability in extinction",
+     "autori": [
+      "A. Neuringer",
+      "N. Kornell",
+      "M. Olufs"
+     ],
+     "anno": 2001,
+     "rivista": "Journal of Experimental Psychology: Animal Behavior Processes",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.3758/BF03196324",
+     "titolo": "Operant variability: Evidence, functions, and theory",
+     "autori": [
+      "A. Neuringer"
+     ],
+     "anno": 2002,
+     "rivista": "Psychonomic Bulletin & Review",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1901/jaba.2002.35-391",
+     "titolo": "The effects of differential and lag reinforcement schedules on varied verbal responding by individuals with autism",
+     "autori": [
+      "R. Lee",
+      "J. J. McComas",
+      "J. Jawor"
+     ],
+     "anno": 2002,
+     "rivista": "Journal of Applied Behavior Analysis",
+     "abstract": ""
+    },
+    {
+     "fonte": "gruppo",
+     "uid": "",
+     "doi": "10.1002/jaba.271",
+     "titolo": "Using lag schedules to strengthen the intraverbal repertoires of children with autism",
+     "autori": [
+      "B. P. Contreras",
+      "A. M. Betz"
+     ],
+     "anno": 2016,
+     "rivista": "Journal of Applied Behavior Analysis",
+     "abstract": ""
+    }
+   ],
+   "articolo": {
+    "fonte": "gruppo",
+    "uid": "",
+    "doi": "",
+    "titolo": "Selezionismo (lancio della serie)",
+    "autori": [],
+    "anno": "1981–2016",
+    "rivista": "6 studi"
+   },
+   "idea": "Il selezionismo è la cornice della serie: l'ambiente seleziona le varianti di comportamento con rinforzo e punizione, e i trattamenti lavorano sia sulla variazione sia sulle conseguenze.",
+   "gancio": "Selezionismo: il comportamento come prodotto della selezione",
+   "sottotitolo": "Variazione, rinforzo e punizione: la cornice per leggere tutta la serie, e cosa cercano di fare i trattamenti.",
+   "slide": [
+    {
+     "titolo": "Lo stesso principio su tre livelli di selezione",
+     "testo": "Skinner (1981) descrive la selezione per conseguenze su tre livelli: le specie, con la selezione naturale; il comportamento del singolo, con il condizionamento operante; le pratiche culturali. La logica è la stessa: ci sono variazioni, l'ambiente ne favorisce alcune, quelle favorite vengono conservate (Donahoe e Palmer, 2004)."
+    },
+    {
+     "titolo": "Rinforzo e punizione sono la selezione nell'arco di una vita",
+     "testo": "Il rinforzo è un prodotto della selezione naturale e, insieme, un meccanismo che seleziona durante la vita. Le varianti seguite da rinforzo diventano più frequenti, quelle seguite da punizione meno; quelle che non producono più nulla vanno incontro all'estinzione. Come in biologia, la selezione non ha una meta finale: dipende dalle condizioni del momento."
+    },
+    {
+     "titolo": "Il selezionismo non descrive un organismo che sceglie la risposta migliore",
+     "testo": "Secondo Donahoe e Palmer (2004) chi apprende si comporta come se avesse uno scopo o un'intelligenza, ma scopo e intelligenza sono effetti della selezione, non le sue cause. Lo stesso vale per la variazione: le risposte non variano «per» raggiungere qualcosa. La direzione arriva dopo, dalle conseguenze.",
+     "visivo": "falso"
+    },
+    {
+     "titolo": "Senza variabilità non c'è niente da selezionare",
+     "testo": "La selezione lavora solo su ciò che compare. Le fonti di variazione sono molte: stimoli che elicitano e motivano, nuove combinazioni di risposte già apprese, modeling e istruzioni. In estinzione le risposte rare diventano più frequenti (Neuringer et al., 2001), e la variabilità stessa si può rinforzare: è una dimensione del comportamento, non solo rumore (Neuringer, 2002)."
+    },
+    {
+     "titolo": "Lee, McComas e Jawor (2002): rinforzare le risposte diverse",
+     "testo": "Tre persone con autismo rispondevano alle domande sociali quasi sempre allo stesso modo, anche con il rinforzo delle risposte appropriate. Con un programma Lag 1, che rinforza una risposta solo se diversa dalla precedente, le risposte variate sono aumentate in due partecipanti su tre e ne sono comparse di nuove. Contreras e Betz (2016) riportano effetti simili sugli intraverbali."
+    },
+    {
+     "titolo": "Un esempio dalla pratica",
+     "testo": "Alla richiesta di nominare un animale, un bambino risponde sempre «cane». Si rinforzano solo le risposte diverse dall'ultima: compaiono «gatto», «mucca», «leone». Poi è l'ambiente naturale a selezionare le varianti utili.",
+     "visivo": "aumento"
+    },
+    {
+     "titolo": "Chi organizza l'ambiente decide quali varianti sopravvivono",
+     "testo": "Per Donahoe e Palmer (2004) il punto non è se l'ambiente agirà sul comportamento, ma quali selezioni si progettano e verso quali obiettivi. Chi scrive un programma decide quali varianti rinforzare e quali lasciare estinguere. E l'estinzione aumenta la variabilità in ogni direzione, compresi comportamenti problema nuovi: va prevista, non scoperta.",
+     "visivo": "attenzione"
+    }
+   ],
+   "in_pratica": "Un trattamento lavora su due leve: allargare le varianti disponibili e organizzare le conseguenze che le selezionano. Guardarle entrambe evita di insistere sul rinforzo quando manca la variazione.",
+   "didascalia": "Selezionismo: il comportamento come prodotto della selezione.\n\nSecondo episodio della serie sui principi del comportamento. Dopo aver definito che cos'è il comportamento, passo alla cornice che tiene insieme tutto il resto. Skinner (1981) ha descritto la selezione per conseguenze come la stessa logica della selezione naturale, applicata al comportamento di una persona: ci sono variazioni, l'ambiente ne favorisce alcune attraverso rinforzo e punizione, quelle favorite restano.\n\nNe segue un'idea con molte ricadute cliniche: senza variabilità non c'è nulla da selezionare. Molti interventi, dallo shaping ai programmi Lag, lavorano proprio qui, allargando le risposte disponibili prima di selezionarle.\n\nNei prossimi episodi: comportamentismo metodologico e radicale, condizionamento rispondente e operante, le sette dimensioni, regole e contingenze.\n\nNella programmazione di un intervento, si pensa prima alle conseguenze o alla variazione su cui agiranno?",
+   "hashtag": [
+    "selezionismo",
+    "variabilita",
+    "principidelcomportamento",
+    "analisidelcomportamento",
+    "ABA"
+   ]
+  }
+ ]
+}
