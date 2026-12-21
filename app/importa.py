@@ -222,7 +222,7 @@ def importa_pdf(path: Path, topic: str | None = None, tags: list[str] | None = N
         }
         if meta:
             dest = lib.aggiungi_articolo(path, {**meta, **base}, da_verificare=False)
-            return Esito(nome, "importato", spiegazione, str(dest.relative_to(lib.LIBRERIA)))
+            return Esito(nome, "importato", spiegazione, dest.relative_to(lib.LIBRERIA).as_posix())
 
         # non riconosciuto: va in "Da classificare/_Da verificare" con il nome originale
         provvisori = {"doi": None, "title": titolo_da_nome_file(Path(nome)), "authors": [],
@@ -233,7 +233,7 @@ def importa_pdf(path: Path, topic: str | None = None, tags: list[str] | None = N
             path.rename(tmp)
             path = tmp
         dest = lib.aggiungi_articolo(path, {**provvisori, **base}, da_verificare=True)
-        return Esito(nome, "da verificare", spiegazione, str(dest.relative_to(lib.LIBRERIA)))
+        return Esito(nome, "da verificare", spiegazione, dest.relative_to(lib.LIBRERIA).as_posix())
     except Exception as e:  # un PDF problematico non deve fermare gli altri
         return Esito(nome, "errore", f"{type(e).__name__}: {e}")
 

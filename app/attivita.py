@@ -17,6 +17,8 @@ import os
 import threading
 import time
 import uuid
+
+import sistema
 from datetime import datetime
 from pathlib import Path
 
@@ -47,13 +49,7 @@ def _vivo(pid: int | None) -> bool:
         return False
     if pid == os.getpid():
         return True
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True   # esiste ma è di un altro utente
-    return True
+    return sistema.processo_vivo(pid)
 
 
 def inizia(tipo: str, etichetta: str, uid: str | None = None, titolo: str = "", motore: str = "",

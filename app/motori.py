@@ -28,12 +28,18 @@ from pathlib import Path
 
 import consumi
 import impostazioni
+import sistema
 
 HOME = Path.home()
 BIN = HOME / ".local" / "bin"
 INSTALLATORE_CLAUDE = "https://claude.ai/install.sh"   # installazione ufficiale (code.claude.com/docs/en/setup)
+INSTALLATORE_CLAUDE_WINDOWS = "https://claude.ai/install.ps1"
 LOG = Path(__file__).resolve().parent.parent / "logs"
-PATH_BASE = [str(BIN), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+if sistema.WINDOWS:   # su Windows il PATH del sistema serve sempre (System32, PowerShell…): si aggiunge davanti
+    PATH_BASE = [str(BIN), str(HOME / "AppData" / "Roaming" / "npm"),
+                 *[c for c in os.environ.get("PATH", "").split(os.pathsep) if c]]
+else:
+    PATH_BASE = [str(BIN), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 
 
 def registro() -> logging.Logger:
@@ -99,7 +105,7 @@ def _cartella_vuota() -> str:
 def _da_togliere(nome: str) -> bool:
     """Variabili che farebbero usare a Claude Code una chiave API a consumo (o le impostazioni di un'altra
     sessione di Claude Code) al posto dell'abbonamento. Il token dell'abbonamento (CLAUDE_CODE_OAUTH_TOKEN) resta."""
-    if nome == "CLAUDE_CODE_OAUTH_TOKEN":
+    if nome in ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_GIT_BASH_PATH"):   # abbonamento; Git Bash su Windows
         return False
     return nome.startswith(("ANTHROPIC_", "CLAUDE_CODE_")) or nome in ("CLAUDECODE", "AWS_BEARER_TOKEN_BEDROCK")
 
@@ -110,7 +116,7 @@ def _ambiente(programma: str | None = None) -> dict:
     if programma:   # la cartella del programma per prima (serve se è installato con nvm e vuole il suo node)
         cartella = str(Path(programma).parent)
         cartelle = [cartella] + [c for c in cartelle if c != cartella]
-    env["PATH"] = ":".join(cartelle)
+    env["PATH"] = os.pathsep.join(dict.fromkeys(cartelle))
     env["HOME"] = str(HOME)
     return env
 
@@ -267,14 +273,18 @@ class Claude:
 
     def eseguibile(self) -> str | None:
         """Il programma `claude`, cercato nei posti dove lo mettono i vari modi di installarlo."""
-        candidati = [BIN / "claude", HOME / ".claude" / "local" / "claude", Path("/usr/local/bin/claude"),
-                     Path("/opt/homebrew/bin/claude"), HOME / ".npm-global" / "bin" / "claude",
-                     HOME / ".volta" / "bin" / "claude", HOME / ".bun" / "bin" / "claude",
-                     *sorted((HOME / ".nvm" / "versions" / "node").glob("*/bin/claude"), reverse=True)]
+        if sistema.WINDOWS:
+            candidati = [BIN / "claude.exe", HOME / ".claude" / "local" / "claude.exe",
+                         HOME / "AppData" / "Roaming" / "npm" / "claude.cmd"]
+        else:
+            candidati = [BIN / "claude", HOME / ".claude" / "local" / "claude", Path("/usr/local/bin/claude"),
+                         Path("/opt/homebrew/bin/claude"), HOME / ".npm-global" / "bin" / "claude",
+                         HOME / ".volta" / "bin" / "claude", HOME / ".bun" / "bin" / "claude",
+                         *sorted((HOME / ".nvm" / "versions" / "node").glob("*/bin/claude"), reverse=True)]
         for c in candidati:
             if c.is_file() and os.access(c, os.X_OK):
                 return str(c)
-        return shutil.which("claude", path=":".join(PATH_BASE))
+        return shutil.which("claude", path=os.pathsep.join(PATH_BASE))
 
     def versione(self, programma: str) -> str:
         try:
@@ -283,7 +293,7 @@ class Claude:
             chiave = programma
         if chiave not in self._versioni:
             try:
-                r = subprocess.run([programma, "--version"], capture_output=True, text=True, timeout=20,
+                r = subprocess.run([programma, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
                                    env=_ambiente(programma), cwd=tempfile.gettempdir())
                 self._versioni[chiave] = (r.stdout or "").strip().splitlines()[0][:60] if r.stdout.strip() else ""
             except (OSError, subprocess.SubprocessError, IndexError):
@@ -298,7 +308,7 @@ class Claude:
         d: dict = {}
         try:
             with tempfile.TemporaryDirectory(prefix="aba_ia_") as cwd:
-                r = subprocess.run([programma, "auth", "status"], capture_output=True, text=True,
+                r = subprocess.run([programma, "auth", "status"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                                    env=_ambiente(programma), timeout=20, cwd=cwd)
             d = _ultimo_json(r.stdout) or {}
             if not d:
@@ -327,7 +337,7 @@ class Claude:
         inizio = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="aba_ia_") as cwd:
             try:
-                r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=cwd,
+                r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=cwd,
                                    env=_ambiente(programma), timeout=timeout)
             except subprocess.TimeoutExpired:
                 log.error("Claude: %s interrotto dopo %d s senza risposta", etichetta, timeout)
@@ -429,7 +439,9 @@ class Claude:
             "2. Premi 'Autorizza'.\n"
             "3. Se il browser mostra un codice, copialo, incollalo qui e premi Invio.\n"
             "Quando qui compare 'Login successful' puoi chiudere questa finestra.",
-            f'curl -fsSL {INSTALLATORE_CLAUDE} | bash && "{BIN / "claude"}" auth login --claudeai',
+            (f'irm {INSTALLATORE_CLAUDE_WINDOWS} | iex; & "{BIN / "claude.exe"}" auth login --claudeai'
+             if sistema.WINDOWS else
+             f'curl -fsSL {INSTALLATORE_CLAUDE} | bash && "{BIN / "claude"}" auth login --claudeai'),
         )
 
     def collega_con_finestra(self) -> None:
@@ -440,7 +452,7 @@ class Claude:
             "2. Premi 'Autorizza'.\n"
             "3. Se il browser mostra un codice, copialo, incollalo qui e premi Invio.\n"
             "Quando qui compare 'Login successful' puoi chiudere questa finestra.",
-            f'"{self.eseguibile()}" auth login --claudeai',
+            f'{"& " if sistema.WINDOWS else ""}"{self.eseguibile()}" auth login --claudeai',
         )
 
 
@@ -622,8 +634,23 @@ class Simulato:
 
 
 def _finestra_login(titolo: str, spiegazione: str, comando: str) -> None:
-    """Apre una finestra del Terminale con un piccolo script che fa solo il login."""
+    """Apre una finestra del Terminale (PowerShell su Windows) con un piccolo script che fa solo il login."""
     LOG.mkdir(exist_ok=True)
+    if sistema.WINDOWS:
+        script = LOG / f"{titolo.replace(' ', '_')}.ps1"
+        righe = "\n".join("Write-Host '" + r.replace("'", "''") + "'" for r in spiegazione.splitlines())
+        script.write_text(
+            f'$env:PATH = "{BIN};" + $env:PATH\n'
+            "Clear-Host\n"
+            f"Write-Host '== {titolo} =='\nWrite-Host ''\n{righe}\nWrite-Host ''\n"
+            "Set-Location $env:TEMP\n"
+            f"{comando}\n"
+            "Write-Host ''\nWrite-Host 'Fatto. Puoi chiudere questa finestra e tornare a Postilla.'\n",
+            encoding="utf-8-sig",      # con la firma UTF-8 PowerShell 5 legge bene le lettere accentate
+        )
+        subprocess.Popen(["powershell.exe", "-NoProfile", "-NoExit", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+                         creationflags=0x00000010)   # CREATE_NEW_CONSOLE: una finestra tutta sua
+        return
     script = LOG / f"{titolo.replace(' ', '_')}.command"
     righe = "\n".join(f'echo "{r}"' for r in spiegazione.splitlines())
     script.write_text(

@@ -436,7 +436,7 @@ def aggiungi_risultati(risultati: list[Risultato], topic: str, tags: list[str], 
                 esiti.append({"titolo": r.title, "stato": "scaricato" if esito.pdf else "da procurare",
                               "gratis_a_mano": bool(esito.link_gratuito) and not esito.pdf,
                               "fonte": esito.fonte, "uid": meta.get("id") or lib.leggi_meta(dest).get("id"),
-                              "cartella": str(dest.relative_to(lib.LIBRERIA))})
+                              "cartella": dest.relative_to(lib.LIBRERIA).as_posix()})
             except Exception as e:
                 esiti.append({"titolo": r.title, "stato": "errore", "cartella": f"{type(e).__name__}: {e}"})
             time.sleep(0.3)
