@@ -3,7 +3,7 @@
 {% block titolo %}Reel e storie · {{ p.gancio or 'Post' }} · Postilla{% endblock %}
 {% block contenuto %}
 <link rel="stylesheet" href="/static/divulgazione.css?v=24">
-<link rel="stylesheet" href="/static/ricava.css?v=1">
+<link rel="stylesheet" href="/static/ricava.css?v=2">
 <div class="pagina divulga banco ricava" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
   <div class="intestazione">
     <div class="titoli">
@@ -61,6 +61,16 @@
           <span class="d-spazio"></span><span class="v-durata" id="v-durata"></span>
         </div>
         <div id="v-durata-note"></div>
+      </div>
+
+      <div class="v-blocco">
+        <div class="v-riga-titolo"><span class="etichetta">Scritte e suoni</span></div>
+        <div class="v-ritmo-capi v-scritture" id="v-scritture" role="group" aria-label="Come compaiono le scritte">
+          {% for k, x in dati_js.scritture.items() %}<button type="button" data-scrittura="{{ k }}" title="{{ x.cosa }}">{{ x.nome }}</button>{% endfor %}
+        </div>
+        <div class="muto piccolo" id="v-scrittura-cosa"></div>
+        <label class="spunta v-spunta"><input type="checkbox" id="v-pagina"><span>La pagina gira tra una scena e l'altra</span></label>
+        <label class="spunta v-spunta" title="Tasti della macchina da scrivere, matita sul foglio, ticchettio nei conti, pagina di carta: registrazioni vere, montate nel video"><input type="checkbox" id="v-suoni"><span>Suoni</span></label>
       </div>
 
       <div class="v-blocco">
@@ -140,6 +150,7 @@
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
 <script src="/static/carosello.js?v=7"></script>
-<script src="/static/verticale.js?v=1"></script>
-<script src="/static/ricava.js?v=2"></script>
+<script src="/static/verticale.js?v=2"></script>
+<script src="/static/suoni.js?v=1"></script>
+<script src="/static/ricava.js?v=3"></script>
 {% endblock %}

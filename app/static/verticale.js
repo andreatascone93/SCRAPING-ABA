@@ -21,7 +21,12 @@ const segna = v => { FIRMA.push(Math.round(v * 1e4)); return v; };
 const P = (t, t0, d = .4) => segna(d > 0 ? ease((t - t0) / d) : (t >= t0 ? 1 : 0));   // entrata: 0 → 1 da t0 in d secondi
 const L = (t, t0, d) => segna(d > 0 ? clamp((t - t0) / d) : (t >= t0 ? 1 : 0));       // avanzamento lineare
 const E = (t, b) => b ? P(t, b.t0, b.entra) : 0;                                       // l'entrata di una battuta
-const EV = (t, b, dopo = .2, d = .65) => b ? dolce(L(t, b.vis + dopo, d)) : 0;         // l'evidenziatore, a scritta ferma
+const EV = (t, b, dopo = .2, d = .65) => {                                             // l'evidenziatore, a scritta ferma
+  if (!b) return 0;
+  if (REG) b._ev = { t: b.vis + dopo, d };
+  return dolce(L(t, b.vis + dopo, d));
+};
+const PI = (t, b, d = .5) => b ? P(t, b.t0, Math.min(d, b.entra || d)) : 0;             // un segno che entra con la battuta, ma col suo tempo
 
 // ---------------------------------------------------------------- caso con seme fisso
 function seme(s) { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) & 0x7fffffff; return h || 7; }
@@ -198,8 +203,9 @@ function componi(c, testo, { px, peso = 800, fam = F_TIT, larg, inter = 1.12, bi
   righe.forEach(r => { if (r.primaDiPar) y += px * inter * dopoPar; r.y = y; y += px * inter; });
   return { righe, px, inter, font: fnt, alt: righe.length ? y - px * (inter - 1) * .5 : 0, larg: Math.max(0, ...righe.map(r => r.w)), box: larg };
 }
-// Scrive il blocco. a = entrata (0-1: comparsa e salita), ev = quanto è passato l'evidenziatore (0-1)
-function scrivi(c, b, x, y, { a = 1, ev = 1, colore = INK, centro = false, tinta = "menta", salita = 18, barrato = 0 } = {}) {
+// Scrive il blocco. a = entrata (0-1: comparsa e salita), ev = quanto è passato l'evidenziatore (0-1),
+// k = quante unità sono già scritte (per le scritte a macchina e a penna; senza, il blocco è intero)
+function scrivi(c, b, x, y, { a = 1, ev = 1, colore = INK, centro = false, tinta = "menta", salita = 18, barrato = 0, k = null } = {}) {
   if (a <= 0) return y + b.alt;
   c.save(); c.globalAlpha *= clamp(a); c.translate(0, (1 - a) * salita);
   c.font = b.font; c.textBaseline = "top"; c.textAlign = "left";
@@ -225,7 +231,26 @@ function scrivi(c, b, x, y, { a = 1, ev = 1, colore = INK, centro = false, tinta
     });
   }
   c.fillStyle = colore;
-  b.righe.forEach(r => r.parole.forEach(p => c.fillText(p.txt, r.x0 + p.x, y + r.y)));
+  if (k == null) b.righe.forEach(r => r.parole.forEach(p => c.fillText(p.txt, r.x0 + p.x, y + r.y)));
+  else {
+    // fino all'unità k: le parole finite per intero, di quella in corso le lettere già scritte (l'ultima, a penna, a metà)
+    let u0 = 0; b.punta = null;
+    scritte: for (const r of b.righe) for (const p of r.parole) {
+      const n = p.txt.length, q = k - u0, px = r.x0 + p.x, py = y + r.y;
+      if (q <= 0) break scritte;
+      if (q >= n) { c.fillText(p.txt, px, py); b.punta = [px + p.w, py + b.px * .8]; }
+      else {
+        const i = Math.floor(q), fr = q - i, wPrima = i ? c.measureText(p.txt.slice(0, i)).width : 0;
+        const wCar = c.measureText(p.txt.slice(0, i + 1)).width - wPrima;
+        if (fr > 0) {                               // la lettera in corso si scopre da sinistra, come il tratto che avanza
+          c.save(); c.beginPath(); c.rect(px - b.px, py - b.px * .4, b.px + wPrima + wCar * fr, b.px * 1.9); c.clip();
+          c.fillText(p.txt.slice(0, i + 1), px, py); c.restore();
+        } else if (i) c.fillText(p.txt.slice(0, i), px, py);
+        b.punta = [px + wPrima + wCar * fr, py + b.px * (.8 - .3 * Math.sin(Math.PI * fr))];     // la punta sale e scende a ogni lettera
+      }
+      u0 += n + 1;
+    }
+  }
   if (barrato > 0) b.righe.forEach((r, i) => {
     const f = clamp(barrato * b.righe.length - i);
     linea(c, [[r.x0 - 10, y + r.y + b.px * .6], [r.x0 + r.w + 10, y + r.y + b.px * .56]], { spessore: Math.max(5, b.px * .07), a: dolce(f), amp: 3, passo: 60, chiave: "barra" + i });
@@ -268,7 +293,7 @@ const corpo = (px = 58, extra = {}) => ({ px, peso: 500, fam: F_TXT, larg: LG, i
 // Una voce di testo per la pila: con «max» il corpo si adatta (titoli), altrimenti è fisso (testo corrente)
 const T = (c, str, comp, dis = {}, prima) => {
   const b = comp.max ? adatta(c, str, { larg: LG, bilancia: true, inter: 1.08, righe: 3, ...comp }) : componi(c, str, { larg: LG, ...comp });
-  return { alt: b.alt, prima, b, dis: y => scrivi(c, b, comp.x ?? X, y, { colore: comp.colore, ...dis }) };
+  return { alt: b.alt, prima, b, dis: y => scriviB(c, b, comp.x ?? X, y, { colore: comp.colore, ...dis }) };
 };
 function pillola(c, t, x, y, { fondo = "#fff", px = 30, a = 1, maxLarg = 888 } = {}) {
   let p = px;
@@ -339,6 +364,7 @@ function scritta(c, t, x, y, { px = 26, peso = 700, fam = F_TIT, centro = true, 
 // Il conto alla rovescia: un cerchio che si chiude in tre secondi veri, e un piccolo battito a conto finito
 function anello(c, t, b, y, frase) {
   const a = E(t, b), giro = L(t, b.vis, 3), cx = X + 62, cy = y + 62, r = 56;
+  for (let i = 0; REG && i <= 6; i++) suona("conto" + i, i % 2 ? "tac" : "tic", b.vis + i * .5, { g: i === 6 ? 1 : i % 2 ? .8 : .85, v: i >> 1 });
   if (a <= 0) return;
   const batte = 1 + .07 * Math.sin(Math.PI * L(t, b.vis + 3, .32));
   c.save(); c.globalAlpha *= a; c.translate(0, (1 - a) * 14);
@@ -369,8 +395,17 @@ function tempiGrafico(fasi) {             // quando finisce ogni fase, e quando 
   fasi.forEach((f, j) => { t0 += f.length * PASSO_PUNTO + .15; fine.push(t0); if (j < fasi.length - 1) t0 += .75; });
   return { fine, tutto: t0 };
 }
-function grafico(c, x, y, w, h, tg, { fasi, nomi, tinta = "menta", asseY = "", asseX = "", chiave = "g" } = {}) {
+function grafico(c, x, y, w, h, tg, { fasi, nomi, tinta = "menta", asseY = "", asseX = "", chiave = "g", da = null } = {}) {
   const col = COLORI[tinta] || COLORI.menta, tutto = tempiGrafico(fasi).tutto;
+  if (REG && da != null) {                                 // gli stessi tempi del disegno qui sotto
+    suona(chiave + "assi", "tratto", da + .1, { d: .85, g: .7 });
+    let q = 1.05;
+    fasi.forEach((f, j) => {
+      suona(chiave + "f" + j, "penna", da + q, { d: Math.max(.25, (f.length - 1) * PASSO_PUNTO), g: .75, v: 31 * (j + 1) });
+      q += f.length * PASSO_PUNTO + .15;
+      if (j < fasi.length - 1) { suona(chiave + "c" + j, "tratto", da + q, { d: .45, g: .6, v: j + 7 }); q += .75; }
+    });
+  }
   segna(clamp(tg / tutto));
   rett(c, x, y, w, h, { fondo: "#fff", bordo: 5, a: ease(tg / .7), chiave });
   const px = x + 104, py = y + 104, pw = w - 160, ph = h - 214;
@@ -413,24 +448,127 @@ function grafico(c, x, y, w, h, tg, { fasi, nomi, tinta = "menta", asseY = "", a
   if (punta) penna(c, punta[0], punta[1], tinta, aPenna);
 }
 
+// ---------------------------------------------------------------- le scritte che si scrivono, e i loro suoni
+// Una scritta compare tutta insieme («intera»), battuta a macchina (un carattere alla volta) o scritta a penna
+// (la matita la percorre). Con «mista» i titoli sono a macchina e il testo corrente a penna. Le «unità» di un
+// blocco sono i suoi caratteri nell'ordine di lettura, con uno spazio tra una parola e l'altra.
+const SCRITTURE = ["mista", "macchina", "penna", "intera"];
+const VEL = { macchina: { titolo: 16, corpo: 22 }, penna: { titolo: 18, corpo: 24 } };     // caratteri al secondo, a ritmo 1
+function modoDi(scrittura, b) {
+  if (!b.ruolo || !b.testo || !nudo(b.testo)) return null;
+  const m = scrittura === "mista" ? (b.ruolo === "titolo" ? "macchina" : "penna") : scrittura;
+  return m === "macchina" || m === "penna" ? m : null;
+}
+const durataScrittura = (testo, modo, ruolo, ritmo) => clamp(nudo(testo).length * ritmo / VEL[modo][ruolo === "titolo" ? "titolo" : "corpo"], .35, 6);
+const unita = b => (b.unita = b.unita || b.righe.flatMap(r => r.parole.map(p => p.txt)).join(" "));
+const vuota = ch => ch === " " || ch === "\u00a0";
+// Quando compare ogni unità, in «d» secondi. A macchina l'unità i compare a o[i] (chi batte rallenta dopo una virgola,
+// dopo un punto, a inizio parola); a penna l'unità i si scrive tra o[i] e o[i+1] (tra due parole la penna si alza).
+const _orari = new Map();
+function orari(u, modo, d) {
+  const k = modo + d.toFixed(3) + u;
+  let o = _orari.get(k);
+  if (o) return o;
+  if (_orari.size > 500) _orari.clear();
+  const r = gen(seme(k)), n = u.length, w = [];
+  for (let i = 0; i < n; i++) {
+    const ch = u[i], prima = i ? u[i - 1] : "";
+    if (modo === "macchina") {
+      let x = vuota(ch) ? 1 : 1 + (r() - .5) * .5;
+      if (vuota(prima)) x += .35; else if (prima && ",;:".includes(prima)) x += .9; else if (prima && ".!?…".includes(prima)) x += 1.5;
+      w.push(x);
+    } else w.push(vuota(ch) ? (prima && ".!?…,;:".includes(prima) ? 1.1 : .6) : 1 + (r() - .5) * .25);
+  }
+  const tot = w.reduce((a, b) => a + b, 0) || 1;
+  o = new Float64Array(n + 1);
+  let s = 0;
+  for (let i = 0; i < n; i++) { if (modo === "macchina") { s += w[i]; o[i] = s / tot * d; } else { o[i] = s / tot * d; s += w[i]; } }
+  o[n] = d;
+  _orari.set(k, o); return o;
+}
+// Quante unità sono scritte dopo «tau» secondi (a penna con la frazione dell'ultima)
+function quante(o, modo, tau) {
+  const n = o.length - 1;
+  let lo = 0, hi = n;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (o[m] <= tau) lo = m + 1; else hi = m; }
+  if (modo === "macchina") return lo;
+  const i = lo - 1;
+  return i < 0 ? 0 : i >= n ? n : i + (tau - o[i]) / Math.max(1e-6, o[i + 1] - o[i]);
+}
+// I suoni: mentre una scena viene disegnata «per l'ascolto» (REG acceso), ogni gesto dichiara il suo suono con
+// l'istante in cui cade nella scena. { s: famiglia, t, d: durata (per i suoni continui), g: volume, p: lato, v: variante }
+let REG = null, PENNE = [];
+const suona = (chiave, s, t, altro = {}) => { if (REG) REG.set(chiave, { s, t, g: 1, p: 0, v: 0, ...altro }); };
+function suonaScrittura(u, o, modo, bat) {
+  const n = u.length, r = gen(seme("s" + modo + u));
+  if (modo === "macchina") {
+    let ultimo = -1;
+    for (let i = 0; i < n; i++) {
+      const t = bat.t0 + o[i], g = .8 + r() * .35, p = (r() - .5) * .5, v = Math.floor(r() * 997);
+      if (t - ultimo < .07) continue;                        // non ogni lettera ha il suo colpo: più fitti di così i tasti diventano un ronzio
+      ultimo = t;
+      suona(`${bat.id}|${i}`, vuota(u[i]) ? "spazio" : "tasto", t, { g: vuota(u[i]) ? g * .85 : g, p, v });
+    }
+  } else suona(bat.id + "|penna", "penna", bat.t0, { d: o[n], g: .9 + r() * .2, p: (r() - .5) * .3, v: Math.floor(r() * 997) });
+}
+// Quante passate di evidenziatore ha un blocco (una per ogni tratto continuo di parole evidenziate su una riga)
+function fasce(b) {
+  if (b.fasce != null) return b.fasce;
+  let n = 0;
+  b.righe.forEach(r => { let aperta = false; r.parole.forEach(p => p.seg.forEach((s, is) => {
+    if (!s.ev) { aperta = false; return; }
+    if (!(aperta && (is > 0 || p.lega))) n++;
+    aperta = true;
+  })); });
+  return (b.fasce = n);
+}
+// Le opzioni di «scrivi» per una battuta: quanto è entrata, e la battuta stessa (se si scrive, serve il tempo)
+const B = (t, b) => ({ a: E(t, b), bat: b, t });
+// Scrive un blocco come vuole la sua battuta: intero (compare e sale), a macchina o a penna
+function scriviB(c, b, x, y, o = {}) {
+  const bat = o.bat, modo = bat && bat.scrive;
+  if (REG && bat && bat._ev) for (let i = 0, n = fasce(b); i < n; i++) suona(`${bat.id}|ev${i}`, "evidenziatore", bat._ev.t + bat._ev.d * i / n, { d: Math.max(.3, bat._ev.d / n), g: .9, v: i + seme(bat.id) });
+  if (!modo) return scrivi(c, b, x, y, o);
+  const u = unita(b), or = orari(u, modo, bat.entra), tau = o.t - bat.t0;
+  if (REG) suonaScrittura(u, or, modo, bat);
+  if (tau <= 0) return y + b.alt;
+  const k = tau >= bat.entra ? u.length : quante(or, modo, tau);
+  segna(k / 100);
+  const fine = scrivi(c, b, x, y, { ...o, a: o.sfuma ?? 1, k });
+  // la matita segue la scrittura; a scritta finita si alza e se ne va
+  if (modo === "penna" && b.punta && tau < bat.entra + .22) {
+    const via = clamp((tau - bat.entra) / .22);
+    PENNE.push([b.punta[0] + via * 26, b.punta[1] - via * 34, o.tinta || "menta", clamp(tau / .12) * (1 - via) * (o.sfuma ?? 1)]);
+    segna(via);
+  }
+  return fine;
+}
+
 // ---------------------------------------------------------------- la regia: i tempi dal testo
 // Una scritta resta ferma almeno il tempo che serve a leggerla: 17 caratteri al secondo, il limite dei sottotitoli
 // italiani per adulti, con un minimo per le scritte brevissime. Ogni «battuta» entra quando la precedente è quasi
 // letta, non a intervalli fissi. «ritmo» allunga o accorcia letture e pause (1 = disteso, 0.8 = serrato); i gesti
 // (un conto alla rovescia, un tratto che si disegna) durano sempre uguale.
-//   battuta: { id, testo | lettura, entra = .4, gesto = 0, anticipo = .85, pausa = 0, con: id, dopo = 0, conta }
+//   battuta: { id, testo | lettura, entra = .4, gesto = 0, anticipo = .85, pausa = 0, con: id, dopo = 0 | dopoVis, conta, ruolo }
+//   («con» attacca la battuta a un'altra: «dopo» secondi dal suo inizio, o «dopoVis» da quando è tutta in vista)
 //   risultato: { id: { t0, entra, vis, lett, fine }, …, d, uscita }
-const CPS = 17, LETTURA_MIN = .7, USCITA = .3;
+//   Una battuta con un «ruolo» ("titolo" o "corpo") può anche scriversi sotto gli occhi, a macchina o a penna
+//   (vedi «le scritte che si scrivono»): allora la sua entrata dura quanto la scrittura, e siccome la si legge
+//   mentre compare, da ferma le resta solo il tempo di lettura che la scrittura non ha già coperto.
+const CPS = 17, LETTURA_MIN = .7, USCITA = .3, USCITA_PAGINA = .7;
 const leggi = s => Math.max(LETTURA_MIN, nudo(s).length / CPS);
-function regia(battute, { ritmo = 1, da = .1, coda = .5, uscita = USCITA, subito = false } = {}) {
+function regia(battute, { ritmo = 1, da = .1, coda = .5, uscita = USCITA, subito = false, scrittura = "intera" } = {}) {
   const m = {}; let t = subito ? 0 : da, somma = 0, primo = null, fine = 0;
   battute.filter(Boolean).forEach((b, i) => {
-    const entra = subito && !i ? 0 : b.entra ?? .4, gesto = b.gesto || 0, lett = (b.lettura ?? (b.testo ? leggi(b.testo) : 0)) * ritmo;
-    const t0 = b.con && m[b.con] ? m[b.con].t0 + (b.dopo || 0) : t + (b.pausa || 0) * ritmo, vis = t0 + entra;
-    m[b.id] = { t0, entra, vis, lett, fine: vis + Math.max(gesto, lett) };
+    const scrive = subito && !i ? null : modoDi(scrittura, b);
+    const entra = subito && !i ? 0 : scrive ? durataScrittura(b.testo, scrive, b.ruolo, ritmo) : b.entra ?? .4, gesto = b.gesto || 0;
+    let lett = (b.lettura ?? (b.testo ? leggi(b.testo) : 0)) * ritmo;
+    if (scrive) lett = Math.max(.3, lett - entra + .25);
+    const t0 = b.con && m[b.con] ? (b.dopoVis != null ? m[b.con].vis + b.dopoVis : m[b.con].t0 + (b.dopo || 0)) : t + (b.pausa || 0) * ritmo, vis = t0 + entra;
+    m[b.id] = { id: b.id, t0, entra, vis, lett, fine: vis + Math.max(gesto, lett), scrive };
     if (!b.con) t = vis + Math.max(gesto, lett * (b.anticipo ?? .85));
-    if (!b.con || b.conta) somma += Math.max(gesto, lett);
-    if (primo == null) primo = vis;
+    if (!b.con || b.conta) somma += Math.max(gesto, lett) + (scrive ? entra : 0);
+    if (primo == null) primo = scrive ? t0 : vis;
     fine = Math.max(fine, m[b.id].fine);
   });
   m.uscita = uscita;
@@ -454,15 +592,16 @@ const TIPI = {
   // Il titolo che apre il reel: nel primo fotogramma è già scritto (è anche la copertina)
   apertura: {
     battute: (s, o) => [[
-      { id: "titolo", testo: s.titolo },
-      s.testo && { id: "testo", testo: s.testo },
+      { id: "titolo", testo: s.titolo, ruolo: "titolo" },
+      s.testo && { id: "testo", testo: s.testo, ruolo: "corpo" },
       s.conto && { id: "conto", testo: s.conto_testo || "Tre secondi per pensarci.", gesto: 3 },
     ], { coda: s.conto ? .45 : .5 }],
     disegna(c, s, t, m, o) {
-      icona(c, s.simbolo, ICX, ICY, ICR, o.prima ? 1 : E(t, m.titolo));
+      icona(c, s.simbolo, ICX, ICY, ICR, o.prima ? 1 : PI(t, m.titolo));
+      if (s.simbolo && !o.prima) suona("segno", "tratto", m.titolo.t0, { d: .4, g: .7 });
       pila(k => [
-        T(c, s.titolo || "", { max: 124 * k }, { a: E(t, m.titolo), ev: EV(t, m.titolo, o.prima ? .45 : .2, .7), tinta: o.tinta }),
-        s.testo && T(c, s.testo, corpo(64 * k), { a: E(t, m.testo) }, 76),
+        T(c, s.titolo || "", { max: 124 * k }, { ...B(t, m.titolo), ev: EV(t, m.titolo, o.prima ? .45 : .2, .7), tinta: o.tinta }),
+        s.testo && T(c, s.testo, corpo(64 * k), { ...B(t, m.testo), tinta: o.tinta }, 76),
         s.conto && { alt: 124, prima: 110, dis: y => anello(c, t, m.conto, y, s.conto_testo || "Tre secondi per pensarci.") },
       ]);
     },
@@ -470,17 +609,18 @@ const TIPI = {
   // La risposta secca a una domanda: una parola grande, poi il perché
   risposta: {
     battute: s => [[
-      s.parola && { id: "parola", testo: s.parola, entra: .3 },
-      s.titolo && { id: "titolo", testo: s.titolo },
-      s.testo && { id: "testo", testo: s.testo },
+      s.parola && { id: "parola", testo: s.parola, entra: .3, ruolo: "titolo" },
+      s.titolo && { id: "titolo", testo: s.titolo, ruolo: "titolo" },
+      s.testo && { id: "testo", testo: s.testo, ruolo: "corpo" },
       s.simbolo && { id: "segno", con: s.parola ? "parola" : s.titolo ? "titolo" : "testo", dopo: .05, entra: .5 },
     ], { da: .05 }],
     disegna(c, s, t, m, o) {
       icona(c, s.simbolo, ICX, ICY, ICR, E(t, m.segno));
+      if (m.segno) suona("segno", "tratto", m.segno.t0, { d: .45, g: .7 });
       pila(k => [
-        s.parola && T(c, s.parola, { max: 240 * k, min: 90, righe: 1, x: X - 8, inter: 1, bilancia: false }, { a: E(t, m.parola) }),
-        s.titolo && T(c, s.titolo, { max: 92 * k }, { a: E(t, m.titolo), ev: EV(t, m.titolo), tinta: o.tinta }, 44),
-        s.testo && T(c, s.testo, corpo(64 * k), { a: E(t, m.testo), ev: EV(t, m.testo), tinta: o.tinta }, 72),
+        s.parola && T(c, s.parola, { max: 240 * k, min: 90, righe: 1, x: X - 8, inter: 1, bilancia: false }, { ...B(t, m.parola), tinta: o.tinta }),
+        s.titolo && T(c, s.titolo, { max: 92 * k }, { ...B(t, m.titolo), ev: EV(t, m.titolo), tinta: o.tinta }, 44),
+        s.testo && T(c, s.testo, corpo(64 * k), { ...B(t, m.testo), ev: EV(t, m.testo), tinta: o.tinta }, 72),
       ]);
     },
   },
@@ -488,16 +628,17 @@ const TIPI = {
   testo: {
     battute: s => [[
       occ(s),
-      s.titolo && { id: "titolo", testo: s.titolo },
-      ...paragrafi(s.testo).map((p, i) => ({ id: "p" + i, testo: p })),
+      s.titolo && { id: "titolo", testo: s.titolo, ruolo: "titolo" },
+      ...paragrafi(s.testo).map((p, i) => ({ id: "p" + i, testo: p, ruolo: "corpo" })),
       s.simbolo && { id: "segno", con: s.titolo ? "titolo" : "p0", dopo: .05, entra: .6 },
     ], { da: .05 }],
     disegna(c, s, t, m, o) {
       occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
       icona(c, s.simbolo, ICX, ICY, ICR, E(t, m.segno));
+      if (m.segno) suona("segno", "tratto", m.segno.t0, { d: .45, g: .7 });
       pila(k => [
-        s.titolo && T(c, s.titolo, { max: 112 * k, righe: 4 }, { a: E(t, m.titolo), ev: EV(t, m.titolo), tinta: o.tinta }),
-        ...paragrafi(s.testo).map((p, i) => T(c, p, corpo(64 * k), { a: E(t, m["p" + i]), ev: EV(t, m["p" + i]), tinta: o.tinta }, i ? 30 : 76)),
+        s.titolo && T(c, s.titolo, { max: 112 * k, righe: 4 }, { ...B(t, m.titolo), ev: EV(t, m.titolo), tinta: o.tinta }),
+        ...paragrafi(s.testo).map((p, i) => T(c, p, corpo(64 * k), { ...B(t, m["p" + i]), ev: EV(t, m["p" + i]), tinta: o.tinta }, i ? 30 : 76)),
       ]);
     },
   },
@@ -505,17 +646,20 @@ const TIPI = {
   elenco: {
     battute: s => [[
       occ(s),
-      ...voci(s).map((v, i) => ({ id: "v" + i, testo: v, anticipo: .6 })),
-      s.testo && { id: "testo", testo: s.testo, pausa: .25 },
+      ...voci(s).map((v, i) => ({ id: "v" + i, testo: v, anticipo: .6, ruolo: "titolo" })),
+      s.testo && { id: "testo", testo: s.testo, pausa: .25, ruolo: "corpo" },
     ], { da: .05 }],
     disegna(c, s, t, m, o) {
       occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
       pila(k => [
         ...voci(s).map((v, i) => {
-          const b = componi(c, v, { px: 78 * k, peso: 700, larg: 720, inter: 1.1 }), a = E(t, m["v" + i]);
-          return { alt: Math.max(b.alt, 100 * k), prima: i ? 52 : 0, dis: y => { segnoElenco(c, s.segno, i, X + 50, y + 48 * k, 46 * k, a); scrivi(c, b, X + 134, y + 2, { a }); } };
+          const b = componi(c, v, { px: 78 * k, peso: 700, larg: 720, inter: 1.1 }), bat = m["v" + i];
+          return { alt: Math.max(b.alt, 100 * k), prima: i ? 52 : 0, dis: y => {
+            segnoElenco(c, s.segno, i, X + 50, y + 48 * k, 46 * k, PI(t, bat, .4)); suona("s" + i, "tratto", bat.t0, { d: .3, g: .6, v: i });
+            scriviB(c, b, X + 134, y + 2, { ...B(t, bat), tinta: o.tinta });
+          } };
         }),
-        s.testo && T(c, s.testo, corpo(64 * k), { a: E(t, m.testo), ev: EV(t, m.testo), tinta: o.tinta }, 96),
+        s.testo && T(c, s.testo, corpo(64 * k), { ...B(t, m.testo), ev: EV(t, m.testo), tinta: o.tinta }, 96),
       ]);
     },
   },
@@ -523,7 +667,7 @@ const TIPI = {
   coppie: {
     battute: s => [[
       occ(s),
-      ...paragrafi(s.testo, 2).map((p, i) => ({ id: "p" + i, testo: p })),
+      ...paragrafi(s.testo, 2).map((p, i) => ({ id: "p" + i, testo: p, ruolo: "corpo" })),
       ...(s.coppie || []).slice(0, 3).map((q, i) => ({ id: "c" + i, testo: `${q.nome || ""} ${q.cosa || ""}`, anticipo: .7, pausa: i ? 0 : .15 })),
     ], { da: .05 }],
     disegna(c, s, t, m, o) {
@@ -546,8 +690,8 @@ const TIPI = {
         c.restore();
       };
       pila(k => [
-        ...paragrafi(s.testo, 2).map((p, i) => T(c, p, corpo(66 * k, i ? { peso: 600, colore: INK } : {}), { a: E(t, m["p" + i]), ev: EV(t, m["p" + i]), tinta: o.tinta }, 60)),
-        ...(s.coppie || []).slice(0, 3).map((q, i) => ({ alt: 100 * k, prima: i ? 44 : 100, dis: y => riga(y, q, i, E(t, m["c" + i]), k) })),
+        ...paragrafi(s.testo, 2).map((p, i) => T(c, p, corpo(66 * k, i ? { peso: 600, colore: INK } : {}), { ...B(t, m["p" + i]), ev: EV(t, m["p" + i]), tinta: o.tinta }, 60)),
+        ...(s.coppie || []).slice(0, 3).map((q, i) => ({ alt: 100 * k, prima: i ? 44 : 100, dis: y => { suona("c" + i, "tratto", m["c" + i].t0 + .05, { d: .35, g: .65, v: i }); riga(y, q, i, E(t, m["c" + i]), k); } })),
       ]);
     },
   },
@@ -555,22 +699,25 @@ const TIPI = {
   confronto: {
     battute: s => [[
       occ(s),
-      ...(s.blocchi || []).slice(0, 3).map((b, i) => ({ id: "b" + i, testo: `${b.nome || ""} ${b.testo || ""}` })),
-      s.testo && { id: "testo", testo: s.testo, pausa: .2 },
+      ...(s.blocchi || []).slice(0, 3).flatMap((b, i) => [
+        nudo(b.nome) && { id: "n" + i, testo: b.nome, ruolo: "titolo", anticipo: .5 },
+        { id: "b" + i, testo: b.testo || "", ruolo: "corpo" },
+      ]),
+      s.testo && { id: "testo", testo: s.testo, pausa: .2, ruolo: "corpo" },
     ], { da: .05 }],
     disegna(c, s, t, m, o) {
       occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
       pila(k => [
         ...(s.blocchi || []).slice(0, 3).map((q, i) => {
           const bn = adatta(c, q.nome || "", { max: 96 * k, min: 44, larg: 720, righe: 1, bilancia: false });
-          const b = componi(c, q.testo || "", corpo(60 * k, { larg: 720 })), a = E(t, m["b" + i]);
+          const b = componi(c, q.testo || "", corpo(60 * k, { larg: 720 })), bNome = m["n" + i], bTesto = m["b" + i], primo = bNome || bTesto;
           return { alt: bn.px * 1.3 + b.alt, prima: i ? 70 : 0, dis: y => {
-            icona(c, q.segno || "punto", X + 58, y + 60 * k, 56 * k, a);
-            scrivi(c, bn, X + 150, y, { a });
-            scrivi(c, b, X + 150, y + bn.px * 1.3, { colore: TESTO, a, ev: EV(t, m["b" + i], .3, .6), tinta: TINTA_SEGNO[q.segno] || o.tinta });
+            icona(c, q.segno || "punto", X + 58, y + 60 * k, 56 * k, PI(t, primo, .4)); suona("s" + i, "tratto", primo.t0, { d: .3, g: .6, v: i });
+            if (bNome) scriviB(c, bn, X + 150, y, { ...B(t, bNome), tinta: o.tinta });
+            scriviB(c, b, X + 150, y + bn.px * 1.3, { colore: TESTO, ...B(t, bTesto), ev: EV(t, bTesto, .3, .6), tinta: TINTA_SEGNO[q.segno] || o.tinta });
           } };
         }),
-        s.testo && T(c, s.testo, corpo(60 * k, { peso: 600, colore: INK }), { a: E(t, m.testo), ev: EV(t, m.testo), tinta: o.tinta }, 96),
+        s.testo && T(c, s.testo, corpo(60 * k, { peso: 600, colore: INK }), { ...B(t, m.testo), ev: EV(t, m.testo), tinta: o.tinta }, 96),
       ]);
     },
   },
@@ -580,56 +727,60 @@ const TIPI = {
       const g = datiGrafico(s), tg = tempiGrafico(g.fasi);
       return [[
         occ(s),
-        s.titolo && { id: "titolo", testo: s.titolo, anticipo: .5 },
+        s.titolo && { id: "titolo", testo: s.titolo, anticipo: .5, ruolo: "titolo" },
         { id: "grafico", entra: .7, gesto: tg.tutto - .4 },
-        s.nota && { id: "nota", con: "grafico", dopo: tg.fine[0] + .2, testo: s.nota },
-        s.testo && { id: "testo", testo: s.testo },
+        s.nota && { id: "nota", con: "grafico", dopo: tg.fine[0] + .2, testo: s.nota, ruolo: "corpo" },
+        s.testo && { id: "testo", testo: s.testo, ruolo: "corpo" },
       ], { da: .05 }];
     },
     disegna(c, s, t, m, o) {
       occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
-      if (s.titolo) { const b = adatta(c, s.titolo, { max: 78, larg: LG, righe: 2, bilancia: true }); scrivi(c, b, X, 494, { a: E(t, m.titolo) }); }
+      if (s.titolo) { const b = adatta(c, s.titolo, { max: 78, larg: LG, righe: 2, bilancia: true }); scriviB(c, b, X, 494, { ...B(t, m.titolo), tinta: o.tinta }); }
       const g = datiGrafico(s);
-      grafico(c, X, 700, 832, 520, t - m.grafico.t0, { ...g, asseY: s.asse_y || "", asseX: s.asse_x || "", tinta: o.tinta, chiave: "gr" + (s.grafico || "") });
-      const sotto = (str, a, ev) => {
-        if (!str || a <= 0) return;
+      grafico(c, X, 700, 832, 520, t - m.grafico.t0, { ...g, asseY: s.asse_y || "", asseX: s.asse_x || "", tinta: o.tinta, chiave: "gr" + (s.grafico || ""), da: m.grafico.t0 });
+      const sotto = (str, bat, sfuma, ev) => {                 // sfuma: la nota se ne va quando arriva la frase finale
+        const a = E(t, bat) * sfuma;
+        if (!str || !bat || (a <= 0 && !REG)) return;
         const b = adatta(c, str, { ...corpo(56), max: 56, min: 40, larg: 834, righe: 3, inter: 1.28 });
-        if (1264 + b.alt > H - ZONE.reel.basso + 8) TAGLIATO = true;
-        scrivi(c, b, X, 1264, { a, ev, colore: TESTO, tinta: o.tinta });
+        if (a > 0 && 1264 + b.alt > H - ZONE.reel.basso + 8) TAGLIATO = true;
+        scriviB(c, b, X, 1264, { ...B(t, bat), a, sfuma, ev, colore: TESTO, tinta: o.tinta });
       };
-      sotto(s.nota, E(t, m.nota) * (m.testo ? 1 - dolce(L(t, m.testo.t0 - .35, .35)) : 1), EV(t, m.nota));
-      sotto(s.testo, E(t, m.testo), EV(t, m.testo, .3, .8));
+      sotto(s.nota, m.nota, m.testo ? 1 - dolce(L(t, m.testo.t0 - .35, .35)) : 1, EV(t, m.nota));
+      sotto(s.testo, m.testo, 1, EV(t, m.testo, .3, .8));
     },
   },
   // Una formulazione barrata e, sotto la freccia, quella giusta
   trasforma: {
     battute: s => [[
       occ(s),
-      { id: "da", testo: s.da },
+      { id: "da", testo: s.da, ruolo: "titolo" },
       { id: "barra", entra: 0, gesto: .5 },
       { id: "freccia", entra: .5 },
-      { id: "a", con: "freccia", dopo: .3, testo: s.a },
-      s.simbolo && { id: "segno", con: "a", dopo: 1, entra: .6 },
+      { id: "a", con: "freccia", dopo: .3, testo: s.a, ruolo: "titolo" },
+      s.simbolo && { id: "segno", con: "a", dopoVis: .6, entra: .6 },
     ], { da: .05 }],
     disegna(c, s, t, m, o) {
       occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
       icona(c, s.simbolo, ICX, ICY, ICR, E(t, m.segno));
+      suona("barra", "tratto", m.barra.t0, { d: .5, g: .9 }); suona("freccia", "tratto", m.freccia.t0, { d: .4, g: .7, v: 3 });
+      if (m.segno) suona("segno", "tratto", m.segno.t0, { d: .45, g: .7, v: 5 });
       pila(k => [
-        T(c, s.da || "", { max: 96 * k, righe: 2, colore: GRIGIO }, { a: E(t, m.da), barrato: L(t, m.barra.t0, .5) }),
+        T(c, s.da || "", { max: 96 * k, righe: 2, colore: GRIGIO }, { ...B(t, m.da), barrato: L(t, m.barra.t0, .5), tinta: o.tinta }),
         { alt: 150 * k, prima: 36, dis: y => freccia(c, X + 64, y, X + 64, y + 150 * k, { a: E(t, m.freccia), spessore: 7, punta: 30, chiave: "giu" }) },
-        T(c, s.a || "", { max: 96 * k, righe: 4, inter: 1.1 }, { a: E(t, m.a), ev: EV(t, m.a, .25, .7), tinta: o.tinta }, 50),
+        T(c, s.a || "", { max: 96 * k, righe: 4, inter: 1.1 }, { ...B(t, m.a), ev: EV(t, m.a, .25, .7), tinta: o.tinta }, 50),
       ]);
     },
   },
   // Il rimando al carosello e le fonti
   chiusura: {
     battute: s => [[
-      { id: "titolo", testo: s.titolo },
-      s.fonti && { id: "fonti", con: "titolo", dopo: .9, lettura: 1, conta: true },
+      { id: "titolo", testo: s.titolo, ruolo: "titolo" },
+      s.fonti && { id: "fonti", con: "titolo", dopoVis: .5, lettura: 1, conta: true },
     ], { coda: .4 }],
     disegna(c, s, t, m, o) {
+      if (m.titolo.scrive === "macchina") suona("fine", "campanello", m.titolo.vis + .12, { g: .8 });     // il campanello di fine riga chiude il reel
       pila(k => [
-        T(c, s.titolo || "", { max: 96 * k, righe: 4, inter: 1.1 }, { a: E(t, m.titolo), ev: EV(t, m.titolo, .3, .7), tinta: o.tinta }),
+        T(c, s.titolo || "", { max: 96 * k, righe: 4, inter: 1.1 }, { ...B(t, m.titolo), ev: EV(t, m.titolo, .3, .7), tinta: o.tinta }),
         s.fonti && T(c, s.fonti, corpo(40 * k, { colore: GRIGIO, inter: 1.36, fonti: true }), { a: E(t, m.fonti) }, 84),
       ]);
     },
@@ -639,10 +790,11 @@ const TIPI = {
 // ---------------------------------------------------------------- il reel
 // contesto «o»: { colore, pillola, serie } (dal post, o scritti a mano nel reel)
 const DURATA_MIN = 1.5, DURATA_MAX = 30;
-function tempiScena(s, i, n, ritmo) {
+const scritturaDi = (reel, s) => SCRITTURE.includes(s.scrittura) ? s.scrittura : SCRITTURE.includes(reel.scrittura) ? reel.scrittura : "intera";
+function tempiScena(s, i, n, ritmo, reel = {}) {
   const tipo = TIPI[s.tipo] || TIPI.testo, prima = i === 0, ultima = i === n - 1;
   const [battute, opz] = tipo.battute(s, { prima, ultima });
-  const fai = r => regia(battute, { ...opz, ritmo: r, subito: prima, uscita: ultima ? .4 : USCITA });
+  const fai = r => regia(battute, { ...opz, ritmo: r, subito: prima, uscita: ultima ? .4 : reel.pagina ? USCITA_PAGINA : USCITA, scrittura: scritturaDi(reel, s) });
   let m = fai(ritmo);
   const voluta = +s.durata;
   if (voluta >= DURATA_MIN) {                      // durata scelta a mano: si cerca il ritmo che la dà
@@ -657,10 +809,10 @@ function tempiScena(s, i, n, ritmo) {
 let _tempi = { k: null, v: null };
 function tempi(reel) {
   const scene = (reel && reel.scene) || [], ritmo = clamp(+reel.ritmo || 1, .5, 1.6);
-  const k = ritmo + JSON.stringify(scene);
+  const k = [ritmo, reel.scrittura, !!reel.pagina] + JSON.stringify(scene);
   if (_tempi.k === k) return _tempi.v;
   let t0 = 0;
-  const v = { scene: scene.map((s, i) => { const m = tempiScena(s, i, scene.length, ritmo), q = { inizio: t0, d: m.d, m }; t0 += m.d; return q; }) };
+  const v = { k, scene: scene.map((s, i) => { const m = tempiScena(s, i, scene.length, ritmo, reel), q = { inizio: t0, d: m.d, m }; t0 += m.d; return q; }) };
   v.durata = t0;
   _tempi = { k, v };
   return v;
@@ -695,6 +847,50 @@ function zone(c, tipo) {
   c.strokeStyle = "rgba(30,90,220,.6)"; c.lineWidth = 3; c.setLineDash([16, 12]); c.strokeRect(0, 240, W, 1440); c.restore();   // il ritaglio 3:4 della griglia
   c.setLineDash([]);
 }
+// ---------------------------------------------------------------- la pagina che gira
+// Il foglio si piega lungo una retta che lo attraversa dall'angolo in basso a destra fino a quello in alto a
+// sinistra: la parte oltre la piega si ribalta (se ne vede il retro) e scopre la pagina che viene.
+const ANTICIPO_PAGINA = .05;                      // il fruscio comincia un attimo prima che l'angolo si alzi (nelle registrazioni il grosso cade a 0,45 s)
+function taglia(poli, nx, ny, d, lato) {          // la parte del poligono con n·p ≤ d (lato 1) o ≥ d (lato -1)
+  const out = [];
+  poli.forEach((a, i) => {
+    const b = poli[(i + 1) % poli.length], da = lato * (nx * a[0] + ny * a[1] - d), db = lato * (nx * b[0] + ny * b[1] - d);
+    if (da <= 0) out.push(a);
+    if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const k = da / (da - db); out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); }
+  });
+  return out;
+}
+function giraPagina(c, foglio, x) {
+  const f = Math.pow(clamp(x), 1.5);                                   // l'angolo si alza piano, poi il foglio vola via
+  const ang = (42 - 24 * f) * Math.PI / 180, nx = Math.cos(ang), ny = Math.sin(ang);
+  const d = (nx * W + ny * H) * (1 - f) - 36 * f;
+  const pagina = [[0, 0], [W, 0], [W, H], [0, H]], ferma = taglia(pagina, nx, ny, d, 1), alzata = taglia(pagina, nx, ny, d, -1);
+  const via = poli => { c.beginPath(); poli.forEach(([px, py], i) => i ? c.lineTo(px, py) : c.moveTo(px, py)); c.closePath(); };
+  if (ferma.length > 2) { c.save(); via(ferma); c.clip(); c.drawImage(foglio, 0, 0, W, H); c.restore(); }
+  if (alzata.length < 3) return;
+  const sc = c.getTransform().a, p0 = [nx * d, ny * d], prof = Math.max(1, ...alzata.map(([px, py]) => nx * px + ny * py - d));
+  // l'ombra che il foglio alzato lascia sulla pagina scoperta
+  c.save(); via(alzata); c.clip();
+  let g = c.createLinearGradient(p0[0], p0[1], p0[0] + nx * 170, p0[1] + ny * 170);
+  g.addColorStop(0, "rgba(23,21,28,.22)"); g.addColorStop(1, "rgba(23,21,28,0)");
+  c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore();
+  // il lembo ribaltato: il retro del foglio, più chiaro dove curva
+  const lembo = alzata.map(([px, py]) => { const k = 2 * (nx * px + ny * py - d); return [px - k * nx, py - k * ny]; });
+  g = c.createLinearGradient(p0[0], p0[1], p0[0] - nx * prof, p0[1] - ny * prof);
+  g.addColorStop(0, "#d8cebd"); g.addColorStop(Math.min(.3, 26 / prof), "#fffefa"); g.addColorStop(Math.min(.6, 150 / prof), "#f3ecdf"); g.addColorStop(1, "#ebe2d2");
+  c.save(); c.shadowColor = "rgba(23,21,28,.30)"; c.shadowBlur = 46 * sc; c.shadowOffsetX = 12 * sc; c.shadowOffsetY = 18 * sc;
+  via(lembo); c.fillStyle = g; c.fill(); c.restore();
+  c.save(); via(lembo); c.lineWidth = 4; c.lineJoin = "round"; c.strokeStyle = "rgba(23,21,28,.7)"; c.stroke(); c.restore();
+}
+// La scena i al suo secondo tl, con la matita sopra le scritte che sta scrivendo
+function disegnaScena(c, reel, tm, i, tl, o, col) {
+  const s = reel.scene[i];
+  PENNE = [];
+  (TIPI[s.tipo] || TIPI.testo).disegna(c, s, tl, tm.scene[i].m, { tinta: COLORI[o.colore] ? o.colore : "lilla", col, prima: i === 0, ultima: i === tm.scene.length - 1 });
+  PENNE.forEach(([x, y, tinta, a]) => penna(c, x, y, tinta, a));
+  PENNE = [];
+}
+let _foglio = null;
 // Disegna il reel al secondo t. Restituisce la scena, se un testo non entra e la firma del fotogramma.
 function disegnaReel(canvas, reel, t, o = {}, scala = 1, opz = {}) {
   const c = tela(canvas, scala), col = COLORI[o.colore] || COLORI.lilla, tm = tempi(reel);
@@ -703,11 +899,23 @@ function disegnaReel(canvas, reel, t, o = {}, scala = 1, opz = {}) {
   testata(c, o, col);
   const i = scenaA(reel, t), q = tm.scene[i];
   if (q) {
-    const s = reel.scene[i], tl = clamp(t - q.inizio, 0, q.d), m = q.m;
-    const u = 1 - dolce(L(tl, q.d - m.uscita, m.uscita));
-    c.save(); c.globalAlpha = u; c.translate(0, -(1 - u) * 16);
-    (TIPI[s.tipo] || TIPI.testo).disegna(c, s, tl, m, { tinta: COLORI[o.colore] ? o.colore : "lilla", col, prima: i === 0, ultima: i === tm.scene.length - 1 });
-    c.restore();
+    const tl = clamp(t - q.inizio, 0, q.d), m = q.m, esce = L(tl, q.d - m.uscita, m.uscita);
+    if (reel.pagina && i < tm.scene.length - 1) {
+      // tra una scena e l'altra il foglio gira: sotto c'è già la pagina che viene (carta e testata), sopra il foglio
+      // di questa scena, ridisegnato a parte e poi piegato
+      if (esce <= 0) disegnaScena(c, reel, tm, i, tl, o, col);
+      else {
+        _foglio = _foglio || document.createElement("canvas");
+        const cf = tela(_foglio, scala);
+        carta(cf); testata(cf, o, col); disegnaScena(cf, reel, tm, i, tl, o, col);
+        giraPagina(c, _foglio, esce);
+      }
+    } else {
+      const u = 1 - dolce(esce);
+      c.save(); c.globalAlpha = u; c.translate(0, -(1 - u) * 16);
+      disegnaScena(c, reel, tm, i, tl, o, col);
+      c.restore();
+    }
   }
   if (opz.zone) zone(c, "reel");
   return { scena: i, tagliato: TAGLIATO, firma: i + ":" + FIRMA.join(",") };
@@ -720,6 +928,25 @@ function controlla(reel, o = {}) {
     const r = disegnaReel(_prova, reel, q.inizio + Math.max(0, q.d - q.m.uscita - .02), o, .25);
     return { inizio: q.inizio, d: q.d, tagliato: r.tagliato };
   });
+}
+
+// I suoni del reel, in ordine: [{ s: famiglia, t: secondo, d: durata (i suoni continui), g: volume, p: lato, v: variante }].
+// Ogni scena viene disegnata una volta «per l'ascolto», con tutto in vista: i gesti dichiarano il loro suono.
+let _suoni = { k: null, v: null };
+function suoni(reel, o = {}) {
+  const tm = tempi(reel);
+  if (_suoni.k === tm.k) return _suoni.v;
+  _prova = _prova || document.createElement("canvas");
+  const out = [];
+  tm.scene.forEach((q, i) => {
+    REG = new Map();
+    try { disegnaReel(_prova, reel, q.inizio + Math.max(0, q.d - q.m.uscita - .02), o, .25); }
+    finally { const reg = REG; REG = null; reg.forEach(v => out.push({ ...v, t: Math.max(0, v.t + q.inizio) })); }
+    if (reel.pagina && i < tm.scene.length - 1) out.push({ s: "pagina", t: Math.max(0, q.inizio + q.d - q.m.uscita - ANTICIPO_PAGINA), g: 1, p: 0, v: i });
+  });
+  out.sort((a, b) => a.t - b.t);
+  _suoni = { k: tm.k, v: out };
+  return out;
 }
 
 // ---------------------------------------------------------------- le storie (ferme)
@@ -869,5 +1096,5 @@ async function immagineStoria(s, o, tipo = "image/png", q = .92) {
 }
 
 const pronto = C.pronto;
-return { W, H, ZONE, CPS, tempi, durata, scenaA, disegnaReel, disegnaStoria, controlla, fotogramma, immagineStoria, piena, nudo, leggi, regia, pronto };
+return { W, H, ZONE, CPS, SCRITTURE, tempi, durata, scenaA, disegnaReel, disegnaStoria, controlla, suoni, fotogramma, immagineStoria, piena, nudo, leggi, regia, pronto };
 })();

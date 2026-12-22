@@ -13,7 +13,8 @@ dicono («Ricava reel · 5 scene»).
 
 ### Il reel
 
-Un reel qui è un video verticale muto, fatto di scritte e disegni che entrano uno dopo l'altro. È una lista di
+Un reel qui è un video verticale fatto di scritte e disegni che si scrivono uno dopo l'altro, ognuno con il suo
+suono (vedi «Le scritte che si scrivono, la pagina che gira, i suoni»). È una lista di
 **scene**: ogni scena ha un tipo e pochi campi di testo. I tempi non si scrivono: li calcola la pagina dal testo.
 
 1. **Si parte da un copione.** Tre strade, tutte dal riquadro in alto:
@@ -52,6 +53,43 @@ perché), Affermazione, Elenco, Parola e significato, Confronto, Grafico che si 
 - Sotto l'anteprima c'è la durata totale. Sopra i 40 secondi la pagina consiglia di togliere qualcosa; oltre i
   90 il video non si esporta.
 
+### Le scritte che si scrivono, la pagina che gira, i suoni
+
+Sotto l'anteprima, nel riquadro **«Scritte e suoni»**, ci sono tre scelte che valgono per tutto il reel. L'ultima
+combinazione usata diventa quella di partenza dei reel successivi.
+
+- **Come compaiono le scritte.**
+  - «Macchina e matita» (di base): i titoli si battono a macchina, lettera per lettera; il resto lo scrive la
+    matita, da sinistra a destra.
+  - «A macchina»: tutto battuto a macchina. «A matita»: tutto scritto dalla matita.
+  - «Intere»: le scritte entrano intere, com'era prima.
+  - Una scena può fare diversamente dalle altre: nel suo piede c'è la tendina «Scritte».
+- **«La pagina gira tra una scena e l'altra»**: il foglio si solleva dall'angolo in basso a destra e scopre la
+  scena dopo (0,7 secondi). Senza la spunta le scene si danno il cambio in dissolvenza.
+- **«Suoni»**: ogni gesto ha il suo suono, registrato dal vero.
+
+  | Quando | Che cosa si sente |
+  | --- | --- |
+  | una scritta si batte a macchina | i tasti di una macchina da scrivere (non uno per lettera: una decina al secondo), la barra dello spazio, e il campanello alla fine della scritta di chiusura |
+  | una scritta la scrive la matita | la matita sul foglio, per tutto il tempo della scrittura |
+  | passa l'evidenziatore | un pennarello che colora |
+  | si disegna un segno, una freccia, una barratura, un grafico | un tratto deciso di matita |
+  | conto alla rovescia | il tic-tac di una sveglia meccanica, due battiti al secondo |
+  | gira la pagina | una pagina di carta |
+
+  I suoni partono con ▶ (un browser non fa uscire audio prima di un tocco) e nell'anteprima le immagini stanno al
+  passo dell'audio. Nel video esportato sono montati al millesimo.
+
+Scrivere prende tempo, e quel tempo conta come lettura: una scritta battuta o scritta a mano resta ferma, dopo,
+solo per il tempo di lettura che manca (più un quarto di secondo, mai meno di tre decimi). A ritmo 1 la macchina
+batte 16 caratteri al secondo nei titoli e 22 nel resto; la matita ne scrive 18 e 24. Il primo titolo della prima
+scena è già scritto: è la copertina. Con le scritte animate un reel dura un po' di più che con le scritte intere
+(nel reel di prova 38 secondi invece di 35).
+
+Le registrazioni sono di pubblico dominio (BigSoundBank, CC0): da dove viene ognuna e che cosa le è stato fatto
+è scritto in `app/static/suoni/CREDITI.md`. Il volume è tenuto basso apposta, da suono ascoltato da vicino: nel
+reel di prova la traccia è a circa −20 LUFS, con le punte a −1,5 dB.
+
 ### La copertina
 
 È il fotogramma che si vede nella griglia del profilo. Di suo è il primo titolo già scritto. Per cambiarla si
@@ -83,25 +121,40 @@ Sondaggi, adesivi e link si aggiungono dall'app di Instagram al momento di pubbl
 ## Esportare
 
 - **«Esporta il video»** (scheda Reel): la pagina disegna il reel fotogramma per fotogramma e il Mac lo monta.
-  Nelle prove un reel di 34 secondi è stato pronto in 25 (sul Mac e sull'iPad il tempo va ancora misurato).
+  Con le scritte animate i fotogrammi diversi sono molti di più: nel computer di prova un reel di 38 secondi è
+  stato pronto in 80 (sul Mac, il 22/12, uno di 47 secondi con le scritte intere ne aveva chiesti 9).
   Nella cartella Divulgazione del post, accanto alle slide,
-  arrivano `reel.mp4` (1080×1920, 30 fotogrammi al secondo, H.264, con una traccia audio muta),
+  arrivano `reel.mp4` (1080×1920, 30 fotogrammi al secondo, H.264, con la traccia dei suoni in AAC; muta se i
+  suoni sono spenti o se il browser non è riuscito a caricarli: la pagina lo dice accanto al video),
   `reel-copertina.jpg` e `reel-didascalia.txt`. Dal Mac «Apri la cartella» la mostra nel Finder; da iPad e
   telefono c'è «Condividi», che passa il video a Instagram o a Foto e copia la didascalia.
 - Se dopo l'esportazione il copione cambia, la pagina avvisa che il video salvato è quello di prima.
 - **«Immagini delle storie»** (scheda Storie): PNG 1080×1920, `storia-01.png`, `storia-02.png`… nella stessa
   cartella (dal Mac) oppure in «Condividi» (da iPad e telefono).
 - La musica non si mette qui: un account Creator la aggiunge dall'app di Instagram al momento di pubblicare.
+  I suoni dei gesti invece sono già nel video.
 
 ## Come è fatto
 
 - `app/ricava.py`: lo schema (tipi di scena, formati delle storie, campi e limiti: la pagina costruisce i moduli
   da lì), la pulizia di quello che arriva dal browser o da Claude, lo scheletro dal post, le proposte, il
-  montaggio. Sul post restano `reel` (formato, ritmo, scene, copertina), `reel_prima` (il copione sostituito),
-  `reel_proposta`, `storie`, `storie_proposta`, `reel_video` (file, durata, impronta del copione esportato).
+  montaggio. Sul post restano `reel` (formato, ritmo, scene, copertina, e dal 22/12 `scrittura`, `pagina`,
+  `suoni`; una scena può avere la sua `scrittura`), `reel_prima` (il copione sostituito), `reel_proposta`,
+  `storie`, `storie_proposta`, `reel_video` (file, durata, impronta del copione esportato, `suoni`: se ha
+  l'audio). Un copione salvato prima del 22/12 non ha le tre scelte: la pagina lo riceve con le ultime usate.
 - `app/static/verticale.js`: il motore che disegna (canvas 1080×1920, con la matita di `carosello.js`). La
   «regia» calcola i tempi dal testo; `disegnaReel(canvas, reel, t, …)` disegna il fotogramma al secondo `t`,
   `disegnaStoria` una storia. Anteprima e video usano la stessa funzione: quello che si vede è quello che esce.
+- **Le scritte che si scrivono.** Nella regia ogni scritta ha un modo (`macchina`, `penna`, intera) e un tempo
+  di scrittura; `scrivi(…, { k })` disegna solo le prime `k` lettere, e la lettera in corso della matita entra
+  da sinistra. La pagina che gira è un foglio piegato lungo una retta che avanza: sotto c'è già la carta della
+  scena dopo. Tutto resta una funzione del tempo: lo stesso fotogramma esce uguale nell'anteprima e nel video.
+- **I suoni.** `Verticale.suoni(reel, contesto)` dà l'elenco dei suoni con il loro istante: lo ricava
+  disegnando ogni scena una volta «in ascolto», così vale la stessa regia del disegno. `app/static/suoni.js`
+  (`window.Suoni`) carica le registrazioni di `app/static/suoni/` (`<famiglia>-NN.wav`, mono, 48 kHz, 16 bit;
+  l'elenco lo manda il server), le suona nell'anteprima con Web Audio e per il video monta tutta la traccia in
+  un `OfflineAudioContext`: ne esce un WAV che la pagina manda a `POST /api/ricava/video/<id>/audio` prima di
+  chiudere l'esportazione. L'uscita passa da una curva che arrotonda i picchi e non supera mai −1 dB.
 - `app/static/ricava.js` e `ricava.css`: la pagina (`templates/divulgazione_ricava.html`).
 - **Claude** risponde a etichette (`<scena tipo="…">`, `<storia formato="…">`), come nel banco. I prompt portano i
   segni `FORMATO_DIVULGA_REEL` e `FORMATO_DIVULGA_STORIE`; il motore simulato risponde con un copione di prova.
@@ -109,7 +162,9 @@ Sondaggi, adesivi e link si aggiungono dall'app di Instagram al momento di pubbl
   solo per quanti trentesimi di secondo restano). Il server li passa a **ffmpeg**, che arriva con l'app
   (pacchetto `imageio-ffmpeg`); se manca si cerca quello del sistema. Si usa `libx264`, e di riserva
   `h264_videotoolbox` o `libopenh264`. I colori sono dichiarati BT.709. Senza ffmpeg la pagina lo dice e il
-  tasto resta spento: il resto funziona.
+  tasto resta spento: il resto funziona. Con la traccia dei suoni ffmpeg la allunga col silenzio o la taglia
+  alla durata esatta dei fotogrammi (`-af apad -t …`) e la comprime in AAC a 192 kb/s; senza, mette una
+  traccia muta.
 - Limiti: 9 scene, 12 storie, ritmo 0,6–1,4, durata di una scena 1,5–30 secondi, video fino a 90 secondi.
 
 Prove: `tests/test_ricava.py` (motore simulato, niente rete; il video di prova lo monta ffmpeg).
@@ -122,9 +177,12 @@ post veri e la cartella Divulgazione non vengono toccati.
 - `uv run --with playwright python tests/dal_vivo_ricava_pagina.py [id del post]`: la pagina in un browser vero,
   di serie il motore di Safari (la prima volta va scaricato con `uv run --with playwright python -m playwright
   install webkit`). Fa il giro completo, dal Banco al video esportato e alle immagini delle storie, e lascia le
-  schermate nella cartella indicata con `--scatti`.
+  schermate nella cartella indicata con `--scatti`. Prova anche i suoni (registrazioni caricate, anteprima al
+  passo dell'audio, traccia nel video), ma a volume zero: dal Mac non esce niente.
 
 ## Cosa non c'è ancora
 
 - L'invio di reel e storie a Metricool (il connettore li accetta: si aggiungerà un tasto come per i caroselli).
 - La mano che scrive, la voce: sono i gradini successivi.
+- Un comando del volume, o la scelta di altre registrazioni, dalla pagina: per ora il missaggio è in
+  `suoni.js` (`VOLUME`, un numero per famiglia di suoni).
