@@ -196,12 +196,12 @@ class Bozze(unittest.TestCase):
         self.assertIn("bloccata", visti[-1])
         q = dv._trova(dv.leggi(sid), p["id"])
         self.assertEqual(q["gancio"], "Gancio modificato")
-        self.assertEqual(q["slide"][1], slide[1])
+        self.assertEqual({k: v for k, v in q["slide"][1].items() if k != "id"}, slide[1])   # dal 22/12 ogni scheda ha un id
         self.assertEqual(q["versioni"][-1]["testo"]["gancio"], "Un altro gancio")
         # riscrivo da capo: la bloccata resta, le versioni restano
         self.fatto(self.c.post(f"/api/divulgazione/{sid}/{p['id']}/rifai", json={}))
         q = dv._trova(dv.leggi(sid), p["id"])
-        self.assertEqual(q["slide"][1], slide[1])
+        self.assertEqual({k: v for k, v in q["slide"][1].items() if k != "id"}, slide[1])
         self.assertEqual((q["slot"], q["numero"]), (p["slot"], p["numero"]))
         self.assertEqual(q["versioni"][-1]["testo"]["gancio"], "Gancio modificato")
         # una slide bloccata non si riscrive da sola; una libera sì, e i rimandi inventati spariscono

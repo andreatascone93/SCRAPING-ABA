@@ -226,6 +226,8 @@ import divulgazione  # noqa: E402  (post per Instagram: tre caroselli a settiman
 app.include_router(divulgazione.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 import bozze  # noqa: E402  (Divulgazione: bozze senza data, banco del post, ritagli, cestino)
 app.include_router(bozze.crea_router(pagina, lambda *x, **k: lavoro(*x, **k)))
+import schede  # noqa: E402  (Divulgazione: le schede del carosello e le proposte di Claude da accettare o scartare)
+app.include_router(schede.crea_router(lambda *x, **k: lavoro(*x, **k)))
 import blog  # noqa: E402  (blog «Variabile indipendente»: gli approfondimenti dei caroselli, su Cloudflare Pages)
 app.include_router(blog.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 
