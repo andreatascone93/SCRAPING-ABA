@@ -817,6 +817,8 @@ def crea_router(pagina, lavoro):
             return RedirectResponse("/divulgazione/bozze" if sid == BOZZE else f"/divulgazione?s={sid}", status_code=303)
         if p.get("stato") in ("da_scrivere", "da_scegliere"):
             return RedirectResponse(f"/divulgazione?s={sid}", status_code=303)
+        if p.get("solo_copertina"):          # un post singolo «con te presente» non ha schede: si rivede nella sua pagina
+            return RedirectResponse(f"/divulgazione/presente/foto/{sid}/{pid}", status_code=303)
         if schede.assicura_id(p.get("slide") or []):       # ogni scheda con il suo id, scritto una volta sola
             p = schede.prepara_post(sid, pid)
         _per_pagina(p, sid)

@@ -378,14 +378,15 @@ def contenuti() -> dict:
                 continue
             voce = {"sid": sid, "pid": p["id"], "titolo": p.get("gancio") or "Senza titolo",
                     "rubrica": ricava.testata(p)["pillola"], "colore": p.get("colore") or "lilla",
-                    "dove": "Bozze" if sid == dv.BOZZE else dv.etichetta_settimana(sid), "stato": p.get("stato")}
+                    "dove": "Bozze" if sid == dv.BOZZE else dv.etichetta_settimana(sid), "stato": p.get("stato"),
+                    "singolo": bool(p.get("solo_copertina"))}
             (usciti if p.get("stato") == "pubblicato" else bozze_).append(voce)
     return {"pubblicati": usciti[:80], "bozze": bozze_[:80]}
 
 
 def crea(tipo: str, origine: dict) -> dict:
     if tipo != "reel":
-        raise NonSiPuo("Per ora da qui si prepara il reel.")
+        raise NonSiPuo("Da qui si preparano il reel, il post singolo e il carosello.")
     origine = origine if isinstance(origine, dict) else {}
     pr = {"id": uuid.uuid4().hex[:8], "tipo": "reel", "creato": _ora(), "copione": {"scene": []}, "clip": [],
           "montaggio": {}, "aspetto": {"resa": "carta", "forza": .7, "ev": 0, "calore": 0, "uniforma": True},
@@ -980,8 +981,11 @@ def crea_router(pagina, lavoro, solo_mac):
 
     @r.get("/divulgazione/presente", response_class=HTMLResponse)
     def pagina_elenco(request: Request):
+        import presenza_foto
+        tutte = sorted([*elenco(), *presenza_foto.elenco()], key=lambda x: x["modificato"], reverse=True)
         return pagina(request, "divulgazione_presente.html", attivo="divulgazione", scheda="presente", **comuni(),
-                      produzioni=elenco(), ffmpeg=bool(ricava.ffmpeg()),
+                      produzioni=tutte, ffmpeg=bool(ricava.ffmpeg()),
+                      temi={k: v["nome"] for k, v in dv.RUBRICHE.items() if v["fonte"] == "tema"},
                       dati_js={"contenuti": contenuti(), "colori": dv.COLORI, "voce": trascrizione.stato(),
                                "ffmpeg": bool(ricava.ffmpeg())})
 
@@ -1003,6 +1007,16 @@ def crea_router(pagina, lavoro, solo_mac):
     @r.post("/api/presente/crea")
     async def api_crea(request: Request):
         d = await corpo(request)
+        if d.get("tipo") in ("singolo", "carosello"):       # i post con le foto: sono post di Postilla (presenza_foto.py)
+            import presenza_foto
+            try:
+                dove = presenza_foto.crea(d["tipo"], d.get("origine") or {})
+            except NonSiPuo as e:
+                return errore(e)
+            out = {"vai": f"/divulgazione/presente/foto/{dove['sid']}/{dove['pid']}"}
+            if d.get("scrivi", True):
+                out["lavoro"] = lavoro(presenza_foto.scrivi, dove["sid"], dove["pid"], ia_info=dv.info_attivita("Post con le tue foto"))
+            return out
         try:
             pr = crea(str(d.get("tipo") or "reel"), d.get("origine") or {})
         except NonSiPuo as e:

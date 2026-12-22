@@ -4,13 +4,13 @@
 {% block contenuto %}
 <link rel="stylesheet" href="/static/divulgazione.css?v=24">
 <link rel="stylesheet" href="/static/ricava.css?v=1">
-<link rel="stylesheet" href="/static/presenza.css?v=1">
+<link rel="stylesheet" href="/static/presenza.css?v=2">
 <div class="pagina divulga presente">
   <div class="intestazione">
     <div class="titoli">
       <div class="sopratitolo">Instagram{% if pref.profilo %} · @{{ pref.profilo }}{% endif %}</div>
       <h1>Con te presente</h1>
-      <div class="sottotitolo">I contenuti in cui ci sei tu. Postilla scrive lo script, tu ti riprendi come ti viene; tagli, colore, sottotitoli e schemi li mette lei, e alla fine si rivede tutto prima di pubblicare.</div>
+      <div class="sottotitolo">I contenuti in cui ci sei tu. Per un reel Postilla scrive lo script, tu ti riprendi come ti viene, e tagli, colore, sottotitoli e schemi li mette lei. Per un post o un carosello dice che foto farti e le impagina con la veste del profilo. Alla fine si rivede tutto prima di pubblicare.</div>
     </div>
   </div>
   {% include "_divulga_nav.html" %}
@@ -22,8 +22,8 @@
       <div class="etichetta">1 · Che cosa</div>
       <div class="p-scelte" id="p-tipo" role="radiogroup" aria-label="Che cosa creare">
         <button type="button" role="radio" data-tipo="reel" class="acceso" aria-checked="true">{{ icon('video') }}<b>Reel</b><span>Tu che parli. Dallo script al video montato, con sottotitoli e schemi che compaiono mentre li spieghi.</span></button>
-        <button type="button" role="radio" data-tipo="singolo" aria-checked="false">{{ icon('volto') }}<b>Post singolo</b><span>Una tua foto con il titolo sopra e la didascalia.</span></button>
-        <button type="button" role="radio" data-tipo="carosello" aria-checked="false">{{ icon('documento') }}<b>Carosello</b><span>Le tue foto e le schede di testo, una dopo l'altra.</span></button>
+        <button type="button" role="radio" data-tipo="singolo" aria-checked="false">{{ icon('volto') }}<b>Post singolo</b><span>Una tua foto con il titolo su un cartellino; il contenuto sta nella didascalia.</span></button>
+        <button type="button" role="radio" data-tipo="carosello" aria-checked="false">{{ icon('documento') }}<b>Carosello</b><span>Le tue foto in copertina e dove servono, tra le schede disegnate.</span></button>
       </div>
     </div>
 
@@ -41,6 +41,8 @@
         <label class="d-campo">Argomento<input type="text" id="p-argomento" maxlength="200" placeholder="Per esempio: perché il rinforzo negativo non è una punizione"></label>
         <label class="d-campo">Cosa vuoi dire <span class="muto">· facoltativo: l'idea, un esempio dalla pratica, le fonti che hai in mente</span>
           <textarea id="p-note" rows="3" maxlength="6000"></textarea></label>
+        <label class="d-campo nascosto" id="p-rubrica-campo">Rubrica
+          <select id="p-rubrica">{% for k, nome in temi.items() %}<option value="{{ k }}">{{ nome }}</option>{% endfor %}</select></label>
         <div class="d-campo p-colore">Colore
           <div class="d-colori" id="p-colore" role="radiogroup" aria-label="Colore">
             {% for c in colori %}<button type="button" class="d-colore {{ 'acceso' if loop.first }}" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
@@ -61,22 +63,22 @@
   <div class="p-elenco" id="p-elenco">
     {% for x in produzioni %}
     <article class="p-voce" data-id="{{ x.id }}" style="--d-colore: var(--{{ x.colore }}); --d-tenue: var(--{{ x.colore }}-tenue)">
-      <a class="p-voce-corpo" href="/divulgazione/presente/{{ x.id }}">
+      <a class="p-voce-corpo" href="{{ x.link or '/divulgazione/presente/' ~ x.id }}">
         <span class="p-voce-tipo">{{ icon('video' if x.tipo == 'reel' else 'volto') }}{{ x.tipo_nome }}</span>
         <b>{{ x.titolo }}</b>
         <span class="muto piccolo">{{ x.cosa }}</span>
       </a>
       <span class="badge p-tempo" data-tempo="{{ x.tempo }}">{{ x.tempo_nome }}</span>
-      <button type="button" class="v-b p-butta" data-butta="{{ x.id }}" title="Butta via questo contenuto (i video girati restano dove sono)" aria-label="Butta via">{{ icon('cestino') }}</button>
+      {% if x.tipo == 'reel' %}<button type="button" class="v-b p-butta" data-butta="{{ x.id }}" title="Butta via questo contenuto (i video girati restano dove sono)" aria-label="Butta via">{{ icon('cestino') }}</button>{% endif %}
     </article>
     {% endfor %}
   </div>
   {% else %}
-    {{ vuoto('volto', 'Ancora niente', 'Scegli qui sopra che cosa creare e da dove partire: lo script arriva in un paio di minuti.') }}
+    {{ vuoto('volto', 'Ancora niente', 'Scegli qui sopra che cosa creare e da dove partire: quello che scrive Claude arriva in un paio di minuti.') }}
   {% endif %}
 </div>
 {% endblock %}
 {% block script %}
 <script>window.PRESENTE = {{ dati_js|tojson }};</script>
-<script src="/static/presenza.js?v=1"></script>
+<script src="/static/presenza.js?v=2"></script>
 {% endblock %}

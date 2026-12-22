@@ -416,8 +416,12 @@ def appoggia(immagini: list[bytes], avanzamento=None) -> list[str]:
 
 def impronta(p: dict) -> str:
     """Un riassunto di tutto quello che finisce nelle slide e nella didascalia."""
-    return hashlib.sha1(json.dumps({k: p.get(k) for k in CAMPI_IMPRONTA}, sort_keys=True, ensure_ascii=False,
-                                   default=str).encode()).hexdigest()[:16]
+    campi = {k: p.get(k) for k in CAMPI_IMPRONTA}
+    if (p.get("foto") or {}).get("posti"):       # le foto di «Con te presente»: contano solo se ci sono, così le
+        campi["foto"] = p["foto"]                # impronte dei post già mandati restano quelle
+    if p.get("solo_copertina"):
+        campi["solo_copertina"] = True
+    return hashlib.sha1(json.dumps(campi, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
 
 
 def quando_esce(sid: str, p: dict) -> str:

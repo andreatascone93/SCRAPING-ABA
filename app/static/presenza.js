@@ -31,10 +31,21 @@ function elenco() {
     $$("#p-colore button").forEach(b => b.classList.toggle("acceso", b.dataset.colore === S.colore));
     const daPost = S.origine !== "nuovo";
     $("#p-da-post").classList.toggle("nascosto", !daPost); $("#p-da-zero").classList.toggle("nascosto", daPost);
-    if (daPost) $("#p-post").innerHTML = C[S.origine].map(p => `<option value="${esc(p.sid)}|${esc(p.pid)}">${esc(p.titolo)} · ${esc(p.rubrica || "")} · ${esc(p.dove)}</option>`).join("");
-    $("#p-crea-dice").textContent = S.tipo === "reel" ? "Fai scrivere lo script a Claude" : "Fai scrivere i testi a Claude";
-    $("#p-crea-nota").textContent = S.tipo === "reel" ? "" : "Per ora da qui si prepara il reel: post singolo e carosello con le tue foto arrivano con il prossimo aggiornamento.";
-    $("#p-crea").disabled = $("#p-crea-vuoto").disabled = S.tipo !== "reel";
+    // da un post singolo non si ricava un carosello: non ha schede
+    const adatti = daPost ? C[S.origine].filter(p => S.tipo !== "carosello" || !p.singolo) : [];
+    if (daPost) $("#p-post").innerHTML = adatti.map(p => `<option value="${esc(p.sid)}|${esc(p.pid)}">${esc(p.titolo)} · ${esc(p.rubrica || "")} · ${esc(p.dove)}</option>`).join("");
+    const foto = S.tipo !== "reel";
+    $("#p-rubrica-campo").classList.toggle("nascosto", !foto);
+    $("#p-crea-dice").textContent = S.tipo === "reel" ? "Fai scrivere lo script a Claude" : S.tipo === "singolo" ? "Fai scrivere il post a Claude"
+      : daPost ? "Fai scrivere la scaletta delle foto a Claude" : "Fai scrivere il carosello a Claude";
+    $("#p-crea-vuoto").textContent = foto ? "Vado avanti senza Claude" : "Lo scrivo io";
+    $("#p-crea-vuoto").title = foto ? "Si apre la pagina del post: i testi e le foto si mettono a mano" : "Si apre lo script vuoto: le scene e le battute si scrivono a mano";
+    $("#p-crea-nota").textContent = S.tipo === "reel" ? ""
+      : S.tipo === "singolo" ? "Claude scrive il titolo e la didascalia e dice che foto farti. Il post nasce nelle bozze."
+      : S.origine === "bozze" ? "Le foto entrano in quella bozza: il testo resta com'è, e le foto si possono sempre togliere."
+      : S.origine === "pubblicati" ? "Nasce una copia nelle bozze: il post pubblicato non si tocca."
+      : "Claude scrive il carosello e dice che foto farti. Per partire dagli articoli della libreria, con le fonti, conviene scriverlo con «Nuovo contenuto» e poi tornare qui scegliendo «Da una bozza».";
+    $("#p-crea").disabled = $("#p-crea-vuoto").disabled = daPost && !adatti.length;
   };
   $("#p-tipo").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.tipo = b.dataset.tipo; aggiorna(); } });
   $("#p-origine").addEventListener("click", e => { const b = e.target.closest("button"); if (b && !b.disabled) { S.origine = b.dataset.origine; aggiorna(); } });
@@ -42,19 +53,19 @@ function elenco() {
   const crea = async scrivi => {
     let origine;
     if (S.origine === "nuovo") {
-      origine = { tipo: "nuovo", argomento: $("#p-argomento").value.trim(), note: $("#p-note").value.trim(), colore: S.colore };
-      if (origine.argomento.length < 3) { toast("Scrivi l'argomento del video, anche in poche parole."); $("#p-argomento").focus(); return; }
+      origine = { tipo: "nuovo", argomento: $("#p-argomento").value.trim(), note: $("#p-note").value.trim(), colore: S.colore, rubrica: $("#p-rubrica").value };
+      if (origine.argomento.length < 3) { toast("Scrivi l'argomento, anche in poche parole."); $("#p-argomento").focus(); return; }
     } else { const [sid, pid] = $("#p-post").value.split("|"); origine = { tipo: "post", sid, pid }; }
     $("#p-crea").disabled = $("#p-crea-vuoto").disabled = true;
-    let id = "";
+    let vai = "";
     try {
       const r = await api("/api/presente/crea", { tipo: S.tipo, origine, scrivi });
-      id = r.id;
-      if (r.lavoro) await seguiLavoro(r.lavoro, $("#p-av"), { suggerimento: "Claude ragiona prima di scrivere: può volerci più di un minuto. Lo script si rivede e si corregge nella pagina che si apre." });
-      location.href = "/divulgazione/presente/" + id;
+      vai = r.vai || "/divulgazione/presente/" + r.id;       // i post con le foto hanno la loro pagina
+      if (r.lavoro) await seguiLavoro(r.lavoro, $("#p-av"), { suggerimento: "Claude ragiona prima di scrivere: può volerci più di un minuto. Quello che scrive si rivede e si corregge nella pagina che si apre." });
+      location.href = vai;
     } catch (e) {
       toast(e.message, 7000);
-      if (id) setTimeout(() => { location.href = "/divulgazione/presente/" + id; }, 2500);     // il contenuto c'è: lo script si può richiedere da lì
+      if (vai) setTimeout(() => { location.href = vai; }, 2500);     // il contenuto c'è: a Claude si può richiedere da lì
       else $("#p-crea").disabled = $("#p-crea-vuoto").disabled = false;
     }
   };

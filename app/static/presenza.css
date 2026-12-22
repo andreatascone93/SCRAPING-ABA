@@ -133,3 +133,69 @@ button.v-num:hover { background: var(--d-colore); }
 .p-inq > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 700; }
 .p-inq b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-inq label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; }
+
+/* ---------------------------------------------------------------- post singolo e carosello con le foto (presenza_foto.js) */
+.f-due { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 28px; align-items: start; }
+/* l'anteprima resta ferma sotto la barra dei tasti mentre la colonna di destra scorre: su uno schermo basso (l'iPad in
+   orizzontale) si rimpicciolisce, così restano in vista anche la striscia e i comandi della foto */
+.f-vista { position: sticky; top: 78px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.f-grande { position: relative; align-self: center; width: min(100%, max(230px, calc((100vh - var(--h-consumi, 0px) - 372px) * .8))); border: var(--spesso) solid var(--inchiostro); border-radius: 14px; overflow: hidden; background: #fffdf8; line-height: 0; }
+.f-grande canvas { width: 100%; height: auto; display: block; }
+.f-grande canvas.si-sposta { cursor: grab; touch-action: none; }      /* solo dove c'è una foto da spostare: altrove il dito fa scorrere la pagina */
+.f-grande canvas.si-sposta:active { cursor: grabbing; }
+.f-attesa { position: absolute; left: 10px; bottom: 10px; padding: 4px 10px; font-size: 12px; line-height: 1.3; background: #fff; border: 1.5px solid var(--inchiostro); border-radius: 99px; }
+.f-striscia { display: flex; gap: 8px; overflow-x: auto; padding: 5px 5px 8px; }
+.f-striscia button { position: relative; flex: none; padding: 0; background: none; border: 0; border-radius: 7px; cursor: pointer; line-height: 0; }
+.f-striscia button canvas { width: 62px; height: auto; border: 1.5px solid var(--inchiostro); border-radius: 6px; display: block; }
+.f-striscia button.acceso { box-shadow: 0 0 0 3px var(--inchiostro); }
+.f-striscia .f-segno { position: absolute; right: -5px; top: -5px; width: 15px; height: 15px; border-radius: 50%; background: var(--d-colore); border: 1.5px solid var(--inchiostro); }
+.f-comandi { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.f-comandi p { margin: 0; }
+.f-riga { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.f-riga > b { min-width: 104px; font-size: 13px; }
+.f-riga input[type="range"] { flex: 1; min-width: 120px; }
+.f-riga > .muto { flex: 1; min-width: 150px; }
+.f-scelta { display: inline-flex; border: var(--sottile) solid var(--inchiostro); border-radius: 10px; overflow: hidden; }
+.f-scelta button { padding: 6px 12px; font: inherit; font-size: 13px; color: var(--inchiostro); background: #fff; border: 0; border-right: var(--sottile) solid var(--inchiostro); cursor: pointer; }
+.f-scelta button:last-child { border-right: 0; }
+.f-scelta button.acceso { background: var(--d-tenue); font-weight: 700; }
+.f-passi { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.f-passo h2 { margin: 0 0 10px; font-size: 18px; }
+.f-passo > p { margin: 0 0 12px; max-width: 720px; }
+.f-passo .p-risposta { padding: 8px 10px; margin-bottom: 12px; font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; background: var(--limone-tenue); border: 1.5px solid var(--inchiostro); border-radius: 10px; }
+.f-passo textarea { width: 100%; resize: vertical; }
+.f-passo.sopra { outline: 3px dashed var(--inchiostro); outline-offset: 3px; }
+.f-voci { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.f-voci > p { margin: 0; }
+.f-voce { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 10px; background: #fff; border: var(--sottile) solid var(--inchiostro); border-radius: 12px; }
+.f-voce.adesso { box-shadow: 0 0 0 2px var(--inchiostro); }
+.f-mini { width: 60px; aspect-ratio: 4 / 5; padding: 0; border: 1.5px dashed var(--inchiostro); border-radius: 6px; background: var(--d-tenue) center / cover no-repeat; cursor: pointer; }
+.f-mini.piena { border-style: solid; }
+.f-voce b { display: block; margin-bottom: 5px; font-family: var(--font-titoli); font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-voce textarea { font-size: 13.5px; line-height: 1.4; margin-bottom: 3px; }
+.f-chiedi { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.f-chiedi input[type="text"] { flex: 1; min-width: 220px; }
+.f-aggiungi { max-width: 460px; }
+.f-rullino { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px 12px; margin-top: 14px; }
+.f-rullino:empty { display: none; }
+.f-foto { position: relative; min-width: 0; }
+.f-metti { display: block; width: 100%; aspect-ratio: 4 / 5; padding: 0; border: var(--sottile) solid var(--inchiostro); border-radius: 10px; background: #eee center / cover no-repeat; cursor: pointer; }
+.f-foto.usata .f-metti { box-shadow: 0 0 0 3px var(--d-colore); }
+.f-dove { display: block; margin-top: 4px; font-size: 11.5px; line-height: 1.25; color: var(--testo-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-via { position: absolute; right: -7px; top: -7px; width: 24px; height: 24px; padding: 0; font-size: 12px; line-height: 1; color: var(--inchiostro); background: #fff; border: 1.5px solid var(--inchiostro); border-radius: 50%; cursor: pointer; }
+.f-rese { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.f-rese button { padding: 7px 14px; font: inherit; font-size: 13.5px; color: var(--inchiostro); background: #fff; border: var(--sottile) solid var(--inchiostro); border-radius: 10px; cursor: pointer; }
+.f-rese button.acceso { background: var(--d-tenue); font-weight: 700; box-shadow: 0 0 0 1.5px var(--inchiostro); }
+.d-campo.f-cursore { flex-direction: row; align-items: center; gap: 10px; max-width: 460px; }
+.f-cursore input { flex: 1; }
+.f-cursore output { width: 46px; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+#f-stato[data-stato="approvato"] { background: var(--menta-tenue); }
+@media (max-width: 900px) {
+  .f-due { grid-template-columns: 1fr; }
+  .f-vista { position: static; max-width: 420px; }
+  .f-grande { width: 100%; }
+}
+@media (max-height: 660px) {          /* troppo basso per tenerla ferma tutta in vista: scorre con la pagina */
+  .f-vista { position: static; }
+  .f-grande { width: 100%; }
+}
