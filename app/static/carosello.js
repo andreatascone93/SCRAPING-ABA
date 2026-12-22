@@ -1066,11 +1066,11 @@ function fonti(c, p, col, n, tot) {
   piede(c, p, n, tot);
 }
 
-function invito(c, p, col, yMin) {
+function invito(c, p, col, yMin, daSolo = false) {         // daSolo: nella slide non c'è altro, e sta a metà pagina
   const x = 80, w = W - 160, pad = 64;
   const inv = adatta(c, "Il confronto continua nei commenti.", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.1 });
   const hi = inv.r.length * inv.px * 1.1 + 2 * pad + (D.profilo ? 100 : 0);
-  const yi = Math.min(Math.max(yMin, 720), H - 150 - hi);
+  const yi = daSolo ? Math.round((H - hi) / 2) - 30 : Math.min(Math.max(yMin, 720), H - 150 - hi);
   riquadro(c, x, yi, w, hi, { fondo: col[0], r: 40, ombra: 16 });
   icona(c, "fumetto", x + w - 20, yi - 6, 50);
   const yf = scrivi(c, inv, x + pad, yi + pad, 1.1);
@@ -1080,7 +1080,7 @@ function invito(c, p, col, yMin) {
 function fonte(c, p, col, n, tot) {
   if (p.tipo === "gruppo") return fonti(c, p, col, n, tot);
   sfondo(c, p, col);
-  if (!((p.articolo || {}).titolo || ((p.articolo || {}).autori || []).length)) { invito(c, p, col, 300); return piede(c, p, n, tot); }
+  if (!((p.articolo || {}).titolo || ((p.articolo || {}).autori || []).length)) { invito(c, p, col, 300, true); return piede(c, p, n, tot); }   // un post nato da zero non ha una fonte da mostrare
   const pf = pillola(c, "LA FONTE", 80, 64, { px: 28, fondo: layout(p) === "riquadro" ? "#fff" : col[0] });
   icona(c, "libro", 80 + pf.w + 50, 64 + pf.h / 2, 34, true);
   const x = 80, w = W - 160, pad = 64;
