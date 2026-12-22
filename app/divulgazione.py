@@ -2015,17 +2015,18 @@ def salva_immagini(sid: str, pid: str, immagini: list[bytes]) -> Path:
     p = _trova(s, pid)
     if not immagini or len(immagini) > 12:
         raise NonSiPuo("Nessuna immagine da salvare")
+    jpeg = all(b.startswith(b"\xff\xd8\xff") for b in immagini)       # i post con le foto escono in JPEG: in PNG peserebbero troppo
     for b in immagini:
-        if not b.startswith(b"\x89PNG\r\n\x1a\n") or len(b) > MAX_IMMAGINE:
+        if not (jpeg or b.startswith(b"\x89PNG\r\n\x1a\n")) or len(b) > MAX_IMMAGINE:
             raise NonSiPuo("Immagine non valida")
     n = [x["id"] for x in s["post"]].index(pid) + 1
     nome = f"{n}-" + (lib.pulisci_nome(p["gancio"], 50) or "post")
     dest = cartella_immagini() / sid / nome
     dest.mkdir(parents=True, exist_ok=True)
-    for vecchia in dest.glob("slide-*.png"):
+    for vecchia in [*dest.glob("slide-*.png"), *dest.glob("slide-*.jpg")]:
         vecchia.unlink()
     for i, b in enumerate(immagini, 1):
-        (dest / f"slide-{i:02d}.png").write_bytes(b)
+        (dest / f"slide-{i:02d}.{'jpg' if jpeg else 'png'}").write_bytes(b)
     (dest / "didascalia.txt").write_text(testo_da_copiare(p) + "\n", encoding="utf-8")
     return dest
 

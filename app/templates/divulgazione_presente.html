@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, vuoto %}
+{% block titolo %}Con te presente · Divulgazione · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/divulgazione.css?v=24">
+<link rel="stylesheet" href="/static/ricava.css?v=1">
+<link rel="stylesheet" href="/static/presenza.css?v=2">
+<div class="pagina divulga presente">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">Instagram{% if pref.profilo %} · @{{ pref.profilo }}{% endif %}</div>
+      <h1>Con te presente</h1>
+      <div class="sottotitolo">I contenuti in cui ci sei tu. Per un reel Postilla scrive lo script, tu ti riprendi come ti viene, e tagli, colore, sottotitoli e schemi li mette lei. Per un post o un carosello dice che foto farti e le impagina con la veste del profilo. Alla fine si rivede tutto prima di pubblicare.</div>
+    </div>
+  </div>
+  {% include "_divulga_nav.html" %}
+
+  <section class="riquadro p-nuovo">
+    <h2>Elabora un contenuto con te presente</h2>
+
+    <div class="p-passo">
+      <div class="etichetta">1 · Che cosa</div>
+      <div class="p-scelte" id="p-tipo" role="radiogroup" aria-label="Che cosa creare">
+        <button type="button" role="radio" data-tipo="reel" class="acceso" aria-checked="true">{{ icon('video') }}<b>Reel</b><span>Tu che parli. Dallo script al video montato, con sottotitoli e schemi che compaiono mentre li spieghi.</span></button>
+        <button type="button" role="radio" data-tipo="singolo" aria-checked="false">{{ icon('volto') }}<b>Post singolo</b><span>Una tua foto con il titolo su un cartellino; il contenuto sta nella didascalia.</span></button>
+        <button type="button" role="radio" data-tipo="carosello" aria-checked="false">{{ icon('documento') }}<b>Carosello</b><span>Le tue foto in copertina e dove servono, tra le schede disegnate.</span></button>
+      </div>
+    </div>
+
+    <div class="p-passo">
+      <div class="etichetta">2 · Da dove parte</div>
+      <div class="p-scelte p-strette" id="p-origine" role="radiogroup" aria-label="Da dove parte">
+        <button type="button" role="radio" data-origine="pubblicati" aria-checked="false"><b>Da un contenuto pubblicato</b><span id="p-n-pubblicati"></span></button>
+        <button type="button" role="radio" data-origine="bozze" aria-checked="false"><b>Da una bozza</b><span id="p-n-bozze"></span></button>
+        <button type="button" role="radio" data-origine="nuovo" class="acceso" aria-checked="true"><b>Da zero</b><span>Un argomento nuovo, scritto qui</span></button>
+      </div>
+      <div class="p-da nascosto" id="p-da-post">
+        <label class="d-campo">Quale contenuto<select id="p-post"></select></label>
+      </div>
+      <div class="p-da" id="p-da-zero">
+        <label class="d-campo">Argomento<input type="text" id="p-argomento" maxlength="200" placeholder="Per esempio: perché il rinforzo negativo non è una punizione"></label>
+        <label class="d-campo">Cosa vuoi dire <span class="muto">· facoltativo: l'idea, un esempio dalla pratica, le fonti che hai in mente</span>
+          <textarea id="p-note" rows="3" maxlength="6000"></textarea></label>
+        <label class="d-campo nascosto" id="p-rubrica-campo">Rubrica
+          <select id="p-rubrica">{% for k, nome in temi.items() %}<option value="{{ k }}">{{ nome }}</option>{% endfor %}</select></label>
+        <div class="d-campo p-colore">Colore
+          <div class="d-colori" id="p-colore" role="radiogroup" aria-label="Colore">
+            {% for c in colori %}<button type="button" class="d-colore {{ 'acceso' if loop.first }}" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
+          </div></div>
+      </div>
+    </div>
+
+    <div class="d-scegli-tasti">
+      <button type="button" class="btn primario" id="p-crea">{{ icon('scintilla') }}<span id="p-crea-dice">Fai scrivere lo script a Claude</span></button>
+      <button type="button" class="btn leggero" id="p-crea-vuoto" title="Si apre lo script vuoto: le scene e le battute si scrivono a mano">Lo scrivo io</button>
+      <span class="muto piccolo" id="p-crea-nota"></span>
+    </div>
+    <div class="avanzamento nascosto" id="p-av"></div>
+  </section>
+
+  <h2 class="sezione">In lavorazione</h2>
+  {% if produzioni %}
+  <div class="p-elenco" id="p-elenco">
+    {% for x in produzioni %}
+    <article class="p-voce" data-id="{{ x.id }}" style="--d-colore: var(--{{ x.colore }}); --d-tenue: var(--{{ x.colore }}-tenue)">
+      <a class="p-voce-corpo" href="{{ x.link or '/divulgazione/presente/' ~ x.id }}">
+        <span class="p-voce-tipo">{{ icon('video' if x.tipo == 'reel' else 'volto') }}{{ x.tipo_nome }}</span>
+        <b>{{ x.titolo }}</b>
+        <span class="muto piccolo">{{ x.cosa }}</span>
+      </a>
+      <span class="badge p-tempo" data-tempo="{{ x.tempo }}">{{ x.tempo_nome }}</span>
+      {% if x.tipo == 'reel' %}<button type="button" class="v-b p-butta" data-butta="{{ x.id }}" title="Butta via questo contenuto (i video girati restano dove sono)" aria-label="Butta via">{{ icon('cestino') }}</button>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+    {{ vuoto('volto', 'Ancora niente', 'Scegli qui sopra che cosa creare e da dove partire: quello che scrive Claude arriva in un paio di minuti.') }}
+  {% endif %}
+</div>
+{% endblock %}
+{% block script %}
+<script>window.PRESENTE = {{ dati_js|tojson }};</script>
+<script src="/static/presenza.js?v=2"></script>
+{% endblock %}

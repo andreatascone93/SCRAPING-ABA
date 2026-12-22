@@ -1094,6 +1094,10 @@ async function immagineStoria(s, o, tipo = "image/png", q = .92) {
   disegnaStoria(cv, s, o, 1);
   return blob(cv, tipo, q);
 }
+// Gli attrezzi del disegno, per chi disegna altro con la stessa matita (parlato.js: le grafiche sopra il video girato).
+// «azzera» svuota la firma del fotogramma, che qui dentro si riempie a ogni disegno.
+window.VerticaleAttrezzi = { clamp, ease, dolce, mossa, tondo, linea, rett, freccia, carta, componi, scrivi, adatta, scritta,
+  grafico, datiGrafico, tempiGrafico, tela, zone, INK, TESTO, GRIGIO, azzera: () => { FIRMA = []; TAGLIATO = false; } };
 
 const pronto = C.pronto;
 return { W, H, ZONE, CPS, SCRITTURE, tempi, durata, scenaA, disegnaReel, disegnaStoria, controlla, suoni, fotogramma, immagineStoria, piena, nudo, leggi, regia, pronto };

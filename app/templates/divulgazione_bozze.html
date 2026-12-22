@@ -10,7 +10,10 @@
       <h1>Bozze</h1>
       <div class="sottotitolo">Tutto quello che crei passa da qui: gli spunti che crescono mentre raccogli bibliografia, i post in costruzione, i caroselli da rivedere, quelli approvati. Apri un post nel banco, rivedilo, approvalo e poi scegli la data con «Metti in calendario».</div>
     </div>
-    <a class="btn primario" href="/divulgazione/nuovo">{{ icon('piu') }}Nuovo contenuto</a>
+    <div class="azioni-testa">
+      <a class="btn" href="/divulgazione/presente" title="Reel, post e caroselli in cui ci sei tu: script, video montato, sottotitoli e schemi">{{ icon('volto') }}Con te presente</a>
+      <a class="btn primario" href="/divulgazione/nuovo">{{ icon('piu') }}Nuovo contenuto</a>
+    </div>
   </div>
   {% include "_divulga_nav.html" %}
 
@@ -46,7 +49,7 @@
         {% for p in post %}
         <article class="b-scheda" data-pid="{{ p.id }}" data-stato="{{ 'costruzione' if p.in_costruzione else p.stato }}" data-nuovi="{{ p.nuovi|length or '' }}" data-rubrica="{{ p.rubrica }}" data-serie="{{ p.serie_nome or '-' }}"
                  data-testo="{{ [p.gancio, p.appunto, p.argomento, p.articolo.titolo, p.rubrica_nome]|select|join(' ')|lower }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
-          <a class="b-copertina" href="/divulgazione/post/bozze/{{ p.id }}" aria-label="Apri nel banco">
+          <a class="b-copertina" href="/divulgazione/post/bozze/{{ p.id }}" aria-label="{{ 'Apri il post' if p.solo_copertina else 'Apri nel banco' }}">
             {% if p.stato == 'idea' %}
             <div class="b-idea">
               <span class="badge">Spunto</span>
@@ -68,7 +71,8 @@
             {% elif p.importato %}<span class="muto">Preparato fuori dall'app</span>{% endif %}
           </div>
           <div class="b-azioni">
-            <a class="btn piccolo" href="/divulgazione/post/bozze/{{ p.id }}">{{ icon('matita') }}Apri nel banco</a>
+            {% if p.solo_copertina %}<a class="btn piccolo" href="/divulgazione/presente/foto/bozze/{{ p.id }}" title="Un post singolo «con te presente»: foto, titolo e didascalia stanno in una pagina sola">{{ icon('volto') }}Apri il post</a>
+            {% else %}<a class="btn piccolo" href="/divulgazione/post/bozze/{{ p.id }}">{{ icon('matita') }}Apri nel banco</a>{% endif %}
             {% if p.stato == 'approvato' %}<button type="button" class="btn piccolo b-programma">{{ icon('calendario') }}Metti in calendario</button>{% endif %}
             <details class="d-altro b-altro">
               <summary class="btn piccolo leggero" aria-label="Altro">⋯</summary>
@@ -116,6 +120,6 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=7"></script>
+<script src="/static/carosello.js?v=8"></script>
 <script src="/static/bozze.js?v=4"></script>
 {% endblock %}

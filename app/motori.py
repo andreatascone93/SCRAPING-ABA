@@ -565,6 +565,12 @@ class Simulato:
         if "FORMATO_DIVULGA_REEL" in prompt or "FORMATO_DIVULGA_STORIE" in prompt:
             import ricava
             return ricava.risposta_di_prova(prompt)
+        if "FORMATO_PRESENZA_COPIONE" in prompt:
+            import presenza
+            return presenza.risposta_di_prova(prompt)
+        if "FORMATO_PRESENZA_FOTO" in prompt:
+            import presenza_foto
+            return presenza_foto.risposta_di_prova(prompt)
         if "FORMATO_DIVULGA_OPERAZIONI" in prompt:
             import schede
             return schede.risposta_di_prova(prompt)

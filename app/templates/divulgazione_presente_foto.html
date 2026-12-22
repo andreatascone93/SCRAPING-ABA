@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% set singolo = d.tipo == 'singolo' %}
+{% block titolo %}{{ d.post.gancio or d.post.appunto or 'Post' }} · Con te presente · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/divulgazione.css?v=24">
+<link rel="stylesheet" href="/static/ricava.css?v=1">
+<link rel="stylesheet" href="/static/presenza.css?v=2">
+<div class="pagina divulga banco presente" id="f-pagina" style="--d-colore: var(--{{ d.post.colore or 'lilla' }}); --d-tenue: var(--{{ d.post.colore or 'lilla' }}-tenue)">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo"><a href="/divulgazione">Divulgazione</a> · <a href="/divulgazione/presente">Con te presente</a> · {{ 'Post singolo' if singolo else 'Carosello' }}</div>
+      <h1 class="k-titolo" id="f-titolo">{{ d.post.gancio or d.post.appunto or 'Post' }}</h1>
+      <div class="d-etichette">
+        <span class="badge" id="f-stato"></span>
+        {% if d.origine.tipo == 'post' %}<span class="badge b-neutro" title="Il contenuto da cui è partito">Dal post «{{ d.origine.titolo or 'senza titolo' }}»</span>
+        {% elif d.origine.tipo == 'nuovo' %}<span class="badge b-neutro">Da zero</span>{% endif %}
+        <span class="badge b-neutro">{{ d.dove }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-azioni k-azioni">
+    {% if not singolo %}<a class="btn" id="f-banco" href="/divulgazione/post/{{ sid }}/{{ pid }}" title="I testi, le schede, i disegni e le fonti si rivedono nel banco del post">{{ icon('matita') }}Testi e schede nel banco</a>{% endif %}
+    <span class="d-spazio"></span>
+    <span class="k-salvato muto piccolo" id="f-salvato" aria-live="polite"></span>
+    <a class="btn leggero" href="/divulgazione/presente">{{ icon('indietro') }}Tutti i contenuti</a>
+  </div>
+
+  <section class="f-due">
+    <aside class="f-vista" aria-label="Le immagini del post">
+      <div class="f-grande">
+        <canvas id="f-tela" width="540" height="675" aria-label="La slide scelta"></canvas>
+        <div class="f-attesa nascosto" id="f-attesa">Carico la foto…</div>
+      </div>
+      <div class="f-striscia" id="f-striscia" role="listbox" aria-label="Tutte le slide"></div>
+      <div class="f-comandi" id="f-comandi"></div>
+    </aside>
+
+    <div class="f-passi">
+      <section class="riquadro f-passo nascosto" id="f-scrivi">
+        <h2>{{ 'Il post è ancora da scrivere' if singolo else 'Il carosello è ancora da scrivere' }}</h2>
+        <p class="muto">{% if singolo %}Claude scrive il titolo che va sulla foto, la didascalia con il contenuto e dice che foto farti.{% else %}Claude scrive copertina, schede e didascalia, e dice quali foto farti. Se preferisci partire dagli articoli della libreria, con le fonti, scrivilo nel banco e torna qui per le foto.{% endif %}</p>
+        <div class="d-scegli-tasti">
+          <button type="button" class="btn primario" id="f-scrivi-claude">{{ icon('scintilla') }}Fai scrivere a Claude</button>
+          {% if singolo %}<button type="button" class="btn leggero" id="f-scrivi-io">Lo scrivo io</button>
+          {% else %}<a class="btn leggero" href="/divulgazione/post/{{ sid }}/{{ pid }}">Lo scrivo nel banco</a>{% endif %}
+        </div>
+      </section>
+
+      {% if singolo %}
+      <section class="riquadro f-passo nascosto" id="f-testi">
+        <h2>I testi</h2>
+        <label class="d-campo"><span>Titolo <span class="muto">· sta sulla foto, su un cartellino</span></span>
+          <textarea id="f-gancio" rows="2" maxlength="120"></textarea></label>
+        <label class="d-campo"><span>Sottotitolo <span class="muto">· facoltativo</span></span>
+          <textarea id="f-sottotitolo" rows="2" maxlength="220"></textarea></label>
+        <label class="d-campo"><span>Didascalia <span class="muto">· il contenuto del post sta qui</span></span>
+          <textarea id="f-didascalia" rows="9" maxlength="2200"></textarea></label>
+        <label class="d-campo"><span>Hashtag <span class="muto">· separati da spazi</span></span>
+          <input type="text" id="f-hashtag"></label>
+        <div class="f-chiedi">
+          <input type="text" id="f-richiesta-testi" maxlength="600" placeholder="Chiedi a Claude di cambiarli: più corta, più tecnica, un altro esempio…">
+          <button type="button" class="btn" id="f-riscrivi-testi">{{ icon('scintilla') }}Riscrivi</button>
+          <button type="button" class="btn leggero nascosto" id="f-testi-prima" title="Rimette titolo, sottotitolo e didascalia com'erano prima dell'ultima riscrittura">Rimetti quelli di prima</button>
+        </div>
+      </section>
+      {% endif %}
+
+      <section class="riquadro f-passo" id="f-scaletta">
+        <h2>1 · Le foto da fare</h2>
+        <div class="p-risposta nascosto" id="f-risposta"></div>
+        <div class="f-voci" id="f-voci"></div>
+        <div class="f-aggiungi nascosto" id="f-aggiungi">
+          <label class="d-campo">Una foto anche in<select id="f-altro-posto"></select></label>
+        </div>
+        <div class="f-chiedi" id="f-chiedi-scaletta">
+          <input type="text" id="f-richiesta" maxlength="600" placeholder="Chiedi a Claude di cambiarla: niente primo piano, una foto alla lavagna…">
+          <button type="button" class="btn" id="f-chiedi">{{ icon('scintilla') }}<span id="f-chiedi-dice">Fai scrivere la scaletta a Claude</span></button>
+        </div>
+        <div class="avanzamento nascosto" id="f-av"></div>
+      </section>
+
+      <section class="riquadro f-passo" id="f-rullino-sez">
+        <h2>2 · Foto fatte</h2>
+        <p class="muto">Indica le foto: Postilla le raddrizza, le mette nel formato del post e dà loro la resa del profilo. Ogni foto va da sola nel primo posto della scaletta ancora vuoto; poi si spostano come vuoi.</p>
+        <div class="d-scegli-tasti">
+          <button type="button" class="btn primario nascosto" id="f-scegli">{{ icon('cartella') }}Scegli le foto</button>
+          <label class="btn" id="f-carica-tasto">{{ icon('scarica') }}<span>Carica le foto</span><input type="file" id="f-carica" accept="image/*,.heic,.heif" multiple hidden></label>
+          <span class="muto piccolo" id="f-carica-nota"></span>
+        </div>
+        <div class="avanzamento nascosto" id="f-carica-av"></div>
+        <div class="f-rullino" id="f-rullino"></div>
+      </section>
+
+      <section class="riquadro f-passo" id="f-resa-sez">
+        <h2>3 · La resa</h2>
+        <div class="f-rese" id="f-rese" role="radiogroup" aria-label="La resa delle foto"></div>
+        <label class="d-campo f-cursore">Quanto <input type="range" id="f-forza" min="0" max="1" step="0.05"><output id="f-forza-dice"></output></label>
+        <label class="d-campo f-cursore">Luce <input type="range" id="f-ev" min="-1" max="1" step="0.1"><output id="f-ev-dice"></output></label>
+        <label class="d-campo f-cursore">Calore <input type="range" id="f-calore" min="-1" max="1" step="0.1"><output id="f-calore-dice"></output></label>
+        <p class="muto piccolo">È la stessa resa dei reel: bianchi di carta, neri morbidi, colori più tenui. Vale per tutte le foto del post.</p>
+      </section>
+
+      <section class="riquadro f-passo d-post" id="f-uscita">
+        <h2>4 · Quando è pronto</h2>
+        <div class="d-scegli-tasti">
+          <button type="button" class="btn primario" id="f-approva"></button>
+          <button type="button" class="btn" id="f-immagini">{{ icon('scarica') }}<span id="f-immagini-dice">Immagini</span></button>
+          <button type="button" class="btn" id="f-copia">{{ icon('copia') }}Copia didascalia</button>
+        </div>
+        <p class="muto piccolo" id="f-uscita-nota"></p>
+        <div class="d-esporta nascosto"></div>
+        <textarea class="d-da-copiare nascosto" readonly aria-hidden="true" tabindex="-1"></textarea>
+      </section>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block script %}
+<script>window.DIVULGA = {{ dati_js|tojson }};</script>
+<script src="/static/carosello.js?v=8"></script>
+<script src="/static/presenza_foto.js?v=1"></script>
+{% endblock %}

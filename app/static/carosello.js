@@ -179,15 +179,20 @@ function evidenzia(c, blocco, x, y, interlinea, colore, tutte) {
   });
 }
 
+// In basso sulla copertina: la rivista e l'anno, o quanti studi
+function fonteInCopertina(p) {
+  const a = p.articolo || {};
+  return p.tipo === "gruppo" ? [(p.articoli || []).length ? `${p.articoli.length} studi` : "", a.anno].filter(Boolean).join(" · ")
+    : [a.rivista, a.anno].filter(Boolean).join(" · ");
+}
 function copertina(c, p, col, tot) {
   const l = layout(p);
   sfondo(c, p, col, true);
   const evid = p.colore === "limone" ? COLORI.rosa[0] : COLORI.limone[0];
-  const fonte = p.tipo === "gruppo" ? [(p.articoli || []).length ? `${p.articoli.length} studi` : "", p.articolo.anno].filter(Boolean).join(" · ")
-    : [p.articolo.rivista, p.articolo.anno].filter(Boolean).join(" · ");
+  const fonte = fonteInCopertina(p);
   const basso = () => {
     if (fonte) pillola(c, fonte, l === "margini" ? 270 : 80, H - 150, { px: 26, peso: 600, fam: F_TXT, maxLarg: 640 });
-    pillola(c, "→", W - 80, H - 150, { px: 28, fondo: INK, colore: "#fff", destra: true });
+    if (!p.solo_copertina) pillola(c, "→", W - 80, H - 150, { px: 28, fondo: INK, colore: "#fff", destra: true });
   };
 
   if (l === "poster") {
@@ -1061,11 +1066,11 @@ function fonti(c, p, col, n, tot) {
   piede(c, p, n, tot);
 }
 
-function invito(c, p, col, yMin) {
+function invito(c, p, col, yMin, daSolo = false) {         // daSolo: nella slide non c'è altro, e sta a metà pagina
   const x = 80, w = W - 160, pad = 64;
   const inv = adatta(c, "Il confronto continua nei commenti.", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.1 });
   const hi = inv.r.length * inv.px * 1.1 + 2 * pad + (D.profilo ? 100 : 0);
-  const yi = Math.min(Math.max(yMin, 720), H - 150 - hi);
+  const yi = daSolo ? Math.round((H - hi) / 2) - 30 : Math.min(Math.max(yMin, 720), H - 150 - hi);
   riquadro(c, x, yi, w, hi, { fondo: col[0], r: 40, ombra: 16 });
   icona(c, "fumetto", x + w - 20, yi - 6, 50);
   const yf = scrivi(c, inv, x + pad, yi + pad, 1.1);
@@ -1075,6 +1080,7 @@ function invito(c, p, col, yMin) {
 function fonte(c, p, col, n, tot) {
   if (p.tipo === "gruppo") return fonti(c, p, col, n, tot);
   sfondo(c, p, col);
+  if (!((p.articolo || {}).titolo || ((p.articolo || {}).autori || []).length)) { invito(c, p, col, 300, true); return piede(c, p, n, tot); }   // un post nato da zero non ha una fonte da mostrare
   const pf = pillola(c, "LA FONTE", 80, 64, { px: 28, fondo: layout(p) === "riquadro" ? "#fff" : col[0] });
   icona(c, "libro", 80 + pf.w + 50, 64 + pf.h / 2, 34, true);
   const x = 80, w = W - 160, pad = 64;
@@ -1088,12 +1094,155 @@ function fonte(c, p, col, n, tot) {
   piede(c, p, n, tot);
 }
 
+// ---------------------------------------------------------------- le foto di «Con te presente»
+// Un post può avere, in copertina e nelle schede, una foto di Andrea (p.foto.posti: presenza_foto.py). La foto arriva
+// dal server già con la resa di colore del profilo; qui si inquadra e si impagina, in due modi: «piena» (a tutta
+// slide, con il testo su un cartellino di carta) e «riquadro» (in una finestra dal bordo a matita, con il testo
+// sotto). Finché la foto non è caricata la slide esce disegnata com'era, e si rifà da sola quando arriva.
+const FOTO = new Map();          // indirizzo → { img, stato: "carico" | "ok" | "errore", attese }
+const ULTIMO = new WeakMap();    // canvas → l'ultimo disegno chiesto: è quello che si rifà quando arriva la foto
+const FOTO_TENUTE = 24;
+const tra01 = v => Math.min(1, Math.max(0, +v || 0));
+function fotoUrl(p, f, lato = 0) {
+  const a = p.foto || {}, q = new URLSearchParams({ resa: a.resa || "carta", forza: a.forza ?? .7, ev: a.ev || 0, calore: a.calore || 0 });
+  if (a.resa === "pastello") q.set("colore", p.colore || "lilla");
+  if (lato) q.set("lato", lato);
+  return `/api/fotopost/foto/${f.id}.jpg?${q}`;
+}
+function chiaveFoto(voce) { return voce.tipo === "copertina" ? "copertina" : voce.tipo === "contenuto" ? (voce.s || {}).id || "" : ""; }
+function fotoDi(p, voce) { const k = chiaveFoto(voce), f = k && ((p.foto || {}).posti || {})[k]; return f && f.id ? f : null; }
+function conFoto(p) { return Object.values((p.foto || {}).posti || {}).some(f => f && f.id); }
+function prendiFoto(url, quando) {
+  let v = FOTO.get(url);
+  if (v) { FOTO.delete(url); FOTO.set(url, v); }            // usata adesso: resta tra le ultime
+  else {
+    v = { img: new Image(), stato: "carico", attese: [] };
+    FOTO.set(url, v);
+    const fine = stato => () => { v.stato = stato; v.attese.splice(0).forEach(g => g()); };
+    v.img.onload = fine("ok");
+    v.img.onerror = () => { fine("errore")(); setTimeout(() => { if (FOTO.get(url) === v) FOTO.delete(url); }, 5000); };   // la rete può essere caduta un attimo: più tardi si riprova
+    v.img.src = url;
+    for (const k of FOTO.keys()) { if (FOTO.size <= FOTO_TENUTE) break; if (FOTO.get(k).stato !== "carico") FOTO.delete(k); }
+  }
+  if (v.stato === "carico" && quando) v.attese.push(quando);
+  return v.stato === "ok" ? v.img : null;
+}
+// Tutte le foto del post pronte da disegnare (o mancate): si aspetta prima di esportare le immagini.
+// Con `solo` (un posto: "copertina" o l'id di una scheda) si aspetta soltanto la foto di quel posto.
+function caricaFoto(p, attesa = 20000, solo = "") {
+  let voci = [];
+  try { voci = elencoSlide(p).filter(v => !solo || chiaveFoto(v) === solo).map(v => fotoDi(p, v)).filter(Boolean); } catch (e) { /* un post ancora senza schede */ }
+  return Promise.all(voci.map(f => new Promise(ok => {
+    const url = fotoUrl(p, f);
+    if (prendiFoto(url, ok) || FOTO.get(url).stato !== "carico") ok();
+    setTimeout(ok, attesa);
+  })));
+}
+// La foto riempie il rettangolo. Di quello che avanza, x e y dicono quanto resta fuori a sinistra e in alto
+// (0,5 = al centro); zoom ingrandisce.
+let RETT = null;                 // dov'è finita la foto nell'ultima slide disegnata: serve a chi la sposta col dito
+function mettiFoto(c, im, f, x, y, w, h) {
+  RETT = { x, y, w, h, larg: im.naturalWidth, alt: im.naturalHeight };
+  const k = Math.max(w / im.naturalWidth, h / im.naturalHeight) * Math.max(1, +f.zoom || 1);
+  const lw = w / k, lh = h / k;
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";      // la foto è più grande della slide: rimpicciolita male fa le scalette
+  c.drawImage(im, (im.naturalWidth - lw) * tra01(f.x ?? .5), (im.naturalHeight - lh) * tra01(f.y ?? .35), lw, lh, x, y, w, h);
+}
+function finestraFoto(c, im, f, x, y, w, h) {
+  const seme = SEME;
+  const sagoma = () => { if (MOSSO) mossa(c, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], { chiuso: true, amp: 4 }); else tracciato(c, x, y, w, h, 36); };
+  if (!MOSSO) { tracciato(c, x + 14, y + 14, w, h, 36); c.fillStyle = INK; c.fill(); }
+  c.save(); sagoma(); c.clip(); mettiFoto(c, im, f, x - 8, y - 8, w + 16, h + 16); c.restore();
+  SEME = seme; sagoma();                                  // lo stesso bordo mosso del ritaglio
+  c.lineWidth = MOSSO ? 7 : 6; c.strokeStyle = INK; c.lineJoin = "round"; c.lineCap = "round"; c.stroke();
+}
+function cartellino(c, x, y, w, h) {
+  if (MOSSO) rettMosso(c, x, y, w, h, { fondo: "#fffdf8", bordo: 7, amp: 4 });
+  else scatola(c, x, y, w, h, { fondo: "#fffdf8", r: 36, ombra: 14, bordo: 6 });
+}
+function copertinaFoto(c, p, col, f, im) {
+  const evid = p.colore === "limone" ? COLORI.rosa[0] : COLORI.limone[0], fonte = fonteInCopertina(p), l = layout(p);
+  const basso = x => {
+    if (fonte) pillola(c, fonte, x, H - 150, { px: 26, peso: 600, fam: F_TXT, maxLarg: 640, fondo: "#fffdf8" });
+    if (!p.solo_copertina) pillola(c, "→", W - Math.min(x, 80), H - 150, { px: 28, fondo: INK, colore: "#fff", destra: true });
+  };
+  const sotto = fonte || !p.solo_copertina;              // in basso c'è qualcosa: il titolo si ferma prima
+  if (f.posa === "riquadro") {
+    sfondo(c, p, col, true);
+    const x = l === "margini" ? 270 : l === "quaderno" ? 100 : 80, w = W - x - 80;
+    rubricaInCopertina(c, p, x, 70, { px: 26, fondo: "#fff" });
+    testa(c, p);
+    const s = p.sottotitolo ? adatta(c, p.sottotitolo, { peso: 500, fam: F_TXT, max: 38, min: 28, larg: w, alt: 110, interlinea: 1.3 }) : null;
+    const g = adatta(c, p.gancio || "", { peso: 800, fam: F_TIT, max: 88, min: 50, larg: w, alt: 290, interlinea: 1.04 });
+    const hg = p.gancio ? g.r.length * g.px * 1.04 : 0, hs = s ? s.r.length * s.px * 1.3 + 26 : 0;
+    const yt = H - (sotto ? 196 : 96) - hs - hg;
+    finestraFoto(c, im, f, x, 170, w, yt - 46 - 170);
+    if (hg) { evidenzia(c, g, x, yt, 1.04, evid, false); scrivi(c, g, x, yt, 1.04); }
+    if (s) scrivi(c, s, x, yt + hg + 26, 1.3, "#2b2833");
+    return basso(x);
+  }
+  mettiFoto(c, im, f, 0, 0, W, H);
+  const x = 56, w = W - 112, pad = 46;
+  const s = p.sottotitolo ? adatta(c, p.sottotitolo, { peso: 500, fam: F_TXT, max: 38, min: 28, larg: w - 2 * pad, alt: 120, interlinea: 1.3 }) : null;
+  const g = adatta(c, p.gancio || "", { peso: 800, fam: F_TIT, max: 84, min: 50, larg: w - 2 * pad, alt: 270, interlinea: 1.04 });
+  const hg = p.gancio ? g.r.length * g.px * 1.04 : 0, hs = s ? s.r.length * s.px * 1.3 + (hg ? 24 : 0) : 0, h = hg + hs + 2 * pad;
+  if (hg || hs) {
+    const y = f.cartellino === "alto" ? 150 : H - (sotto ? 190 : 76) - h;
+    cartellino(c, x, y, w, h);
+    if (hg) { evidenzia(c, g, x + pad, y + pad, 1.04, evid, false); scrivi(c, g, x + pad, y + pad, 1.04); }
+    if (s) scrivi(c, s, x + pad, y + pad + hg + (hg ? 24 : 0), 1.3, "#2b2833");
+  }
+  const spazio = W - 2 * x - (D.profilo ? 300 : 0);
+  pillola(c, rubrica(p), x, 56, { px: 24, fondo: "#fffdf8", maxLarg: spazio });
+  if (D.profilo) pillola(c, "@" + D.profilo, W - x, 56, { px: 24, fondo: "#fffdf8", destra: true });
+  basso(x);
+}
+function contenutoFoto(c, p, col, s, f, im, n, tot) {
+  const l = layout(p), nudo = { ...s, visivo: "", simbolo: "" };      // la foto prende il posto del disegno
+  if (f.posa === "piena") {
+    mettiFoto(c, im, f, 0, 0, W, H);
+    const x = 56, w = W - 112, pad = 44;
+    pillola(c, rubrica(p), x, 56, { px: 24, fondo: "#fffdf8", maxLarg: W - 2 * x });
+    const t = adatta(c, s.titolo || "", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.08 });
+    const ht = s.titolo ? t.r.length * t.px * 1.08 : 0;
+    const b = adatta(c, s.testo || "", { peso: 500, fam: F_TXT, max: 40, min: 28, larg: w - 2 * pad, alt: 540 - ht, interlinea: 1.4 });
+    const hb = s.testo ? b.r.length * b.px * 1.4 : 0, stacco = ht && hb ? 22 : 0, h = ht + stacco + hb + 2 * pad;
+    if (!ht && !hb) return;
+    const y = f.cartellino === "alto" ? 150 : H - 70 - h;
+    cartellino(c, x, y, w, h);
+    if (ht) scrivi(c, t, x + pad, y + pad, 1.08);
+    if (hb) scrivi(c, b, x + pad, y + pad + ht + stacco, 1.4, "#2b2833");
+    return;
+  }
+  const x = { margini: 270, quaderno: 100, grafico: 170, taccuino: 110, schedario: 110, appunto: 120 }[l] || 80, w = W - x - 80, y0 = 176;
+  let k, hf;
+  for (hf of [560, 480, 400, 320]) {                      // la finestra più alta che lascia entrare tutto il testo
+    TAGLIATO = false;
+    k = blocchi(c, nudo, { w, y: y0 + hf + 48, fondo: l === "grafico" ? H - 270 : H - 150, maxT: 60, minT: 42, interT: 1.08, dopoT: 30, maxB: 42, minB: 28, interB: 1.42 });
+    if (!TAGLIATO) break;
+  }
+  if (l === "quaderno") sfondo(c, p, col, false, { passo: k.b.px * 1.42, inizio: k.yb + k.b.px * 1.2 }); else sfondo(c, p, col);
+  etichettaAlto(c, p, col);
+  finestraFoto(c, im, f, x, y0, w, hf);
+  disegnaBlocchi(c, nudo, k, x, y0 + hf + 48, w, col, { interT: 1.08, interB: 1.42, coloreB: l === "poster" ? INK : "#2b2833" });
+  piede(c, p, n, tot);
+}
+
 function elencoSlide(p) {
-  return [{ tipo: "copertina" }, ...p.slide.map(s => ({ tipo: "contenuto", s })), { tipo: "pratica" }, { tipo: "fonte" }]
+  if (p.solo_copertina) return [{ tipo: "copertina" }];   // il post singolo di «Con te presente»: il contenuto sta nella didascalia
+  return [{ tipo: "copertina" }, ...(p.slide || []).map(s => ({ tipo: "contenuto", s })), { tipo: "pratica" }, { tipo: "fonte" }]
     .filter(x => x.tipo !== "pratica" || p.in_pratica);
 }
 
 function disegna(canvas, p, voce, n, tot, scala) {
+  const f = fotoDi(p, voce);
+  let im = null, inArrivo = false;
+  if (f) {
+    const gettone = {}, url = fotoUrl(p, f);
+    ULTIMO.set(canvas, gettone);
+    im = prendiFoto(url, () => { if (ULTIMO.get(canvas) === gettone) disegna(canvas, p, voce, n, tot, scala); });
+    inArrivo = !im && FOTO.get(url).stato === "carico";
+  } else ULTIMO.delete(canvas);
   canvas.width = Math.round(W * scala); canvas.height = Math.round(H * scala);
   const c = canvas.getContext("2d");
   c.setTransform(scala, 0, 0, scala, 0, 0);
@@ -1101,12 +1250,13 @@ function disegna(canvas, p, voce, n, tot, scala) {
   MOSSO = A_MANO.includes(layout(p));
   SENZA_MARGINE = voce.tipo === "fonte";
   semina((p.id || "") + n);
-  TAGLIATO = false;
-  if (voce.tipo === "copertina") copertina(c, p, col, tot);
-  else if (voce.tipo === "contenuto") contenuto(c, p, col, voce.s, n, tot);
+  TAGLIATO = false; RETT = null;
+  if (voce.tipo === "copertina") { if (im) copertinaFoto(c, p, col, f, im); else copertina(c, p, col, tot); }
+  else if (voce.tipo === "contenuto") { if (im) contenutoFoto(c, p, col, voce.s, f, im, n, tot); else contenuto(c, p, col, voce.s, n, tot); }
   else if (voce.tipo === "pratica") pratica(c, p, col, n, tot);
   else fonte(c, p, col, n, tot);
-  return { tagliato: TAGLIATO };       // true = il testo non entra nella slide ed è stato troncato
+  // tagliato: il testo non entra nella slide ed è stato troncato; in_arrivo: la foto non è ancora caricata
+  return { tagliato: TAGLIATO, foto: !!im, in_arrivo: inArrivo, rett: RETT };
 }
 
 // ---------------------------------------------------------------- anteprima
@@ -1124,6 +1274,7 @@ function anteprima(box, p, larg = LARG_ANTEPRIMA) {
 
 // `tipo` "image/jpeg" serve per Metricool (Instagram vuole JPEG); negli altri casi restano PNG.
 async function immagini(p, tipo = "image/png") {
+  await caricaFoto(p);
   const voci = elencoSlide(p), out = [], est = tipo === "image/jpeg" ? "jpg" : "png";
   for (let i = 0; i < voci.length; i++) {
     const cv = document.createElement("canvas");
@@ -1139,12 +1290,12 @@ async function esporta(sez, p, tasto) {
   const box = sez.querySelector(".d-esporta");
   tasto.disabled = true;
   let files;
-  try { files = await immagini(p); } finally { tasto.disabled = false; }
+  try { files = await immagini(p, conFoto(p) ? "image/jpeg" : "image/png"); } finally { tasto.disabled = false; }   // una foto in PNG pesa troppo
   const urls = files.map(f => URL.createObjectURL(f));
   const condividi = navigator.canShare && navigator.canShare({ files });
   box.classList.remove("nascosto");
   box.innerHTML = `
-    <div class="d-esporta-testa"><b>${files.length} immagini pronte</b> · 1080×1350, il formato verticale di Instagram</div>
+    <div class="d-esporta-testa"><b>${files.length === 1 ? "L'immagine è pronta" : files.length + " immagini pronte"}</b> · 1080×1350, il formato verticale di Instagram</div>
     <div class="d-esporta-tasti">
       ${condividi ? `<button type="button" class="btn primario" data-e="condividi">Condividi (Instagram, Foto…)</button>` : ""}
       ${window.__sulMac ? `<button type="button" class="btn primario" data-e="mac">Salva nella cartella Divulgazione</button>` : ""}
@@ -1169,7 +1320,12 @@ async function esporta(sez, p, tasto) {
 }
 
 // Il carattere dei titoli deve essere caricato prima di disegnare
-const pronto = Promise.all([600, 700, 800].map(w => document.fonts.load(`${w} 40px Bricolage`))).catch(() => {});
+// …e le foto dei post della pagina, se ne hanno (al massimo quattro secondi: poi arrivano da sole)
+const primeFoto = () => {
+  const post = [].concat((window.DIVULGA || {}).post || []).filter(x => x && conFoto(x)).slice(0, 40);
+  return Promise.race([Promise.all(post.map(x => caricaFoto(x, 4000))), new Promise(ok => setTimeout(ok, 4000))]);
+};
+const pronto = Promise.all([...[600, 700, 800].map(w => document.fonts.load(`${w} 40px Bricolage`)), primeFoto()]).catch(() => {});
 
 // Un disegno del catalogo da solo, per la pagina delle impostazioni
 function disegnaVisivo(canvas, tipo, colore = "lilla") {
@@ -1191,5 +1347,6 @@ function disegnaVisivo(canvas, tipo, colore = "lilla") {
 }
 
 return { W, H, chiusura, disegna, elencoSlide, anteprima, immagini, esporta, pronto, NOMI_VISIVI, NOMI_SIMBOLI, LAYOUT, disegnaVisivo,
+  caricaFoto, fotoUrl, conFoto, chiaveFoto,           // le foto di «Con te presente» (presenza_foto.js)
   COLORI, MATITA, GRAFICI, F_TIT, F_TXT, matita };     // la tavolozza e la matita servono anche a reel e storie (verticale.js)
 })();
