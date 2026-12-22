@@ -404,7 +404,8 @@ def variante(sid: str, pid: str) -> dict:
         if p.get("stato") in ("da_scrivere", "da_scegliere"):
             raise NonSiPuo("Questo post è ancora vuoto.")
         copia = _per_le_bozze(p, sid)
-        for k in ("versioni", "revisioni", "approvato_il", "pubblicato_il", "bozza_il", "modificato", "importato"):
+        for k in ("versioni", "revisioni", "approvato_il", "pubblicato_il", "bozza_il", "modificato", "importato",
+                  "reel_video", "reel_proposta", "reel_prima", "storie_proposta"):   # reel e storie sì, il video esportato no
             copia.pop(k, None)
         copia.update({"id": uuid.uuid4().hex[:8], "creato": dv._ora(),
                       "stato": "idea" if p.get("stato") == "idea" else "bozza",

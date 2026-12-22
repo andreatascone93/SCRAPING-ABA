@@ -32,6 +32,7 @@ Bozze e cestino hanno la stessa forma delle settimane, così le funzioni esisten
 ## Banco del post
 
 > Dal 22/12/2026 il banco è stato rifatto: schede con id, operazioni, proposte di Claude da accettare. Vedi `docs/banco.md`.
+> Dal banco di un post che ha già un testo si ricavano anche un reel e le storie: vedi `docs/reel-e-storie.md`.
 > Quello che segue descrive la prima versione.
 
 `/divulgazione/post/{settimana o bozze}/{id}`: slide grandi con i loro campi e, per ogni slide di testo,

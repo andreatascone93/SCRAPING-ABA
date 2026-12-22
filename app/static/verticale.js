@@ -1,0 +1,873 @@
+// Reel e storie verticali (1080×1920) per Instagram, con la stessa matita dei caroselli (carosello.js).
+// Un reel è una lista di scene fatte di dati (un tipo e pochi campi di testo): come si disegnano e quando entra
+// ogni scritta lo decide questo file. I tempi li calcola la «regia» dal testo: ogni scritta resta ferma il tempo
+// che serve a leggerla. L'anteprima della pagina e i fotogrammi del video sono disegnati con lo stesso codice.
+// Nei testi «[[parole]]» vuol dire: con l'evidenziatore a matita sotto.
+window.Verticale = (() => {
+const C = window.Carosello;
+const { COLORI, MATITA, GRAFICI, F_TIT, F_TXT, matita } = C;
+const W = 1080, H = 1920;
+const INK = "#17151c", TESTO = "#2b2833", GRIGIO = "#6b6676";
+// Le zone che Instagram copre con i suoi comandi (indicative): il testo sta tra queste
+const ZONE = { reel: { alto: 220, basso: 450, lato: 150, latoDa: 1000 }, storia: { alto: 250, basso: 280 } };
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = x => 1 - Math.pow(1 - clamp(x), 3);
+const dolce = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+// Ogni valore che dipende dal tempo passa di qui: se da un fotogramma all'altro la «firma» non cambia, il disegno
+// è identico e nell'esportazione il fotogramma si ripete senza ridisegnarlo.
+let FIRMA = [], TAGLIATO = false;
+const segna = v => { FIRMA.push(Math.round(v * 1e4)); return v; };
+const P = (t, t0, d = .4) => segna(d > 0 ? ease((t - t0) / d) : (t >= t0 ? 1 : 0));   // entrata: 0 → 1 da t0 in d secondi
+const L = (t, t0, d) => segna(d > 0 ? clamp((t - t0) / d) : (t >= t0 ? 1 : 0));       // avanzamento lineare
+const E = (t, b) => b ? P(t, b.t0, b.entra) : 0;                                       // l'entrata di una battuta
+const EV = (t, b, dopo = .2, d = .65) => b ? dolce(L(t, b.vis + dopo, d)) : 0;         // l'evidenziatore, a scritta ferma
+
+// ---------------------------------------------------------------- caso con seme fisso
+function seme(s) { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) & 0x7fffffff; return h || 7; }
+function gen(s) { let S = s; return () => { S = (S * 1103515245 + 12345) & 0x7fffffff; return S / 0x7fffffff; }; }
+
+// ---------------------------------------------------------------- tratto a mano
+const _mosse = new Map();
+// Una spezzata «mossa», calcolata una volta sola per chiave: lo stesso tratto in ogni fotogramma
+function mossa(punti, { chiuso = false, amp = 3.2, passo = 46, chiave = "" } = {}) {
+  const k = chiave + "|" + punti.map(p => p.map(v => Math.round(v * 10) / 10).join(",")).join(";") + chiuso + amp + passo;
+  if (_mosse.has(k)) return _mosse.get(k);
+  if (_mosse.size > 4000) _mosse.clear();
+  const r = gen(seme(k)), pts = chiuso ? [...punti, punti[0]] : punti, out = [];
+  pts.forEach(([x, y], i) => {
+    if (!i) { out.push([x + (r() - .5) * amp, y + (r() - .5) * amp]); return; }
+    const [x0, y0] = pts[i - 1], n = Math.max(1, Math.round(Math.hypot(x - x0, y - y0) / passo));
+    for (let q = 1; q <= n; q++) {
+      const t = q / n, j = q === n ? .6 : 1;
+      out.push([x0 + (x - x0) * t + (r() - .5) * amp * j, y0 + (y - y0) * t + (r() - .5) * amp * j]);
+    }
+  });
+  if (chiuso) out[out.length - 1] = out[0].slice();
+  _mosse.set(k, out); return out;
+}
+// Il percorso fino a una frazione della sua lunghezza (il tratto «che si disegna»); restituisce la punta
+function traccia(c, pts, fr = 1) {
+  c.beginPath();
+  if (fr <= 0 || pts.length < 2) return null;
+  let punta = pts[pts.length - 1];
+  const lung = []; let tot = 0;
+  for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); lung.push(l); tot += l; }
+  let resto = tot * Math.min(1, fr);
+  c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    const l = lung[i - 1];
+    if (resto >= l - 1e-6) { c.lineTo(pts[i][0], pts[i][1]); resto -= l; }
+    else { const t = resto / l; punta = [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]; c.lineTo(punta[0], punta[1]); break; }
+  }
+  return punta;
+}
+function tondo(c, x, y, w, h, r) {
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+// La matita che disegna: la punta sta in (x, y), il fusto sale verso destra
+function penna(c, x, y, tinta = "menta", a = 1) {
+  if (a <= 0) return;
+  c.save(); c.globalAlpha *= clamp(a); c.translate(x, y); c.rotate(38 * Math.PI / 180); c.scale(.86, .86);
+  c.lineJoin = "round"; c.lineCap = "round"; c.strokeStyle = INK; c.lineWidth = 4;
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(-15, -40); c.lineTo(15, -40); c.closePath(); c.fillStyle = "#fff6e3"; c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(-5.5, -14); c.lineTo(5.5, -14); c.closePath(); c.fillStyle = INK; c.fill();
+  c.beginPath(); c.rect(-15, -176, 30, 136); c.fillStyle = matita(c, tinta); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(-5, -176); c.lineTo(-5, -40); c.moveTo(5, -176); c.lineTo(5, -40); c.lineWidth = 2; c.strokeStyle = "rgba(23,21,28,.35)"; c.stroke();
+  c.lineWidth = 4; c.strokeStyle = INK;
+  c.beginPath(); c.rect(-15, -190, 30, 14); c.fillStyle = "#e9e4da"; c.fill(); c.stroke();
+  tondo(c, -15, -216, 30, 26, 9); c.fillStyle = matita(c, "rosa"); c.fill(); c.stroke();
+  c.restore();
+}
+function linea(c, punti, { spessore = 5, a = 1, amp = 2, passo = 40, colore = INK, chiave = "" } = {}) {
+  if (a <= 0) return;
+  c.lineWidth = spessore; c.strokeStyle = colore; c.lineCap = "round"; c.lineJoin = "round";
+  traccia(c, mossa(punti, { amp, passo, chiave }), a); c.stroke();
+}
+function rett(c, x, y, w, h, { fondo = null, bordo = 5, amp = 3.2, a = 1, chiave = "" } = {}) {
+  if (a <= 0) return;
+  const pts = mossa([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], { chiuso: true, amp, chiave });
+  if (fondo) { c.save(); c.globalAlpha *= clamp(a * 1.6); traccia(c, pts, 1); c.closePath(); c.fillStyle = fondo; c.fill(); c.restore(); }
+  if (bordo) {
+    c.lineWidth = bordo; c.strokeStyle = INK; c.lineJoin = "round"; c.lineCap = "round";
+    traccia(c, pts, a); if (a >= 1) c.closePath(); c.stroke();
+  }
+}
+function freccia(c, x0, y0, x1, y1, { spessore = 5, a = 1, chiave = "", punta = 22 } = {}) {
+  if (a <= 0) return;
+  c.lineWidth = spessore; c.strokeStyle = INK; c.lineCap = "round"; c.lineJoin = "round";
+  traccia(c, mossa([[x0, y0], [x1, y1]], { amp: 2.4, passo: 30, chiave }), clamp(a / .75)); c.stroke();
+  if (a > .75) {
+    const k = (a - .75) / .25, ang = Math.atan2(y1 - y0, x1 - x0), l = punta * k;
+    c.beginPath(); c.moveTo(x1 - l * Math.cos(ang - .5), y1 - l * Math.sin(ang - .5)); c.lineTo(x1, y1);
+    c.lineTo(x1 - l * Math.cos(ang + .5), y1 - l * Math.sin(ang + .5)); c.stroke();
+  }
+}
+
+// ---------------------------------------------------------------- carta
+const _carte = {};
+function carta(c, fondo = "#fffdf8", grana = "rgba(60,40,20,.045)") {
+  const k = fondo + grana;
+  if (!_carte[k]) {
+    const t = document.createElement("canvas"); t.width = W; t.height = H;
+    const x = t.getContext("2d"), r = gen(20261222);
+    x.fillStyle = fondo; x.fillRect(0, 0, W, H);
+    x.fillStyle = grana;
+    for (let i = 0; i < 1280; i++) x.fillRect(r() * W, r() * H, 1.6 + r() * 1.6, 1.6 + r() * 1.6);
+    _carte[k] = t;
+  }
+  c.drawImage(_carte[k], 0, 0, W, H);
+}
+
+// ---------------------------------------------------------------- testo con evidenziatore
+// Tiene insieme quello che non va spezzato tra due righe: le parole evidenziate (se sono poche), l'anno tra
+// parentesi con il suo autore. Lo spazio che non spezza è \u00a0.
+function lega(t) {
+  return String(t ?? "")
+    .replace(/\[\[([^\]]{1,20})\]\]/g, (m, d) => d.trim().split(/\s+/).length <= 4 ? "[[" + d.trim().replace(/\s+/g, "\u00a0") + "]]" : m)
+    .replace(/ (\(\d{4}[a-z]?\))/g, "\u00a0$1");
+}
+// Le fonti: ogni riferimento resta intero, si va a capo solo dopo il punto mediano
+function legaFonti(t) {
+  return String(t ?? "").split(/\s*[·;]\s*/).map(r => r.trim()).filter(Boolean)
+    .map(r => r.length <= 46 ? r.replace(/\s+/g, "\u00a0") : r).join("\u00a0· ");
+}
+const nudo = s => String(s ?? "").replace(/\[\[|\]\]/g, "").replace(/\s+/g, " ").trim();
+function spezza(testo) {
+  const par = [];
+  for (const p of String(testo).split("\n")) {
+    const parole = []; let ev = false, cur = [], buf = "", unita = false;
+    const versa = () => { if (buf) { cur.push({ t: buf, ev }); buf = ""; } };
+    const chiudi = () => { if (cur.length) { parole.push({ seg: cur, lega: unita }); cur = []; } };
+    for (let i = 0; i < p.length;) {
+      if (p.startsWith("[[", i)) { versa(); ev = true; i += 2; continue; }
+      if (p.startsWith("]]", i)) { versa(); ev = false; i += 2; continue; }
+      const ch = p[i++];
+      if (ch === " ") { versa(); chiudi(); unita = ev; } else buf += ch;        // lo spazio che non spezza resta nella parola
+    }
+    versa(); chiudi();
+    if (parole.length) par.push(parole);
+  }
+  return par;
+}
+// Parole che non si lasciano sole a fine riga: vanno a capo con quella che segue
+const ATONE = new Set("non per con tra fra del dei nel nei sul sui dal dai una uno gli che".split(" "));
+const corta = p => { const w = p.txt.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase(); return w.length <= 2 || ATONE.has(w); };
+const finisceMale = righe => righe.slice(0, -1).some(r => r.length > 1 && corta(r[r.length - 1]));
+function aCapo(parole, larg, spazio) {
+  const righe = []; let riga = [], w = 0;
+  for (const p of parole) {
+    const nuova = riga.length ? w + spazio + p.w : p.w;
+    if (riga.length && nuova > larg) {
+      // «i», «a», «di», «un»: le parole brevi rimaste a fine riga vanno a capo con la parola dopo (anche due di fila)
+      const giu = []; let wg = p.w;
+      while (riga.length - giu.length > 1 && corta(riga[riga.length - 1 - giu.length]) && wg + spazio + riga[riga.length - 1 - giu.length].w <= larg) {
+        const q = riga[riga.length - 1 - giu.length]; giu.unshift(q); wg += spazio + q.w;
+      }
+      righe.push(riga.slice(0, riga.length - giu.length)); riga = [...giu, p]; w = wg;
+    } else { riga.push(p); w = nuova; }
+  }
+  if (riga.length) righe.push(riga);
+  return righe;
+}
+function componi(c, testo, { px, peso = 800, fam = F_TIT, larg, inter = 1.12, bilancia = false, dopoPar = .45, fonti = false } = {}) {
+  const fnt = `${peso} ${px}px ${fam}`;
+  c.font = fnt;
+  const spazio = c.measureText(" ").width;
+  const righe = [];
+  spezza(fonti ? legaFonti(testo) : lega(testo)).forEach((parole, ip) => {
+    parole.forEach(p => {
+      p.txt = p.seg.map(s => s.t).join(""); p.w = c.measureText(p.txt).width;
+      let fin = ""; p.seg.forEach(s => { s.x = c.measureText(fin).width; fin += s.t; s.w = c.measureText(fin).width - s.x; });
+    });
+    let r = aCapo(parole, larg, spazio);
+    if (bilancia && r.length > 1) {
+      let lo = Math.max(...parole.map(p => p.w)), hi = larg;
+      for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (aCapo(parole, m, spazio).length <= r.length) hi = m; else lo = m; }
+      const n = r.length; r = aCapo(parole, hi, spazio);
+      // la larghezza più stretta può lasciare un «non» o un «di» a fine riga: si allarga finché non succede più
+      for (let w = hi; finisceMale(r) && w < larg;) { w = Math.min(larg, w + px * .4); const q = aCapo(parole, w, spazio); if (q.length <= n && !finisceMale(q)) { r = q; break; } }
+    }
+    r.forEach((riga, i) => {
+      let x = 0; riga.forEach(p => { p.x = x; x += p.w + spazio; });
+      righe.push({ parole: riga, w: x - spazio, par: ip, primaDiPar: i === 0 && ip > 0 });
+    });
+  });
+  let y = 0;
+  righe.forEach(r => { if (r.primaDiPar) y += px * inter * dopoPar; r.y = y; y += px * inter; });
+  return { righe, px, inter, font: fnt, alt: righe.length ? y - px * (inter - 1) * .5 : 0, larg: Math.max(0, ...righe.map(r => r.w)), box: larg };
+}
+// Scrive il blocco. a = entrata (0-1: comparsa e salita), ev = quanto è passato l'evidenziatore (0-1)
+function scrivi(c, b, x, y, { a = 1, ev = 1, colore = INK, centro = false, tinta = "menta", salita = 18, barrato = 0 } = {}) {
+  if (a <= 0) return y + b.alt;
+  c.save(); c.globalAlpha *= clamp(a); c.translate(0, (1 - a) * salita);
+  c.font = b.font; c.textBaseline = "top"; c.textAlign = "left";
+  const bande = [];
+  b.righe.forEach(r => {
+    const x0 = centro ? x + (b.box - r.w) / 2 : x;
+    let aperta = null;
+    r.parole.forEach(p => p.seg.forEach((s, is) => {
+      if (!s.ev) { aperta = null; return; }
+      const sx = x0 + p.x + s.x;
+      if (aperta && (is > 0 || p.lega)) aperta.x1 = sx + s.w;
+      else { aperta = { x0: sx, x1: sx + s.w, y: y + r.y }; bande.push(aperta); }
+    }));
+    r.x0 = x0;
+  });
+  if (ev > 0 && bande.length) {
+    c.fillStyle = matita(c, tinta, false);
+    bande.forEach((q, i) => {
+      const f = dolce(clamp(ev * bande.length - i));
+      if (f <= 0) return;
+      c.save(); c.beginPath(); c.rect(q.x0 - 16, q.y, (q.x1 - q.x0 + 32) * f, b.px * 1.3); c.clip();
+      tondo(c, q.x0 - 14, q.y + b.px * .42, q.x1 - q.x0 + 28, b.px * .62, 10); c.fill(); c.restore();
+    });
+  }
+  c.fillStyle = colore;
+  b.righe.forEach(r => r.parole.forEach(p => c.fillText(p.txt, r.x0 + p.x, y + r.y)));
+  if (barrato > 0) b.righe.forEach((r, i) => {
+    const f = clamp(barrato * b.righe.length - i);
+    linea(c, [[r.x0 - 10, y + r.y + b.px * .6], [r.x0 + r.w + 10, y + r.y + b.px * .56]], { spessore: Math.max(5, b.px * .07), a: dolce(f), amp: 3, passo: 60, chiave: "barra" + i });
+  });
+  c.restore();
+  return y + b.alt;
+}
+// Il corpo più grande con cui il testo sta nella larghezza e nel numero di righe
+function adatta(c, t, { max, min = 40, larg, righe = 3, ...o }) {
+  for (let px = Math.round(max); px >= min; px -= 2) {
+    const b = componi(c, t, { ...o, px, larg });
+    if (b.righe.length <= righe && b.larg <= larg + .5) return b;
+  }
+  const b = componi(c, t, { ...o, px: min, larg });
+  if (b.larg > larg + .5) TAGLIATO = true;          // una parola più larga della pagina
+  return b;
+}
+function testo(c, t, x, y, o = {}) { return scrivi(c, componi(c, t, o), x, y, o); }
+
+// Impila le voci ({ alt, prima, dis(y) }) tra y0 e y1 (al centro, o dall'alto). «costruisci(k)» dà le voci con i corpi
+// moltiplicati per k: se la pila non entra si riprova più in piccolo. Le posizioni non dipendono dal tempo.
+const SCALE = [1, .92, .84, .76, .68];
+function pila(costruisci, { y0 = 540, y1 = 1400, centro = true } = {}) {
+  let voci, tot;
+  for (const k of SCALE) {
+    voci = costruisci(k).filter(Boolean);
+    tot = voci.reduce((s, v, i) => s + v.alt + (i ? (v.prima ?? 60) * k : 0), 0);
+    voci.k = k;
+    if (tot <= y1 - y0 + 1) break;
+  }
+  if (tot > y1 - y0 + 1) TAGLIATO = true;
+  let y = y0 + (centro ? Math.max(0, (y1 - y0 - tot) / 2) : 0);
+  voci.forEach((v, i) => { if (i) y += (v.prima ?? 60) * voci.k; v.dis(y); y += v.alt; });
+  return y;
+}
+
+// ---------------------------------------------------------------- pezzi
+const X = 96, LG = 860, ICX = 896, ICY = 446, ICR = 58, Y_OCC = 424;
+const corpo = (px = 58, extra = {}) => ({ px, peso: 500, fam: F_TXT, larg: LG, inter: 1.3, colore: TESTO, bilancia: true, ...extra });
+// Una voce di testo per la pila: con «max» il corpo si adatta (titoli), altrimenti è fisso (testo corrente)
+const T = (c, str, comp, dis = {}, prima) => {
+  const b = comp.max ? adatta(c, str, { larg: LG, bilancia: true, inter: 1.08, righe: 3, ...comp }) : componi(c, str, { larg: LG, ...comp });
+  return { alt: b.alt, prima, b, dis: y => scrivi(c, b, comp.x ?? X, y, { colore: comp.colore, ...dis }) };
+};
+function pillola(c, t, x, y, { fondo = "#fff", px = 30, a = 1, maxLarg = 888 } = {}) {
+  let p = px;
+  for (; p > 18; p--) { c.font = `700 ${p}px ${F_TIT}`; if (c.measureText(t).width + p * 1.6 <= maxLarg) break; }
+  c.font = `700 ${p}px ${F_TIT}`;
+  const w = c.measureText(t).width + p * 1.6, h = p * 1.9;
+  rett(c, x, y, w, h, { fondo, bordo: 4, amp: 2.4, a, chiave: "pill" + t });
+  c.save(); c.globalAlpha *= clamp(a * 2); c.fillStyle = INK; c.textBaseline = "middle"; c.textAlign = "left"; c.fillText(t, x + p * .8, y + h / 2 + 1); c.restore();
+  return { w, h };
+}
+// Occhiello: un tratto di matita e una scritta piccola in maiuscolo
+function occhiello(c, t, x, y, { a = 1, tinta = "menta", px = 36 } = {}) {
+  if (a <= 0 || !t) return;
+  c.save(); c.globalAlpha *= clamp(a); c.translate(0, (1 - a) * 12);
+  c.save(); c.beginPath(); c.rect(x, y, 54 * dolce(a), px * 1.2); c.clip();
+  c.fillStyle = matita(c, tinta, false); tondo(c, x, y + px * .2, 54, px * .62, 8); c.fill(); c.restore();
+  let p = px; const scritta = String(t).toUpperCase();
+  for (; p > 22; p--) { c.font = `700 ${p}px ${F_TIT}`; if (c.measureText(scritta).width <= 700) break; }
+  c.font = `700 ${p}px ${F_TIT}`; c.fillStyle = GRIGIO; c.textBaseline = "top"; c.textAlign = "left"; c.fillText(scritta, x + 72, y + (px - p) / 2);
+  c.restore();
+}
+const TINTE = { vero: "menta", falso: "rosa", domanda: "limone", attenzione: "limone", su: "menta", giu: "rosa", piu: "menta", meno: "menta" };
+function icona(c, tipo, cx, cy, r, a = 1, tinta) {
+  if (a <= 0 || !tipo) return;
+  c.save(); c.globalAlpha *= clamp(a * 1.6);
+  c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fillStyle = matita(c, tinta || TINTE[tipo] || "limone"); c.fill(); c.restore();
+  c.lineWidth = Math.max(2.5, Math.min(5, r * .09)); c.strokeStyle = INK; c.lineCap = "round"; c.lineJoin = "round";
+  c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(a * 1.4)); c.stroke();
+  const g = clamp((a - .35) / .65);
+  if (g <= 0) return;
+  c.lineWidth = r * .17;
+  const seg = (pts, f) => { if (f > 0) { traccia(c, pts, f); c.stroke(); } };
+  if (tipo === "vero") seg([[cx - r * .42, cy + r * .02], [cx - r * .1, cy + r * .34], [cx + r * .44, cy - r * .3]], g);
+  else if (tipo === "falso") {
+    seg([[cx - r * .34, cy - r * .34], [cx + r * .34, cy + r * .34]], clamp(g * 2));
+    seg([[cx + r * .34, cy - r * .34], [cx - r * .34, cy + r * .34]], clamp(g * 2 - 1));
+  } else if (tipo === "su") {
+    seg([[cx, cy + r * .44], [cx, cy - r * .42]], clamp(g * 1.6));
+    seg([[cx - r * .32, cy - r * .1], [cx, cy - r * .44], [cx + r * .32, cy - r * .1]], clamp(g * 2.2 - 1.2));
+  } else if (tipo === "giu") {
+    seg([[cx, cy - r * .44], [cx, cy + r * .42]], clamp(g * 1.6));
+    seg([[cx - r * .32, cy + r * .1], [cx, cy + r * .44], [cx + r * .32, cy + r * .1]], clamp(g * 2.2 - 1.2));
+  } else if (tipo === "piu") {
+    seg([[cx - r * .4, cy], [cx + r * .4, cy]], clamp(g * 2)); seg([[cx, cy - r * .4], [cx, cy + r * .4]], clamp(g * 2 - 1));
+  } else if (tipo === "meno") seg([[cx - r * .4, cy], [cx + r * .4, cy]], g);
+  else if (tipo === "punto") { c.beginPath(); c.arc(cx, cy, r * .22 * g, 0, 7); c.fillStyle = INK; c.fill(); }
+  else {
+    const segno = tipo === "domanda" ? "?" : tipo === "attenzione" ? "!" : String(tipo);
+    c.save(); c.globalAlpha *= g; c.font = `800 ${r * 1.25}px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText(segno, cx, cy + r * .06); c.restore();
+  }
+}
+function asterisco(c, cx, cy, r, tinta, a = 1) {
+  if (a <= 0) return;
+  c.save(); c.globalAlpha *= clamp(a); c.lineCap = "round";
+  for (let i = 0; i < 3; i++) {
+    const g = i * Math.PI / 3 + .2, p = [[cx - r * Math.cos(g), cy - r * Math.sin(g)], [cx + r * Math.cos(g), cy + r * Math.sin(g)]];
+    c.lineWidth = r * .26; c.strokeStyle = MATITA[tinta]; c.beginPath(); c.moveTo(...p[0]); c.lineTo(...p[1]); c.stroke();
+    linea(c, p, { spessore: r * .12, amp: 2, passo: 20, chiave: "ast" + i });
+  }
+  c.restore();
+}
+function scritta(c, t, x, y, { px = 26, peso = 700, fam = F_TIT, centro = true, colore = INK, a = 1 } = {}) {
+  if (a <= 0) return;
+  c.save(); c.globalAlpha *= clamp(a); c.font = `${peso} ${px}px ${fam}`; c.fillStyle = colore; c.textBaseline = "alphabetic";
+  c.textAlign = centro ? "center" : "left"; c.fillText(t, x, y); c.restore();
+}
+// Il conto alla rovescia: un cerchio che si chiude in tre secondi veri, e un piccolo battito a conto finito
+function anello(c, t, b, y, frase) {
+  const a = E(t, b), giro = L(t, b.vis, 3), cx = X + 62, cy = y + 62, r = 56;
+  if (a <= 0) return;
+  const batte = 1 + .07 * Math.sin(Math.PI * L(t, b.vis + 3, .32));
+  c.save(); c.globalAlpha *= a; c.translate(0, (1 - a) * 14);
+  c.translate(cx, cy); c.scale(batte, batte); c.translate(-cx, -cy);
+  c.lineCap = "round"; c.lineWidth = 6; c.strokeStyle = "rgba(23,21,28,.14)"; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke();
+  if (giro > 0) {
+    c.lineWidth = 12; c.strokeStyle = MATITA.limone; c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * giro); c.stroke();
+    c.lineWidth = 4; c.strokeStyle = INK; c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * giro); c.stroke();
+  }
+  c.font = `800 60px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText(String(Math.max(1, 3 - Math.floor(giro * 3 - 1e-6))), cx, cy + 4); c.textAlign = "left";
+  c.restore();
+  const bt = adatta(c, frase, { ...corpo(54), max: 54, min: 36, larg: 700, righe: 2, bilancia: false });
+  scrivi(c, bt, X + 160, y + 62 - bt.alt / 2, { a, colore: TESTO });
+}
+
+// ---------------------------------------------------------------- il grafico che si disegna
+// Come «grafico()» dei caroselli (fasi su scala 0-9, cambio di fase tratteggiato, nota «Andamento illustrativo»),
+// ma con il tempo: tg = secondi da quando il grafico comincia.
+const PASSO_PUNTO = .27;
+function datiGrafico(s) {
+  const g = GRAFICI[s.grafico] && GRAFICI[s.grafico].fasi ? GRAFICI[s.grafico] : GRAFICI.aumento;
+  const nomi = g.nomi.map((n, i) => (s.nomi && String(s.nomi[i] || "").trim()) || n);
+  return { fasi: g.fasi, nomi };
+}
+function tempiGrafico(fasi) {             // quando finisce ogni fase, e quando finisce tutto il disegno
+  let t0 = 1.05; const fine = [];
+  fasi.forEach((f, j) => { t0 += f.length * PASSO_PUNTO + .15; fine.push(t0); if (j < fasi.length - 1) t0 += .75; });
+  return { fine, tutto: t0 };
+}
+function grafico(c, x, y, w, h, tg, { fasi, nomi, tinta = "menta", asseY = "", asseX = "", chiave = "g" } = {}) {
+  const col = COLORI[tinta] || COLORI.menta, tutto = tempiGrafico(fasi).tutto;
+  segna(clamp(tg / tutto));
+  rett(c, x, y, w, h, { fondo: "#fff", bordo: 5, a: ease(tg / .7), chiave });
+  const px = x + 104, py = y + 104, pw = w - 160, ph = h - 214;
+  const yv = v => py + ph - v / 9 * ph;
+  let punta = null, aPenna = 0;
+  const tocca = (pt, f) => { if (pt && f > 0 && f < 1) { punta = pt; aPenna = clamp(f * 9) * clamp((1 - f) * 9); } };
+  { const f = dolce(clamp((tg - .25) / .7)); c.lineWidth = 5; c.strokeStyle = INK; c.lineCap = "round"; c.lineJoin = "round";
+    const pt = traccia(c, mossa([[px, py - 16], [px, py + ph], [px + pw, py + ph]], { amp: 2, passo: 40, chiave: chiave + "assi" }), f); if (f > 0) c.stroke(); tocca(pt, f); }
+  const aTesti = ease((tg - .8) / .5);
+  if (asseY) { c.save(); c.globalAlpha *= aTesti; c.translate(px - 40, py + ph / 2); c.rotate(-Math.PI / 2); c.font = `600 31px ${F_TXT}`; c.fillStyle = GRIGIO; c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillText(asseY, 0, 0); c.restore(); }
+  if (asseX) scritta(c, asseX, px + pw / 2, py + ph + 56, { px: 31, peso: 600, fam: F_TXT, colore: GRIGIO, a: aTesti });
+  const n = fasi.reduce((t, f) => t + f.length, 0) + fasi.length - 1, passo = pw / (n + 1);
+  let k = 1, t0 = 1.05;
+  fasi.forEach((f, j) => {
+    const x0 = px + passo * k, spazio = passo * (f.length + .6);
+    let pn = 34; c.font = `700 ${pn}px ${F_TIT}`;
+    while (pn > 20 && c.measureText(nomi[j]).width > spazio) { pn -= 2; c.font = `700 ${pn}px ${F_TIT}`; }
+    scritta(c, nomi[j], x0 + passo * (f.length - 1) / 2, py - 36, { px: pn, a: ease((tg - t0 + .1) / .4) });
+    const pts = f.map((v, i) => [x0 + passo * i, yv(v)]);
+    const fatti = (tg - t0) / PASSO_PUNTO;                       // quanti punti sono già comparsi (con la frazione)
+    if (fatti > 0 && pts.length > 1) {
+      c.lineWidth = 5; c.strokeStyle = INK; c.lineCap = "round"; c.lineJoin = "round";
+      const m = mossa(pts, { amp: 2, passo: 40, chiave: chiave + "f" + j });
+      const fr = clamp((fatti - .15) / (pts.length - 1)); const pt = traccia(c, m, fr); c.stroke(); tocca(pt, fr);
+    }
+    pts.forEach(([qx, qy], i) => {
+      const s = ease((fatti - i + .35) / .5);
+      if (s <= 0) return;
+      c.beginPath(); c.arc(qx, qy, 14 * (.4 + .6 * s), 0, 7); c.fillStyle = col[0]; c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke();
+    });
+    k += f.length; t0 += f.length * PASSO_PUNTO + .15;
+    if (j < fasi.length - 1) {
+      const xl = px + passo * k, a = dolce(clamp((tg - t0) / .5));
+      if (a > 0) { c.save(); c.beginPath(); c.rect(xl - 10, py - 14, 20, (ph + 14) * a); c.clip(); c.setLineDash([14, 12]); c.lineWidth = 4; c.strokeStyle = INK; c.beginPath(); c.moveTo(xl, py - 10); c.lineTo(xl, py + ph); c.stroke(); c.setLineDash([]); c.restore(); }
+      k += 1; t0 += .75;
+    }
+  });
+  c.save(); c.globalAlpha *= aTesti; c.font = `500 26px ${F_TXT}`; c.fillStyle = GRIGIO; c.textBaseline = "alphabetic"; c.textAlign = "left";
+  const nota = "Andamento illustrativo"; c.fillText(nota, x + w - 30 - c.measureText(nota).width, y + h - 24); c.restore();
+  if (punta) penna(c, punta[0], punta[1], tinta, aPenna);
+}
+
+// ---------------------------------------------------------------- la regia: i tempi dal testo
+// Una scritta resta ferma almeno il tempo che serve a leggerla: 17 caratteri al secondo, il limite dei sottotitoli
+// italiani per adulti, con un minimo per le scritte brevissime. Ogni «battuta» entra quando la precedente è quasi
+// letta, non a intervalli fissi. «ritmo» allunga o accorcia letture e pause (1 = disteso, 0.8 = serrato); i gesti
+// (un conto alla rovescia, un tratto che si disegna) durano sempre uguale.
+//   battuta: { id, testo | lettura, entra = .4, gesto = 0, anticipo = .85, pausa = 0, con: id, dopo = 0, conta }
+//   risultato: { id: { t0, entra, vis, lett, fine }, …, d, uscita }
+const CPS = 17, LETTURA_MIN = .7, USCITA = .3;
+const leggi = s => Math.max(LETTURA_MIN, nudo(s).length / CPS);
+function regia(battute, { ritmo = 1, da = .1, coda = .5, uscita = USCITA, subito = false } = {}) {
+  const m = {}; let t = subito ? 0 : da, somma = 0, primo = null, fine = 0;
+  battute.filter(Boolean).forEach((b, i) => {
+    const entra = subito && !i ? 0 : b.entra ?? .4, gesto = b.gesto || 0, lett = (b.lettura ?? (b.testo ? leggi(b.testo) : 0)) * ritmo;
+    const t0 = b.con && m[b.con] ? m[b.con].t0 + (b.dopo || 0) : t + (b.pausa || 0) * ritmo, vis = t0 + entra;
+    m[b.id] = { t0, entra, vis, lett, fine: vis + Math.max(gesto, lett) };
+    if (!b.con) t = vis + Math.max(gesto, lett * (b.anticipo ?? .85));
+    if (!b.con || b.conta) somma += Math.max(gesto, lett);
+    if (primo == null) primo = vis;
+    fine = Math.max(fine, m[b.id].fine);
+  });
+  m.uscita = uscita;
+  m.d = Math.max(fine, (primo || 0) + somma) + coda * ritmo + uscita;     // tutta la scena si legge almeno una volta
+  return m;
+}
+
+// ---------------------------------------------------------------- i tipi di scena
+// Ogni tipo dichiara le sue battute (per la regia) e come si disegna con i tempi m che la regia gli restituisce.
+const occ = s => s.occhiello && { id: "occhiello", testo: s.occhiello, entra: .35, anticipo: .3 };
+const paragrafi = (t, n = 3) => String(t || "").split(/\n+/).map(x => x.trim()).filter(Boolean).slice(0, n);
+const voci = (s, n = 4) => (Array.isArray(s.voci) ? s.voci : paragrafi(s.voci, n)).map(v => String(v || "").trim()).filter(Boolean).slice(0, n);
+const TINTA_SEGNO = { su: "menta", vero: "menta", piu: "menta", giu: "rosa", falso: "rosa", meno: "rosa" };
+function segnoElenco(c, tipo, i, cx, cy, r, a) {
+  if (tipo === "numero") icona(c, String(i + 1), cx, cy, r, a, "limone");
+  else if (tipo === "punto") icona(c, "punto", cx, cy, r * .62, a, "limone");
+  else icona(c, tipo || "falso", cx, cy, r, a);
+}
+
+const TIPI = {
+  // Il titolo che apre il reel: nel primo fotogramma è già scritto (è anche la copertina)
+  apertura: {
+    battute: (s, o) => [[
+      { id: "titolo", testo: s.titolo },
+      s.testo && { id: "testo", testo: s.testo },
+      s.conto && { id: "conto", testo: s.conto_testo || "Tre secondi per pensarci.", gesto: 3 },
+    ], { coda: s.conto ? .45 : .5 }],
+    disegna(c, s, t, m, o) {
+      icona(c, s.simbolo, ICX, ICY, ICR, o.prima ? 1 : E(t, m.titolo));
+      pila(k => [
+        T(c, s.titolo || "", { max: 124 * k }, { a: E(t, m.titolo), ev: EV(t, m.titolo, o.prima ? .45 : .2, .7), tinta: o.tinta }),
+        s.testo && T(c, s.testo, corpo(64 * k), { a: E(t, m.testo) }, 76),
+        s.conto && { alt: 124, prima: 110, dis: y => anello(c, t, m.conto, y, s.conto_testo || "Tre secondi per pensarci.") },
+      ]);
+    },
+  },
+  // La risposta secca a una domanda: una parola grande, poi il perché
+  risposta: {
+    battute: s => [[
+      s.parola && { id: "parola", testo: s.parola, entra: .3 },
+      s.titolo && { id: "titolo", testo: s.titolo },
+      s.testo && { id: "testo", testo: s.testo },
+      s.simbolo && { id: "segno", con: s.parola ? "parola" : s.titolo ? "titolo" : "testo", dopo: .05, entra: .5 },
+    ], { da: .05 }],
+    disegna(c, s, t, m, o) {
+      icona(c, s.simbolo, ICX, ICY, ICR, E(t, m.segno));
+      pila(k => [
+        s.parola && T(c, s.parola, { max: 240 * k, min: 90, righe: 1, x: X - 8, inter: 1, bilancia: false }, { a: E(t, m.parola) }),
+        s.titolo && T(c, s.titolo, { max: 92 * k }, { a: E(t, m.titolo), ev: EV(t, m.titolo), tinta: o.tinta }, 44),
+        s.testo && T(c, s.testo, corpo(64 * k), { a: E(t, m.testo), ev: EV(t, m.testo), tinta: o.tinta }, 72),
+      ]);
+    },
+  },
+  // Un'affermazione e, sotto, una o più righe che la spiegano
+  testo: {
+    battute: s => [[
+      occ(s),
+      s.titolo && { id: "titolo", testo: s.titolo },
+      ...paragrafi(s.testo).map((p, i) => ({ id: "p" + i, testo: p })),
+      s.simbolo && { id: "segno", con: s.titolo ? "titolo" : "p0", dopo: .05, entra: .6 },
+    ], { da: .05 }],
+    disegna(c, s, t, m, o) {
+      occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
+      icona(c, s.simbolo, ICX, ICY, ICR, E(t, m.segno));
+      pila(k => [
+        s.titolo && T(c, s.titolo, { max: 112 * k, righe: 4 }, { a: E(t, m.titolo), ev: EV(t, m.titolo), tinta: o.tinta }),
+        ...paragrafi(s.testo).map((p, i) => T(c, p, corpo(64 * k), { a: E(t, m["p" + i]), ev: EV(t, m["p" + i]), tinta: o.tinta }, i ? 30 : 76)),
+      ]);
+    },
+  },
+  // Un elenco breve (esempi, non-esempi, passi) e la frase che lo chiude
+  elenco: {
+    battute: s => [[
+      occ(s),
+      ...voci(s).map((v, i) => ({ id: "v" + i, testo: v, anticipo: .6 })),
+      s.testo && { id: "testo", testo: s.testo, pausa: .25 },
+    ], { da: .05 }],
+    disegna(c, s, t, m, o) {
+      occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
+      pila(k => [
+        ...voci(s).map((v, i) => {
+          const b = componi(c, v, { px: 78 * k, peso: 700, larg: 720, inter: 1.1 }), a = E(t, m["v" + i]);
+          return { alt: Math.max(b.alt, 100 * k), prima: i ? 52 : 0, dis: y => { segnoElenco(c, s.segno, i, X + 50, y + 48 * k, 46 * k, a); scrivi(c, b, X + 134, y + 2, { a }); } };
+        }),
+        s.testo && T(c, s.testo, corpo(64 * k), { a: E(t, m.testo), ev: EV(t, m.testo), tinta: o.tinta }, 96),
+      ]);
+    },
+  },
+  // Due o tre righe «nome → che cosa vuol dire», dopo una o due frasi
+  coppie: {
+    battute: s => [[
+      occ(s),
+      ...paragrafi(s.testo, 2).map((p, i) => ({ id: "p" + i, testo: p })),
+      ...(s.coppie || []).slice(0, 3).map((q, i) => ({ id: "c" + i, testo: `${q.nome || ""} ${q.cosa || ""}`, anticipo: .7, pausa: i ? 0 : .15 })),
+    ], { da: .05 }],
+    disegna(c, s, t, m, o) {
+      occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
+      const riga = (yy, q, i, a, k) => {
+        if (a <= 0) return;
+        let pn = 68 * k, pc = 62 * k, wn, wc;
+        for (;;) {                                 // la riga intera deve stare nella pagina
+          c.font = `800 ${pn}px ${F_TIT}`; wn = c.measureText(q.nome || "").width;
+          c.font = `500 ${pc}px ${F_TXT}`; wc = c.measureText(q.cosa || "").width;
+          if (130 + wn + 152 + wc <= LG || pn < 40) break;
+          pn *= .94; pc *= .94;
+        }
+        if (130 + wn + 152 + wc > LG + 1) TAGLIATO = true;
+        icona(c, q.segno || "punto", X + 50, yy + 50 * k, 48 * k, a, q.segno ? "menta" : "limone");
+        c.save(); c.globalAlpha *= clamp(a); c.translate(0, (1 - a) * 14); c.textAlign = "left"; c.textBaseline = "top";
+        c.font = `800 ${pn}px ${F_TIT}`; c.fillStyle = INK; c.fillText(q.nome || "", X + 130, yy + 8);
+        freccia(c, X + 130 + wn + 28, yy + 54 * k, X + 130 + wn + 124, yy + 54 * k, { a: clamp(a * 1.2), chiave: "cp" + i });
+        c.font = `500 ${pc}px ${F_TXT}`; c.fillStyle = TESTO; c.fillText(q.cosa || "", X + 130 + wn + 152, yy + 12);
+        c.restore();
+      };
+      pila(k => [
+        ...paragrafi(s.testo, 2).map((p, i) => T(c, p, corpo(66 * k, i ? { peso: 600, colore: INK } : {}), { a: E(t, m["p" + i]), ev: EV(t, m["p" + i]), tinta: o.tinta }, 60)),
+        ...(s.coppie || []).slice(0, 3).map((q, i) => ({ alt: 100 * k, prima: i ? 44 : 100, dis: y => riga(y, q, i, E(t, m["c" + i]), k) })),
+      ]);
+    },
+  },
+  // Due o tre blocchi messi a confronto (un nome grande e che cosa fa), e la frase che chiude
+  confronto: {
+    battute: s => [[
+      occ(s),
+      ...(s.blocchi || []).slice(0, 3).map((b, i) => ({ id: "b" + i, testo: `${b.nome || ""} ${b.testo || ""}` })),
+      s.testo && { id: "testo", testo: s.testo, pausa: .2 },
+    ], { da: .05 }],
+    disegna(c, s, t, m, o) {
+      occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
+      pila(k => [
+        ...(s.blocchi || []).slice(0, 3).map((q, i) => {
+          const bn = adatta(c, q.nome || "", { max: 96 * k, min: 44, larg: 720, righe: 1, bilancia: false });
+          const b = componi(c, q.testo || "", corpo(60 * k, { larg: 720 })), a = E(t, m["b" + i]);
+          return { alt: bn.px * 1.3 + b.alt, prima: i ? 70 : 0, dis: y => {
+            icona(c, q.segno || "punto", X + 58, y + 60 * k, 56 * k, a);
+            scrivi(c, bn, X + 150, y, { a });
+            scrivi(c, b, X + 150, y + bn.px * 1.3, { colore: TESTO, a, ev: EV(t, m["b" + i], .3, .6), tinta: TINTA_SEGNO[q.segno] || o.tinta });
+          } };
+        }),
+        s.testo && T(c, s.testo, corpo(60 * k, { peso: 600, colore: INK }), { a: E(t, m.testo), ev: EV(t, m.testo), tinta: o.tinta }, 96),
+      ]);
+    },
+  },
+  // Un grafico a soggetto singolo che si disegna punto per punto, con una o due note sotto
+  grafico: {
+    battute: s => {
+      const g = datiGrafico(s), tg = tempiGrafico(g.fasi);
+      return [[
+        occ(s),
+        s.titolo && { id: "titolo", testo: s.titolo, anticipo: .5 },
+        { id: "grafico", entra: .7, gesto: tg.tutto - .4 },
+        s.nota && { id: "nota", con: "grafico", dopo: tg.fine[0] + .2, testo: s.nota },
+        s.testo && { id: "testo", testo: s.testo },
+      ], { da: .05 }];
+    },
+    disegna(c, s, t, m, o) {
+      occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
+      if (s.titolo) { const b = adatta(c, s.titolo, { max: 78, larg: LG, righe: 2, bilancia: true }); scrivi(c, b, X, 494, { a: E(t, m.titolo) }); }
+      const g = datiGrafico(s);
+      grafico(c, X, 700, 832, 520, t - m.grafico.t0, { ...g, asseY: s.asse_y || "", asseX: s.asse_x || "", tinta: o.tinta, chiave: "gr" + (s.grafico || "") });
+      const sotto = (str, a, ev) => {
+        if (!str || a <= 0) return;
+        const b = adatta(c, str, { ...corpo(56), max: 56, min: 40, larg: 834, righe: 3, inter: 1.28 });
+        if (1264 + b.alt > H - ZONE.reel.basso + 8) TAGLIATO = true;
+        scrivi(c, b, X, 1264, { a, ev, colore: TESTO, tinta: o.tinta });
+      };
+      sotto(s.nota, E(t, m.nota) * (m.testo ? 1 - dolce(L(t, m.testo.t0 - .35, .35)) : 1), EV(t, m.nota));
+      sotto(s.testo, E(t, m.testo), EV(t, m.testo, .3, .8));
+    },
+  },
+  // Una formulazione barrata e, sotto la freccia, quella giusta
+  trasforma: {
+    battute: s => [[
+      occ(s),
+      { id: "da", testo: s.da },
+      { id: "barra", entra: 0, gesto: .5 },
+      { id: "freccia", entra: .5 },
+      { id: "a", con: "freccia", dopo: .3, testo: s.a },
+      s.simbolo && { id: "segno", con: "a", dopo: 1, entra: .6 },
+    ], { da: .05 }],
+    disegna(c, s, t, m, o) {
+      occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello), tinta: o.tinta });
+      icona(c, s.simbolo, ICX, ICY, ICR, E(t, m.segno));
+      pila(k => [
+        T(c, s.da || "", { max: 96 * k, righe: 2, colore: GRIGIO }, { a: E(t, m.da), barrato: L(t, m.barra.t0, .5) }),
+        { alt: 150 * k, prima: 36, dis: y => freccia(c, X + 64, y, X + 64, y + 150 * k, { a: E(t, m.freccia), spessore: 7, punta: 30, chiave: "giu" }) },
+        T(c, s.a || "", { max: 96 * k, righe: 4, inter: 1.1 }, { a: E(t, m.a), ev: EV(t, m.a, .25, .7), tinta: o.tinta }, 50),
+      ]);
+    },
+  },
+  // Il rimando al carosello e le fonti
+  chiusura: {
+    battute: s => [[
+      { id: "titolo", testo: s.titolo },
+      s.fonti && { id: "fonti", con: "titolo", dopo: .9, lettura: 1, conta: true },
+    ], { coda: .4 }],
+    disegna(c, s, t, m, o) {
+      pila(k => [
+        T(c, s.titolo || "", { max: 96 * k, righe: 4, inter: 1.1 }, { a: E(t, m.titolo), ev: EV(t, m.titolo, .3, .7), tinta: o.tinta }),
+        s.fonti && T(c, s.fonti, corpo(40 * k, { colore: GRIGIO, inter: 1.36, fonti: true }), { a: E(t, m.fonti) }, 84),
+      ]);
+    },
+  },
+};
+
+// ---------------------------------------------------------------- il reel
+// contesto «o»: { colore, pillola, serie } (dal post, o scritti a mano nel reel)
+const DURATA_MIN = 1.5, DURATA_MAX = 30;
+function tempiScena(s, i, n, ritmo) {
+  const tipo = TIPI[s.tipo] || TIPI.testo, prima = i === 0, ultima = i === n - 1;
+  const [battute, opz] = tipo.battute(s, { prima, ultima });
+  const fai = r => regia(battute, { ...opz, ritmo: r, subito: prima, uscita: ultima ? .4 : USCITA });
+  let m = fai(ritmo);
+  const voluta = +s.durata;
+  if (voluta >= DURATA_MIN) {                      // durata scelta a mano: si cerca il ritmo che la dà
+    let lo = .05, hi = 8;
+    if (fai(lo).d >= voluta) m = fai(lo);
+    else if (fai(hi).d <= voluta) m = fai(hi);
+    else { for (let k = 0; k < 28; k++) { const r = (lo + hi) / 2; if (fai(r).d < voluta) lo = r; else hi = r; } m = fai(hi); }
+    if (m.d < voluta) m.d = voluta;
+  }
+  return m;
+}
+let _tempi = { k: null, v: null };
+function tempi(reel) {
+  const scene = (reel && reel.scene) || [], ritmo = clamp(+reel.ritmo || 1, .5, 1.6);
+  const k = ritmo + JSON.stringify(scene);
+  if (_tempi.k === k) return _tempi.v;
+  let t0 = 0;
+  const v = { scene: scene.map((s, i) => { const m = tempiScena(s, i, scene.length, ritmo), q = { inizio: t0, d: m.d, m }; t0 += m.d; return q; }) };
+  v.durata = t0;
+  _tempi = { k, v };
+  return v;
+}
+const durata = reel => tempi(reel).durata;
+function scenaA(reel, t) {
+  const sc = tempi(reel).scene;
+  for (let i = 0; i < sc.length; i++) if (t < sc[i].inizio + sc[i].d) return i;
+  return sc.length - 1;
+}
+function tela(canvas, scala) {
+  const w = Math.round(W * scala), h = Math.round(H * scala);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const c = canvas.getContext("2d");
+  c.setTransform(scala, 0, 0, scala, 0, 0); c.globalAlpha = 1; c.textAlign = "left"; c.setLineDash([]);
+  return c;
+}
+function testata(c, o, col, y = 286) {
+  if (!o.pillola) return;
+  const pil = pillola(c, String(o.pillola).toUpperCase(), X, y, { fondo: col[1], px: 32, maxLarg: o.serie ? 520 : 888 });
+  if (o.serie) {
+    let p = 30; const s = String(o.serie).toUpperCase();
+    for (; p > 18; p--) { c.font = `700 ${p}px ${F_TIT}`; if (X + pil.w + 26 + c.measureText(s).width <= W - X) break; }
+    scritta(c, s, X + pil.w + 26, y + pil.h / 2 + p * .36, { px: p, centro: false, colore: GRIGIO });
+  }
+}
+function zone(c, tipo) {
+  const z = ZONE[tipo];
+  c.save(); c.fillStyle = "rgba(230,40,60,.16)";
+  c.fillRect(0, 0, W, z.alto); c.fillRect(0, H - z.basso, W, z.basso);
+  if (z.lato) c.fillRect(W - z.lato, z.latoDa, z.lato, H - z.basso - z.latoDa);
+  c.strokeStyle = "rgba(30,90,220,.6)"; c.lineWidth = 3; c.setLineDash([16, 12]); c.strokeRect(0, 240, W, 1440); c.restore();   // il ritaglio 3:4 della griglia
+  c.setLineDash([]);
+}
+// Disegna il reel al secondo t. Restituisce la scena, se un testo non entra e la firma del fotogramma.
+function disegnaReel(canvas, reel, t, o = {}, scala = 1, opz = {}) {
+  const c = tela(canvas, scala), col = COLORI[o.colore] || COLORI.lilla, tm = tempi(reel);
+  FIRMA = []; TAGLIATO = false;
+  carta(c);
+  testata(c, o, col);
+  const i = scenaA(reel, t), q = tm.scene[i];
+  if (q) {
+    const s = reel.scene[i], tl = clamp(t - q.inizio, 0, q.d), m = q.m;
+    const u = 1 - dolce(L(tl, q.d - m.uscita, m.uscita));
+    c.save(); c.globalAlpha = u; c.translate(0, -(1 - u) * 16);
+    (TIPI[s.tipo] || TIPI.testo).disegna(c, s, tl, m, { tinta: COLORI[o.colore] ? o.colore : "lilla", col, prima: i === 0, ultima: i === tm.scene.length - 1 });
+    c.restore();
+  }
+  if (opz.zone) zone(c, "reel");
+  return { scena: i, tagliato: TAGLIATO, firma: i + ":" + FIRMA.join(",") };
+}
+// Per ogni scena: quanto dura e se il testo non entra (misurata a scena ferma, con tutto in vista)
+let _prova = null;
+function controlla(reel, o = {}) {
+  _prova = _prova || document.createElement("canvas");
+  return tempi(reel).scene.map(q => {
+    const r = disegnaReel(_prova, reel, q.inizio + Math.max(0, q.d - q.m.uscita - .02), o, .25);
+    return { inizio: q.inizio, d: q.d, tagliato: r.tagliato };
+  });
+}
+
+// ---------------------------------------------------------------- le storie (ferme)
+const _copertine = new Map();
+function copertinaDi(p) {
+  const k = JSON.stringify([p.id, p.gancio, p.sottotitolo, p.colore, p.layout, p.simbolo, p.rubrica_nome, p.numero, p.chiusura_scura]);
+  if (!_copertine.has(k)) {
+    if (_copertine.size > 12) _copertine.clear();
+    const cv = document.createElement("canvas");
+    C.disegna(cv, p, { tipo: "copertina" }, 1, C.elencoSlide(p).length, 1);
+    _copertine.set(k, cv);
+  }
+  return _copertine.get(k);
+}
+const Y_STORIA = 300, FONDO_STORIA = H - ZONE.storia.basso;
+const STORIE = {
+  // La copertina vera del carosello, appuntata sulla carta con due pezzi di nastro
+  nuovo(c, s, o) {
+    carta(c);
+    pillola(c, (s.etichetta || "Nuovo sul profilo").toUpperCase(), X, Y_STORIA, { fondo: o.col[1], px: 32 });
+    const w = 700, h = w * C.H / C.W, x = (W - w) / 2, y = 452;
+    c.save(); c.translate(W / 2, y + h / 2); c.rotate(-1.6 * Math.PI / 180); c.translate(-W / 2, -(y + h / 2));
+    c.fillStyle = "rgba(23,21,28,.10)"; c.fillRect(x + 12, y + 14, w, h);
+    if (o.post) c.drawImage(copertinaDi(o.post), x, y, w, h); else { c.fillStyle = "#fff"; c.fillRect(x, y, w, h); }
+    rett(c, x, y, w, h, { bordo: 5, amp: 3, chiave: "cop" });
+    const nastro = (cx, cy, g) => {
+      c.save(); c.translate(cx, cy); c.rotate(g * Math.PI / 180);
+      c.globalAlpha = .88; c.fillStyle = matita(c, o.tinta); c.fillRect(-100, -27, 200, 54);
+      c.globalAlpha = 1; c.lineWidth = 2.5; c.strokeStyle = "rgba(23,21,28,.55)";
+      traccia(c, mossa([[-100, -27], [100, -27], [100, 27], [-100, 27]], { chiuso: true, amp: 2, chiave: "nastro" + g })); c.stroke();
+      c.restore();
+    };
+    nastro(x + 40, y + 6, -30); nastro(x + w - 40, y + 6, 28);
+    c.restore();
+    const y0 = y + h + 70;
+    pila(k => [
+      s.testo && T(c, s.testo, { max: 64 * k, min: 36, righe: 2 }, { tinta: o.tinta }),
+      s.nota && T(c, s.nota, corpo(44 * k, { colore: GRIGIO }), {}, 26),
+    ], { y0, y1: FONDO_STORIA, centro: false });
+  },
+  // «Richiamo»: una domanda sul post di qualche giorno prima; la risposta è la storia dopo
+  domanda(c, s, o) {
+    carta(c);
+    pillola(c, (s.etichetta || "Richiamo").toUpperCase(), X, Y_STORIA, { fondo: o.col[1], px: 32 });
+    icona(c, "domanda", ICX, 470, 56, 1);
+    const fondo = s.rimando ? 1470 : FONDO_STORIA;
+    pila(k => [
+      s.premessa && T(c, s.premessa, { px: 78 * k, larg: LG, inter: 1.1, dopoPar: .4 }, {}),
+      T(c, s.domanda || "", { px: 104 * k, larg: LG, inter: 1.1, dopoPar: .08 }, { tinta: o.tinta }, 90),
+    ], { y0: 580, y1: fondo, centro: false });
+    if (s.rimando) {
+      freccia(c, X, 1548, X + 110, 1548, { spessore: 6, chiave: "avanti" });
+      testo(c, s.rimando, X + 140, 1516, corpo(50, { colore: GRIGIO, larg: 700 }));
+    }
+  },
+  risposta(c, s, o) {
+    carta(c);
+    pillola(c, (s.etichetta || "Richiamo").toUpperCase(), X, Y_STORIA, { fondo: o.col[1], px: 32 });
+    icona(c, s.simbolo || "vero", ICX, 470, 56, 1);
+    pila(k => [
+      T(c, s.titolo || "", { max: 100 * k, righe: 3 }, { tinta: o.tinta }),
+      ...(s.voci || []).slice(0, 3).map((v, i) => {
+        const b = componi(c, v.testo || "", corpo(58 * k));
+        return { alt: (v.etichetta ? 66 * k : 0) + b.alt, prima: i ? 64 : 90, dis: y => {
+          if (v.etichetta) occhiello(c, v.etichetta, X, y, { tinta: o.tinta, px: 34 * k });
+          scrivi(c, b, X, y + (v.etichetta ? 66 * k : 0), { colore: TESTO, tinta: o.tinta });
+        } };
+      }),
+      s.nota && T(c, s.nota, corpo(44 * k, { colore: GRIGIO }), {}, 84),
+    ], { y0: 580, y1: FONDO_STORIA, centro: false });
+  },
+  // Una nota a margine su un passo che si sta leggendo
+  postilla(c, s, o) {
+    carta(c);
+    pillola(c, (s.etichetta || "Postilla · dalle letture").toUpperCase(), X, Y_STORIA, { fondo: o.col[1], px: 32 });
+    pila(k => {
+      const b = componi(c, s.citazione || "", { px: 62 * k, peso: 600, fam: F_TIT, larg: 790, inter: 1.24 });
+      const bf = s.fonte ? componi(c, s.fonte, corpo(36 * k, { colore: GRIGIO, larg: 770 })) : null;
+      const altCit = b.alt + (bf ? 34 + bf.alt : 0) + 30;
+      const bn = componi(c, s.nota || "", { px: 68 * k, peso: 800, larg: 760, bilancia: true, inter: 1.12 });
+      const bfi = s.firma ? componi(c, s.firma, corpo(40 * k, { colore: GRIGIO, larg: 760 })) : null;
+      return [
+        { alt: altCit, dis: y => {
+          c.fillStyle = matita(c, o.tinta, false); c.fillRect(X, y - 14, 26, altCit + 14);
+          linea(c, [[X + 26, y - 14], [X + 26, y + altCit]], { spessore: 4, chiave: "margine" });
+          scrivi(c, b, X + 76, y, { tinta: o.tinta });
+          if (bf) scrivi(c, bf, X + 76, y + b.alt + 34, { colore: GRIGIO });
+        } },
+        s.nota && { alt: bn.alt + (bfi ? 30 + bfi.alt : 0), prima: 110, dis: y => {
+          asterisco(c, X + 34, y + 44 * k, 34 * k, o.tinta);
+          scrivi(c, bn, X + 104, y, { tinta: o.tinta });
+          if (bfi) scrivi(c, bfi, X + 104, y + bn.alt + 30, { colore: GRIGIO });
+        } },
+      ];
+    }, { y0: 470, y1: FONDO_STORIA, centro: false });
+  },
+  // Fronte o retro di una scheda del glossario
+  scheda(c, s, o) {
+    const r = gen(4242), retro = s.lato === "retro";
+    c.fillStyle = "#f4ecdc"; c.fillRect(0, 0, W, H);
+    c.fillStyle = "rgba(90,60,20,.05)"; for (let i = 0; i < 1000; i++) c.fillRect(r() * W, r() * H, 2, 2);
+    pillola(c, (s.etichetta || "Schede del glossario").toUpperCase(), X, Y_STORIA, { fondo: "#fffefa", px: 32 });
+    const x = 70, y = 560, w = W - 140, h = 700;
+    c.save(); c.translate(W / 2, y + h / 2); c.rotate((retro ? .7 : -.9) * Math.PI / 180); c.translate(-W / 2, -(y + h / 2));
+    rett(c, x, y, w, h, { fondo: "#fffefa", bordo: 5, chiave: "scheda" + retro });
+    c.fillStyle = "#e8505b"; c.fillRect(x + 4, y + 96, w - 8, 4);
+    c.fillStyle = "rgba(143,195,251,.55)"; for (let yy = y + 96 + 66; yy < y + h - 30; yy += 62) c.fillRect(x + 4, yy, w - 8, 2);
+    c.beginPath(); c.arc(x + w - 62, y + 50, 19, 0, 7); c.fillStyle = matita(c, o.tinta); c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke();
+    scritta(c, retro ? "RETRO" : "FRONTE", x + 44, y + 66, { px: 30, centro: false, colore: GRIGIO });
+    if (!retro) {
+      const b = adatta(c, s.termine ? `[[${nudo(s.termine)}]]` : "", { max: 132, min: 56, larg: w - 120, righe: 2 });
+      scrivi(c, b, x + 60, y + 330 - b.alt / 2, { tinta: o.tinta, centro: true });
+      if (s.domanda) scritta(c, s.domanda, W / 2, y + 540, { px: 46, peso: 500, fam: F_TXT, colore: GRIGIO });
+    } else {
+      pila(k => [
+        T(c, s.definizione || "", { px: 64 * k, peso: 800, larg: w - 112, inter: 1.16, x: x + 56 }, { tinta: o.tinta }),
+        s.esempio && T(c, s.esempio, { ...corpo(48 * k, { larg: w - 112 }), x: x + 56 }, {}, 44),
+      ], { y0: y + 150, y1: y + h - 40, centro: false });
+    }
+    c.restore();
+    if (s.nota) {
+      if (!retro) { freccia(c, X, 1420, X + 110, 1420, { spessore: 6, chiave: "retro" }); testo(c, s.nota, X + 140, 1388, corpo(50, { colore: GRIGIO, larg: 700 })); }
+      else testo(c, s.nota, X, 1380, corpo(46, { colore: GRIGIO }));
+    }
+  },
+};
+function disegnaStoria(canvas, s, o = {}, scala = 1, opz = {}) {
+  const c = tela(canvas, scala), nome = COLORI[s.colore] ? s.colore : COLORI[o.colore] ? o.colore : "lilla";
+  FIRMA = []; TAGLIATO = false;
+  (STORIE[s.formato] || STORIE.domanda)(c, s, { ...o, tinta: nome, col: COLORI[nome] });
+  if (opz.zone) zone(c, "storia");
+  return { tagliato: TAGLIATO };
+}
+
+// ---------------------------------------------------------------- immagini
+let _piena = null;
+const piena = () => (_piena = _piena || document.createElement("canvas"));
+const blob = (cv, tipo, q) => new Promise(ok => cv.toBlob(ok, tipo, q));
+async function fotogramma(reel, t, o, tipo = "image/jpeg", q = .92) {
+  const r = disegnaReel(piena(), reel, t, o, 1);
+  return { ...r, blob: await blob(piena(), tipo, q) };
+}
+async function immagineStoria(s, o, tipo = "image/png", q = .92) {
+  const cv = document.createElement("canvas");
+  disegnaStoria(cv, s, o, 1);
+  return blob(cv, tipo, q);
+}
+
+const pronto = C.pronto;
+return { W, H, ZONE, CPS, tempi, durata, scenaA, disegnaReel, disegnaStoria, controlla, fotogramma, immagineStoria, piena, nudo, leggi, regia, pronto };
+})();

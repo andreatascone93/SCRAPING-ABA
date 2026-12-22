@@ -913,6 +913,12 @@ sez.querySelectorAll("[data-versione]").forEach(b => b.addEventListener("click",
 }));
 
 if (window.Metricool) window.Metricool.primaDiMandare = () => salvaSubito();   // a Metricool va il testo com'è adesso
+// «Ricava reel» e «Ricava storie» aprono un'altra pagina: prima si salva, così là arriva il testo com'è adesso
+sez.querySelectorAll("a[data-vai]").forEach(a => a.addEventListener("click", async ev => {
+  ev.preventDefault();
+  try { await salvaSubito(); } catch (e) { /* si va lo stesso: al massimo là c'è il testo dell'ultimo salvataggio */ }
+  location.href = a.href;
+}));
 // ---------------------------------------------------------------- azioni sul post
 sez.querySelectorAll("[data-azione]").forEach(el => el.addEventListener("click", async () => {
   const a = el.dataset.azione;

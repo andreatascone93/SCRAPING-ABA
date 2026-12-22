@@ -41,6 +41,8 @@
     <button type="button" class="btn" data-azione="variante">{{ icon('copia') }}Crea una variante</button>
     <button type="button" class="btn" data-azione="immagini">{{ icon('scarica') }}Immagini</button>
     <button type="button" class="btn" data-azione="copia">{{ icon('copia') }}Copia didascalia</button>
+    <a class="btn" data-vai href="/divulgazione/post/{{ sid }}/{{ p.id }}/reel" title="Un video verticale di mezzo minuto ricavato da questo post: si corregge scena per scena e si esporta">{{ icon('play') }}Ricava reel{% if p.reel and p.reel.scene %} · {{ p.reel.scene|length }} scene{% endif %}</a>
+    <a class="btn" data-vai href="/divulgazione/post/{{ sid }}/{{ p.id }}/reel#storie" title="Le storie che accompagnano il post: nuovo post, richiamo, scheda, postilla">{{ icon('ipad') }}Ricava storie{% if p.storie %} · {{ p.storie|length }}{% endif %}</a>
     {% endif %}
     <span class="d-spazio"></span>
     {% if p.stato != 'idea' %}
@@ -245,8 +247,8 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=5"></script>
+<script src="/static/carosello.js?v=6"></script>
 <script src="/static/bozze.js?v=4"></script>
 <script src="/static/metricool.js?v=1"></script>
-<script src="/static/banco.js?v=5"></script>
+<script src="/static/banco.js?v=6"></script>
 {% endblock %}
