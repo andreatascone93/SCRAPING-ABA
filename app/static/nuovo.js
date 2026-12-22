@@ -65,6 +65,47 @@ anteprime();
 // le fonti
 const uids = window.Bozze.sceltaArticoli($("n-articoli"), []);
 
+// il percorso: l'obiettivo suggerisce le strutture, la struttura dà lo scheletro delle schede
+const P = (window.DIVULGA || {}).percorsi;
+let obiettivo = "", struttura = "";
+function percorso() {
+  const box = $("n-percorso");
+  if (!box || !P) return;
+  const ob = P.obiettivi.find(o => o.id === obiettivo), st = P.strutture[struttura];
+  box.innerHTML = `<div class="k-obiettivi">${P.obiettivi.map(o => `<button type="button" class="k-ob ${o.id === obiettivo ? "acceso" : ""}" data-ob="${o.id}" title="${esc(o.descrizione)}">${esc(o.nome)}</button>`).join("")}</div>
+    ${ob ? `<div class="muto piccolo nv-sotto">${esc(ob.descrizione)}</div><div class="k-strutture">${ob.strutture.map(k => `<button type="button" class="k-st ${k === struttura ? "acceso" : ""}" data-st="${k}"><b>${esc(P.strutture[k].nome)}</b><span>${esc(P.strutture[k].quando)}</span></button>`).join("")}</div>` : ""}
+    ${st ? `<details class="k-scheletro" open><summary>Lo scheletro di «${esc(st.nome)}» · ${st.schede.length} schede</summary>
+      <div class="muto piccolo">Copertina: ${esc(st.copertina)}</div><ol>${st.schede.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+      <div class="muto piccolo">Chiusura: «${esc(st.chiusura)}». ${esc(st.attenzione)}</div></details>` : ""}`;
+}
+if ($("n-percorso")) {
+  $("n-percorso").addEventListener("click", e => {
+    const o = e.target.closest("[data-ob]"), t = e.target.closest("[data-st]");
+    if (o) { obiettivo = obiettivo === o.dataset.ob ? "" : o.dataset.ob; struttura = ""; }
+    else if (t) struttura = struttura === t.dataset.st ? "" : t.dataset.st;
+    else return;
+    percorso();
+  });
+  percorso();
+}
+
+// gli argomenti che lo spunto segue (tag della libreria)
+let segue = [];
+function argomenti() {
+  const box = $("n-segue"); if (!box) return;
+  box.innerHTML = segue.map(a => `<span class="chip-filtro acceso" data-arg="${esc(a)}">${esc(a)} <b aria-hidden="true">×</b></span>`).join("")
+    + `<input type="text" list="n-argomenti" id="n-segue-nuovo" placeholder="${segue.length ? "Un altro argomento…" : "Scegli un tag della libreria, per esempio «estinzione»"}" aria-label="Argomento da seguire">
+       <datalist id="n-argomenti">${((window.DIVULGA || {}).argomenti || []).map(a => `<option value="${esc(a)}">`).join("")}</datalist>`;
+}
+if ($("n-segue")) {
+  $("n-segue").addEventListener("click", e => { const c = e.target.closest("[data-arg]"); if (c) { segue = segue.filter(a => a !== c.dataset.arg); argomenti(); } });
+  $("n-segue").addEventListener("change", e => {
+    const v = e.target.id === "n-segue-nuovo" ? e.target.value.trim() : "";
+    if (v && !segue.includes(v) && segue.length < 6) { segue.push(v); argomenti(); $("n-segue-nuovo").focus(); }
+  });
+  argomenti();
+}
+
 // episodio di una serie dalla colonna a destra
 document.querySelectorAll(".nv-episodio").forEach(b => b.addEventListener("click", () => {
   form.querySelector('[data-tipo="post"]').click();
@@ -79,6 +120,7 @@ function scelte() {
     usa_note: $("n-note").checked, n_slide: +$("n-slide").value, serie: $("n-serie") ? $("n-serie").value : "",
     grafica: { ...(layout ? { layout } : {}), ...(colore ? { colore } : {}), chiusura_scura: $("n-scura").checked },
     ...(colore ? { colore } : {}),
+    obiettivo, struttura, segue,
   };
 }
 

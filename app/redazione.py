@@ -522,6 +522,7 @@ def crea_router(pagina, lavoro, solo_mac):
 
 
     import bozze
+    import strutture
     import voce
 
     r = APIRouter()
@@ -564,7 +565,7 @@ def crea_router(pagina, lavoro, solo_mac):
                   for x in dv.serie_tutte()]
         return pagina(request, "divulgazione_nuovo.html", attivo="divulgazione", scheda="nuovo", serie=elenco,
                       serie_scelta=serie, formati_serie=dv.FORMATI_SERIE, master=master.stato(), **c,
-                      dati_js={"profilo": c["pref"]["profilo"],
+                      dati_js={"profilo": c["pref"]["profilo"], "percorsi": strutture.per_pagina(), "argomenti": bozze._argomenti(),
                                "layout_rubriche": {k: dv.LAYOUT_VECCHI.get(v["layout"], v["layout"]) for k, v in dv.RUBRICHE.items()}})
 
     @r.get("/divulgazione/impostazioni", response_class=HTMLResponse)
@@ -572,7 +573,7 @@ def crea_router(pagina, lavoro, solo_mac):
         c = comuni()
         return pagina(request, "divulgazione_impostazioni.html", attivo="divulgazione", scheda="impostazioni",
                       voce=voce.profilo(), correzioni=list(enumerate(voce.correzioni()))[::-1], visivi=_visivi_per_pagina(),
-                      master=master.stato(), **c, dati_js={"profilo": c["pref"]["profilo"]})
+                      master=master.stato(), modelli=dv.MODELLI, **c, dati_js={"profilo": c["pref"]["profilo"]})
 
     # ---- calendario
     @r.post("/api/calendario/metti")

@@ -286,6 +286,115 @@ class Banco(unittest.TestCase):
         self.assertTrue(salvate[12]["id"])
 
 
+class Percorso(unittest.TestCase):
+    """«Scrivo io» con lo scheletro del percorso, gli spunti che seguono un argomento, il modello scelto."""
+    setUp = td.Divulgazione.setUp
+    tearDown = td.Divulgazione.tearDown
+    aspetta = td.Divulgazione.aspetta
+
+    def bozza(self, pid: str) -> dict:
+        import bozze
+        return dv._trova(bozze.bozze(), pid)
+
+    def articolo(self, titolo: str, tag: list[str], doi: str) -> str:
+        import libreria as lib
+        c = lib.aggiungi_articolo(None, {"title": titolo, "year": 2025, "journal": "JABA", "authors": ["Ugo Neri"],
+                                         "doi": doi, "abstract": "Abstract di prova.", "tags": tag})
+        return lib.leggi_meta(c)["id"]
+
+    def test_scrivo_io_parte_dallo_scheletro_del_percorso(self):
+        r = self.c.post("/api/redazione/post", json={"argomento": "Il burst da estinzione", "struttura": "mito", "subito": "io"})
+        self.assertEqual(r.status_code, 200, r.text)
+        pid = r.json()["post"]
+        p = self.bozza(pid)
+        scheletro = strutture.STRUTTURE["mito"]["schede"]
+        self.assertEqual((p["stato"], p["gancio"], p["struttura"], p["obiettivo"]),
+                         ("bozza", "Il burst da estinzione", strutture.STRUTTURE["mito"]["nome"], strutture.obiettivo_di("mito")))
+        self.assertEqual([x["nota"] for x in p["slide"]], scheletro)
+        self.assertTrue(all(x["id"] and not x["testo"] for x in p["slide"]))
+        self.assertEqual(p.get("titolo_chiusura"), "In sintesi")
+        # il banco si apre, e il post è «in costruzione» finché ha schede vuote
+        pagina = self.c.get(f"/divulgazione/post/bozze/{pid}")
+        self.assertEqual(pagina.status_code, 200)
+        for pezzo in ('id="k-nastro"', 'id="c-filo"', 'id="k-annulla"', "In costruzione", "banco.js"):
+            self.assertIn(pezzo, pagina.text)
+        elenco = self.c.get("/divulgazione/bozze")
+        self.assertEqual(elenco.status_code, 200)
+        self.assertIn("In costruzione · 1", elenco.text)
+        # non si rifà due volte
+        self.assertEqual(self.c.post(f"/api/redazione/{pid}/scrivo-io", json={}).status_code, 400)
+        # scritte tutte le schede, torna «da rivedere»
+        import bozze
+        slide = [{**x, "testo": "Scritta."} for x in p["slide"]]
+        self.assertEqual(self.c.post(f"/api/divulgazione/bozze/{pid}", json={"slide": slide}).status_code, 200)
+        self.assertFalse(bozze.in_costruzione(self.bozza(pid)))
+
+    def test_senza_percorso_una_scheda_vuota_e_dallo_spunto_la_scaletta(self):
+        r = self.c.post("/api/redazione/post", json={"argomento": "Tema libero", "subito": "io"})
+        p = self.bozza(r.json()["post"])
+        self.assertEqual(len(p["slide"]), 1)
+        self.assertTrue(p["slide"][0]["nota"])
+        # uno spunto con la scaletta già fatta: le righe diventano schede da scrivere
+        pid = self.c.post("/api/redazione/post", json={"argomento": "Rinforzo", "uids": [self.uid]}).json()["post"]
+        r = self.c.post(f"/api/redazione/{pid}/scaletta/salva", json={"scaletta": [
+            {"titolo": "Primo punto", "punti": "Dire questo"}, {"titolo": "Secondo punto", "punti": "E poi questo"}]})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.c.get(f"/divulgazione/post/bozze/{pid}").status_code, 200)       # lo spunto si apre
+        self.assertEqual(self.c.post(f"/api/redazione/{pid}/scrivo-io", json={"struttura": "esempi"}).status_code, 200)
+        q = self.bozza(pid)
+        self.assertEqual([(x["titolo"], x["nota"], x["testo"]) for x in q["slide"]],
+                         [("Primo punto", "Dire questo", ""), ("Secondo punto", "E poi questo", "")])
+        self.assertEqual((q["articolo"]["uid"], q["struttura"]), (self.uid, strutture.STRUTTURE["esempi"]["nome"]))
+
+    def test_lo_spunto_segue_un_argomento_e_raccoglie_bibliografia(self):
+        uno = self.articolo("Extinction bursts: a review", ["estinzione"], "10.9/uno")
+        pid = self.c.post("/api/redazione/post", json={"argomento": "Estinzione", "segue": ["estinzione", " "]}).json()["post"]
+        self.assertEqual(self.bozza(pid)["segue"], ["estinzione"])
+        import bozze
+        self.assertEqual([a["uid"] for a in bozze.bibliografia_nuova(self.bozza(pid))], [uno])
+        self.assertIn("+1 articolo nuovo", self.c.get("/divulgazione/bozze").text)
+        # lo aggiungo alle fonti: non è più «nuovo»
+        r = self.c.post(f"/api/banco/bozze/{pid}/fonte", json={"uid": uno})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual((self.bozza(pid)["uids"], r.json()["post"]["nuovi"]), ([uno], []))
+        # ne arriva un altro: «non serve», e non torna più
+        due = self.articolo("Extinction without bursts", ["estinzione", "altro"], "10.9/due")
+        self.assertEqual([a["uid"] for a in bozze.bibliografia_nuova(self.bozza(pid))], [due])
+        r = self.c.post(f"/api/banco/bozze/{pid}/fonte", json={"uid": due, "aggiungi": False})
+        self.assertEqual((r.json()["post"]["nuovi"], self.bozza(pid)["uids"]), ([], [uno]))
+        # cambio gli argomenti seguiti dal banco
+        tre = self.articolo("Operational definitions", ["definizione operazionale"], "10.9/tre")
+        r = self.c.post(f"/api/banco/bozze/{pid}/segui", json={"argomenti": ["estinzione", "definizione operazionale"]})
+        self.assertEqual([a["uid"] for a in r.json()["nuovi"]], [tre])
+        # post già scritto con una fonte sola: la seconda lo fa diventare un post con più fonti, citabili [1] e [2]
+        self.assertEqual(self.c.post(f"/api/redazione/{pid}/scrivo-io", json={}).status_code, 200)
+        self.assertEqual(self.bozza(pid)["articolo"]["uid"], uno)
+        r = self.c.post(f"/api/banco/bozze/{pid}/fonte", json={"uid": tre})
+        q = self.bozza(pid)
+        self.assertEqual((q["tipo"], [a["uid"] for a in q["articoli"]]), ("gruppo", [uno, tre]))
+        self.assertEqual(self.c.post(f"/api/banco/bozze/{pid}/fonte", json={"uid": "non-esiste"}).status_code, 400)
+
+    def test_il_modello_si_sceglie_e_se_manca_si_ripiega_su_opus(self):
+        self.assertEqual(dv.modello_scrittura(), "opus")
+        r = self.c.post("/api/divulgazione/preferenze", json={"modello": "fable"})
+        self.assertEqual((r.json()["modello"], r.json()["profilo"]), ("fable", "aba.semplice"))   # il profilo non si perde
+        self.c.post("/api/divulgazione/preferenze", json={"modello": "inventato"})
+        self.assertEqual(dv.modello_scrittura(), "fable")
+        self.assertIn('value="fable" selected', self.c.get("/divulgazione/impostazioni").text)
+        chiesti = []
+
+        class Finto:
+            def chiedi(self, prompt, **kw):
+                chiesti.append(kw["modello"])
+                if kw["modello"] == "fable":
+                    raise motori.ErroreMotore("altro", "Claude non ha risposto", "error: unknown model 'fable'")
+                return "fatto"
+
+        self.assertEqual(dv.chiedi_testo(Finto(), "ciao", 30, "prova"), "fatto")
+        self.assertEqual(chiesti, ["fable", "opus"])
+        self.assertEqual(self.c.get("/divulgazione/nuovo").status_code, 200)
+
+
 class Flusso(unittest.TestCase):
     """Claude Code che scrive la risposta a pezzi: un finto programma `claude` che parla come quello vero."""
 

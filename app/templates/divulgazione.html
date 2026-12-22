@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=22">
+<link rel="stylesheet" href="/static/divulgazione.css?v=23">
 <div class="pagina divulga">
   <div class="intestazione">
     <div class="titoli">
@@ -269,6 +269,6 @@ window.DIVULGA = {{ {"sid": sid, "post": post, "profilo": pref.profilo, "lavoro"
                      "fonti": fonti_rubriche, "serie": serie, "calendario": calendario, "formati": formati_serie,
                      "nomi_rubriche": rubriche_nomi}|tojson }};
 </script>
-<script src="/static/carosello.js?v=3"></script>
+<script src="/static/carosello.js?v=4"></script>
 <script src="/static/divulgazione.js?v=12"></script>
 {% endblock %}

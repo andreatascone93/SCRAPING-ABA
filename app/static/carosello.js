@@ -71,7 +71,9 @@ function righe(c, testo, larg) {
   }
   return out;
 }
-// Il carattere più grande con cui il testo sta nel riquadro
+// Il carattere più grande con cui il testo sta nel riquadro. Se non ci sta nemmeno col più piccolo, il testo viene
+// troncato con «…» e TAGLIATO lo ricorda: il banco del post lo dice ad Andrea (prima succedeva in silenzio).
+let TAGLIATO = false;
 function adatta(c, testo, { peso, fam, max, min, larg, alt, interlinea }) {
   for (let px = max; px >= min; px -= 2) {
     font(c, peso, px, fam);
@@ -80,7 +82,7 @@ function adatta(c, testo, { peso, fam, max, min, larg, alt, interlinea }) {
   }
   font(c, peso, min, fam);
   const r = righe(c, testo, larg), quante = Math.max(1, Math.floor(alt / (min * interlinea)));
-  if (r.length > quante) { r.length = quante; r[quante - 1] = r[quante - 1].replace(/\s*\S*$/, "") + "…"; }
+  if (r.length > quante) { TAGLIATO = true; r.length = quante; r[quante - 1] = r[quante - 1].replace(/\s*\S*$/, "") + "…"; }
   return { px: min, r, peso, fam };
 }
 function scrivi(c, blocco, x, y, interlinea, colore = INK) {
@@ -1089,10 +1091,12 @@ function disegna(canvas, p, voce, n, tot, scala) {
   MOSSO = A_MANO.includes(layout(p));
   SENZA_MARGINE = voce.tipo === "fonte";
   semina((p.id || "") + n);
+  TAGLIATO = false;
   if (voce.tipo === "copertina") copertina(c, p, col, tot);
   else if (voce.tipo === "contenuto") contenuto(c, p, col, voce.s, n, tot);
   else if (voce.tipo === "pratica") pratica(c, p, col, n, tot);
   else fonte(c, p, col, n, tot);
+  return { tagliato: TAGLIATO };       // true = il testo non entra nella slide ed è stato troncato
 }
 
 // ---------------------------------------------------------------- anteprima

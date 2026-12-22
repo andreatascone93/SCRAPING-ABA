@@ -2,13 +2,13 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}Nuovo contenuto · Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=22">
+<link rel="stylesheet" href="/static/divulgazione.css?v=23">
 <div class="pagina divulga nuovo">
   <div class="intestazione">
     <div class="titoli">
       <div class="sopratitolo"><a href="/divulgazione">Divulgazione</a> · Instagram</div>
       <h1>Nuovo contenuto</h1>
-      <div class="sottotitolo">Decidi tu la linea: formato, tema, cosa vuoi dire, articoli da citare, annotazioni. Claude legge le fonti e ne estrae solo quello che serve (il dossier), ti propone una scaletta da correggere, poi scrive il carosello. Tutto va nelle bozze.</div>
+      <div class="sottotitolo">Decidi tu la linea: formato, tema, a cosa serve il post, articoli da citare. Poi scegli come partire: lo scrivi tu sullo scheletro del percorso, ti fai preparare dossier e scaletta, oppure lo tieni come spunto mentre raccogli bibliografia. Tutto va nelle bozze.</div>
     </div>
   </div>
   {% include "_divulga_nav.html" %}
@@ -47,6 +47,15 @@
       <div class="nv-sezione">
         <div class="nv-num">2</div>
         <div class="nv-campi">
+          <h2>Il percorso <span class="muto piccolo">· facoltativo</span></h2>
+          <div class="muto piccolo nv-sotto">A cosa serve il post? L'obiettivo suggerisce le strutture adatte, e la struttura dà lo scheletro: le schede da scrivere, ognuna con il suo compito.</div>
+          <div id="n-percorso"></div>
+        </div>
+      </div>
+
+      <div class="nv-sezione">
+        <div class="nv-num">3</div>
+        <div class="nv-campi">
           <h2>Cosa vuoi dire</h2>
           <label class="d-campo"><span class="solo-post">L'idea del post</span><span class="solo-serie nascosto">Di cosa parla la serie</span>
             <textarea id="n-appunto" rows="3" placeholder="Per esempio: il controllo multiplo non è un'eccezione, è la norma del comportamento verbale; insegnarlo vuol dire progettare le contingenze di più stimoli insieme"></textarea></label>
@@ -58,18 +67,21 @@
       </div>
 
       <div class="nv-sezione">
-        <div class="nv-num">3</div>
+        <div class="nv-num">4</div>
         <div class="nv-campi">
           <h2>Le fonti</h2>
           <div class="muto piccolo">Gli articoli da citare: Claude legge il testo intero dei PDF (o riassunto e abstract). Senza articoli cerca da solo nella libreria quelli sul tema.</div>
           <div class="b-articoli" id="n-articoli"></div>
           <label class="spunta"><input type="checkbox" id="n-note" checked><span>Usa le mie note del taccuino su questi articoli e sul tema (dubbi, esempi, idee per un post)</span></label>
           {% if master.slide %}<div class="muto piccolo">Per definizioni e terminologia Claude tiene conto anche delle {{ master.slide }} slide del master (non le cita).</div>{% endif %}
+          <div class="etichetta solo-post">Argomenti da seguire <span class="muto piccolo">· facoltativo</span></div>
+          <div class="muto piccolo solo-post nv-sotto">Per uno spunto che cresce nel tempo: quando in libreria arriva un articolo con uno di questi tag, lo trovi segnalato sul post e lo aggiungi alle fonti con un tocco.</div>
+          <div class="k-segue solo-post" id="n-segue"></div>
         </div>
       </div>
 
       <div class="nv-sezione">
-        <div class="nv-num">4</div>
+        <div class="nv-num">5</div>
         <div class="nv-campi">
           <h2>La grafica</h2>
           <div class="etichetta">Impaginazione</div>
@@ -85,16 +97,17 @@
           <div class="b-nuova-campi">
             <label class="spunta"><input type="checkbox" id="n-scura"><span>Slide finale («In pratica») su fondo scuro</span></label>
             <label class="d-campo nv-corto">Slide di contenuto
-              <select id="n-slide"><option value="0">Decide Claude (4-7)</option>{% for n in range(4, 9) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></label>
+              <select id="n-slide"><option value="0">Le decide il percorso, o Claude</option>{% for n in range(4, 13) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></label>
           </div>
           <div class="nv-anteprime" id="nv-anteprime" aria-hidden="true"></div>
         </div>
       </div>
 
       <div class="d-scegli-tasti nv-tasti solo-post">
-        <button type="button" class="btn primario" data-subito="scaletta">{{ icon('scintilla') }}Prepara dossier e scaletta</button>
-        <button type="button" class="btn" data-subito="scrivi">{{ icon('scintilla') }}Scrivi subito il carosello</button>
-        <button type="button" class="btn leggero" data-subito="">{{ icon('cartella') }}Salva solo nelle bozze</button>
+        <button type="button" class="btn primario" data-subito="io" title="Vai al banco con le schede dello scheletro da riempire: scrivi tu, e chiedi a Claude solo dove serve">{{ icon('matita') }}Scrivo io</button>
+        <button type="button" class="btn" data-subito="scaletta" title="Claude legge le fonti e prepara dossier e scaletta, da correggere prima di scrivere">{{ icon('scintilla') }}Prepara dossier e scaletta</button>
+        <button type="button" class="btn" data-subito="scrivi" title="Claude prepara dossier e scaletta e scrive subito il carosello">{{ icon('scintilla') }}Fai scrivere il carosello</button>
+        <button type="button" class="btn leggero" data-subito="" title="Resta nelle bozze come spunto, da riprendere quando vuoi">{{ icon('cartella') }}Tieni come spunto</button>
       </div>
       <div class="d-scegli-tasti nv-tasti solo-serie nascosto">
         <button type="button" class="btn primario" id="n-crea-serie">{{ icon('scintilla') }}Crea la serie nelle bozze</button>
@@ -105,13 +118,22 @@
 
     <aside class="nv-lato">
       <section class="riquadro">
+        <h2>Quattro modi di partire</h2>
+        <ul class="nv-passi nv-modi">
+          <li><b>Scrivo io.</b> Vai al banco con le schede dello scheletro, ognuna con la nota di cosa deve dire. Scrivi tu e componi la grafica; Claude interviene solo dove glielo chiedi.</li>
+          <li><b>Dossier e scaletta.</b> Claude legge le fonti e ti propone la scaletta: la correggi, poi decidi chi scrive.</li>
+          <li><b>Carosello intero.</b> Claude scrive tutto, e poi lo rivedi scheda per scheda.</li>
+          <li><b>Spunto.</b> Resta nelle bozze «in costruzione» mentre aggiungi bibliografia sull'argomento.</li>
+        </ul>
+      </section>
+      <section class="riquadro">
         <h2>Come lavora Claude</h2>
         <ol class="nv-passi">
           <li><b>Dossier.</b> Legge le fonti intere e tiene solo quello che serve: definizioni, dati, passi della procedura, limiti, questioni etiche, i tuoi esempi. Ogni punto con la sua fonte.</li>
           <li><b>Scaletta.</b> Una riga per slide, con il punto da dire. La correggi nel banco: titoli, ordine, slide in più o in meno.</li>
           <li><b>Carosello.</b> Scrive seguendo la scaletta e usando solo il dossier, con la tua voce (<a href="/divulgazione/impostazioni#voce">come scrivi</a>).</li>
         </ol>
-        <div class="muto piccolo">Ogni passo usa Opus e dura un paio di minuti. Puoi cambiare pagina: ti avviso quando ha finito.</div>
+        <div class="muto piccolo">Ogni passo dura un paio di minuti. Puoi cambiare pagina: ti avviso quando ha finito. Il modello si sceglie nelle <a href="/divulgazione/impostazioni">impostazioni</a>.</div>
       </section>
       {% if serie %}
       <section class="riquadro">
@@ -126,7 +148,7 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=3"></script>
-<script src="/static/bozze.js?v=2"></script>
-<script src="/static/nuovo.js?v=1"></script>
+<script src="/static/carosello.js?v=4"></script>
+<script src="/static/bozze.js?v=4"></script>
+<script src="/static/nuovo.js?v=2"></script>
 {% endblock %}

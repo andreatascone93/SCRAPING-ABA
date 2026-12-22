@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}{{ p.gancio or 'Idea' }} · Banco del post · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=22">
+<link rel="stylesheet" href="/static/divulgazione.css?v=23">
 <div class="pagina divulga banco d-post" data-pid="{{ p.id }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
   <div class="intestazione">
     <div class="titoli">
@@ -11,7 +11,8 @@
       <div class="d-etichette">
         <span class="badge b-neutro">{{ dove }}</span>
         <span class="badge d-rubrica">{{ p.rubrica_nome }}{% if p.numero %} · N°{{ p.numero }}{% endif %}</span>
-        <span class="badge d-stato" data-stato="{{ p.stato }}">{{ stati.get(p.stato, p.stato) }}</span>
+        <span class="badge d-stato" data-stato="{{ p.stato }}" id="k-stato">{{ p.stato_nome }}</span>
+        {% if p.struttura %}<span class="badge b-neutro" title="Il percorso scelto per questo post">{{ p.obiettivo }} · {{ p.struttura }}</span>{% endif %}
         {% if p.variante_di %}<span class="badge b-neutro">Variante di «{{ p.variante_di.gancio[:50] }}»</span>{% endif %}
         {% if p.basato_su == 'solo abstract' %}<span class="badge b-neutro" title="Claude ha letto solo l'abstract: controlla bene i dettagli">Scritto dall'abstract</span>{% endif %}
       </div>
@@ -42,13 +43,18 @@
     <button type="button" class="btn" data-azione="copia">{{ icon('copia') }}Copia didascalia</button>
     {% endif %}
     <span class="d-spazio"></span>
+    {% if p.stato != 'idea' %}
+    <span class="k-salvato muto piccolo" id="k-salvato" aria-live="polite"></span>
+    <button type="button" class="btn leggero" id="k-annulla" disabled title="Annulla l'ultima modifica (⌘Z)">↶ Annulla</button>
+    {% endif %}
     <button type="button" class="btn leggero rosso" data-azione="togli">{{ icon('cestino') }}Cestino</button>
   </div>
   <div class="avanzamento nascosto d-av-post" id="k-av"></div>
   <div class="d-esporta nascosto"></div>
   <textarea class="nascosto d-da-copiare" aria-hidden="true">{{ p.da_copiare }}</textarea>
 
-  <div class="k-corpo {{ 'k-idea' if p.stato == 'idea' }}">
+  {% if p.stato == 'idea' %}
+  <div class="k-corpo k-idea">
     <aside class="k-fonti">
       <section class="riquadro k-blocco">
         <h2>{{ 'Le fonti' if p.tipo == 'gruppo' else 'La fonte' }}</h2>
@@ -69,24 +75,8 @@
         <label class="d-campo">Indicazioni per Claude<textarea data-campo="indicazioni" rows="3" placeholder="Valgono per «Riscrivi da capo» e per le prossime riscritture">{{ p.indicazioni or '' }}</textarea></label>
         {% if p.idea %}<div class="d-idea"><b>L'idea del post secondo Claude:</b> {{ p.idea }}</div>{% endif %}
       </section>
-      {% if p.revisioni %}
-      <section class="riquadro k-blocco">
-        <h2>Modifiche chieste</h2>
-        <ul class="k-storia">{% for r in p.revisioni|reverse %}<li><span class="muto">{{ r.il[8:10] }}/{{ r.il[5:7] }} {{ r.il[11:16] }}</span> {{ r.richiesta }}</li>{% endfor %}</ul>
-      </section>
-      {% endif %}
-      {% if versioni %}
-      <section class="riquadro k-blocco">
-        <h2>Versioni</h2>
-        <div class="muto piccolo">Il post com'era prima di ogni intervento di Claude e delle tue correzioni.</div>
-        <ul class="k-storia k-versioni">{% for k, v in versioni %}<li><div><span class="muto">{{ v.il[8:10] }}/{{ v.il[5:7] }} {{ v.il[11:16] }}</span> {{ v.motivo }}<div class="muto piccolo">«{{ (v.testo.gancio or '')[:70] }}» · {{ (v.testo.slide or [])|length }} slide</div></div>
-          <button type="button" class="btn piccolo leggero" data-versione="{{ k }}">Torna a questa</button></li>{% endfor %}</ul>
-      </section>
-      {% endif %}
     </aside>
-
     <main class="k-slide">
-      {% if p.stato == 'idea' %}
       <section class="riquadro k-blocco k-idea-editor">
         <h2>Ancora da scrivere</h2>
         <div class="b-nuova-campi">
@@ -99,10 +89,15 @@
         <div class="k-opzioni">
           <label class="spunta"><input type="checkbox" data-idea="usa_note" {{ 'checked' if p.usa_note is not defined or p.usa_note }}><span>Usa le mie note del taccuino</span></label>
           <label class="d-campo">Slide di contenuto
-            <select data-idea="n_slide"><option value="0">Decide Claude</option>{% for n in range(4, 9) %}<option value="{{ n }}" {{ 'selected' if p.n_slide == n }}>{{ n }}</option>{% endfor %}</select></label>
+            <select data-idea="n_slide"><option value="0">Decide Claude</option>{% for n in range(4, 13) %}<option value="{{ n }}" {{ 'selected' if p.n_slide == n }}>{{ n }}</option>{% endfor %}</select></label>
         </div>
         <div class="etichetta">Articoli da citare</div>
         <div class="b-articoli" id="k-articoli"></div>
+        <div class="etichetta">Il percorso <span class="muto">· parte dall'obiettivo del post</span></div>
+        <div class="k-percorso" id="k-percorso"></div>
+        <div class="etichetta">Argomenti che questo spunto segue <span class="muto">· quando in libreria arriva un articolo con quel tag, lo trovi qui</span></div>
+        <div class="k-segue" id="k-segue"></div>
+        <div id="k-nuovi"></div>
       </section>
 
       <section class="riquadro k-blocco">
@@ -115,13 +110,15 @@
           <button type="button" class="btn piccolo leggero" id="k-scaletta-piu">{{ icon('piu') }}Aggiungi una slide</button>
           <div class="d-scegli-tasti">
             <button type="button" class="btn primario" id="k-scrivi">{{ icon('scintilla') }}Scrivi il carosello dalla scaletta</button>
+            <button type="button" class="btn" id="k-scrivo-io" title="Le righe della scaletta diventano schede da scrivere, con la nota di cosa dire">{{ icon('matita') }}Scrivo io da questa scaletta</button>
             <button type="button" class="btn leggero" id="k-scaletta-prepara">Rifai dossier e scaletta</button>
           </div>
         {% else %}
-          <div class="muto piccolo">Claude legge le fonti, tiene solo quello che serve (il dossier) e ti propone una scaletta da correggere prima di scrivere.</div>
+          <div class="muto piccolo">Tre strade. <b>Claude prepara dossier e scaletta</b>: legge le fonti, tiene solo quello che serve e ti propone una scaletta da correggere. <b>Scrivo io</b>: vai subito al banco con le schede dello scheletro del percorso scelto, da riempire a mano o una alla volta con Claude. Oppure Claude scrive subito tutto.</div>
           <div class="d-scegli-tasti">
             <button type="button" class="btn primario" id="k-scaletta-prepara">{{ icon('scintilla') }}Prepara dossier e scaletta</button>
-            <button type="button" class="btn" id="k-scrivi">Scrivi subito il carosello</button>
+            <button type="button" class="btn" id="k-scrivo-io">{{ icon('matita') }}Scrivo io</button>
+            <button type="button" class="btn leggero" id="k-scrivi">Scrivi subito il carosello</button>
           </div>
         {% endif %}
       </section>
@@ -134,60 +131,121 @@
         {% if p.da_verificare %}<div class="etichetta">Da verificare</div><ul class="k-storia">{% for x in p.da_verificare %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
       </details>
       {% endif %}
-      {% else %}
+    </main>
+  </div>
+  {% else %}
+  <div class="k-nastro" id="k-nastro" aria-label="Le slide del carosello, in ordine"></div>
+  <div class="k-banco">
+    <main class="k-lavoro">
+      <div class="k-barra">
+        <div class="k-viste" role="tablist" aria-label="Come vedere il post">
+          <button type="button" role="tab" data-vista="schede" class="acceso">Schede</button>
+          <button type="button" role="tab" data-vista="scaletta">Scaletta</button>
+        </div>
+        <span class="k-conta muto piccolo" id="k-conta"></span>
+      </div>
       <div id="k-voci" class="k-voci"></div>
-      <div class="k-sotto">
-        <button type="button" class="btn piccolo leggero" id="k-aggiungi">{{ icon('piu') }}Aggiungi una slide</button>
+      <div id="k-scal" class="k-scal nascosto"></div>
+    </main>
+
+    <button type="button" class="k-apri-fianco" id="k-apri-fianco" aria-label="Apri il pannello con Claude, aspetto, didascalia e materiale">✦ Claude e strumenti</button>
+    <aside class="k-fianco" id="k-fianco">
+      <div class="k-linguette" role="tablist" aria-label="Pannello">
+        <button type="button" role="tab" data-linguetta="claude" class="acceso">✦ Claude</button>
+        <button type="button" role="tab" data-linguetta="aspetto">Aspetto</button>
+        <button type="button" role="tab" data-linguetta="didascalia">Didascalia</button>
+        <button type="button" role="tab" data-linguetta="materiale">Materiale<span class="k-pallino nascosto" id="k-pallino"></span></button>
+        <button type="button" role="tab" data-linguetta="versioni">Versioni</button>
+        <button type="button" class="k-chiudi-fianco" id="k-chiudi-fianco" aria-label="Chiudi il pannello">×</button>
+      </div>
+
+      <section class="k-pannello" data-pannello="claude">
+        <div class="c-filo" id="c-filo" aria-live="polite"></div>
+        <div class="c-scrivi">
+          <div class="c-ambito" id="c-ambito"></div>
+          <div class="c-rapide" id="c-rapide"></div>
+          <textarea id="c-testo" rows="3" placeholder="Scrivi a Claude: cosa cambiare, cosa aggiungere, un dubbio…" aria-label="Messaggio per Claude"></textarea>
+          <div class="c-invio">
+            <div class="c-passo" role="radiogroup" aria-label="Quanto deve ragionare Claude">
+              <button type="button" role="radio" data-passo="" class="acceso" title="Automatico: rapido su una scheda, approfondito su tutto il post">Auto</button>
+              <button type="button" role="radio" data-passo="rapido" title="Risposta in pochi secondi: per ritocchi e schede singole">Rapido</button>
+              <button type="button" role="radio" data-passo="approfondito" title="Ragiona di più: per ristrutturare o controllare tutto il post">Approfondito</button>
+            </div>
+            <button type="button" class="btn primario" id="c-manda">{{ icon('scintilla') }}Chiedi</button>
+          </div>
+          <div class="muto piccolo">Claude non cambia niente da solo: propone, e decidi tu cosa tenere. Le schede col lucchetto non le tocca.</div>
+        </div>
+      </section>
+
+      <section class="k-pannello nascosto" data-pannello="aspetto">
+        <div class="etichetta">Colore</div>
+        <div class="d-colori" role="radiogroup" aria-label="Colore del carosello">
+          {% for c in colori %}<button type="button" class="d-colore {{ 'acceso' if c == p.colore }}" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
+        </div>
+        <div class="etichetta">Impaginazione</div>
+        <div class="k-impaginazioni" id="k-impaginazioni" role="radiogroup" aria-label="Impaginazione" data-nomi='{{ layout_nomi|tojson }}'></div>
+        <label class="spunta k-scura"><input type="checkbox" id="k-scura" {{ 'checked' if p.chiusura_scura }}><span>Slide finale su fondo scuro</span></label>
+      </section>
+
+      <section class="k-pannello nascosto" data-pannello="didascalia">
+        <label class="d-campo">Didascalia<textarea data-campo="didascalia" rows="14">{{ p.didascalia }}</textarea></label>
+        <label class="d-campo">Hashtag<input type="text" data-campo="hashtag" value="{% for h in p.hashtag %}#{{ h }}{{ ' ' if not loop.last }}{% endfor %}"></label>
+        <div class="k-tasti">
+          <button type="button" class="btn piccolo" data-chiedi="Rivedi la didascalia: deve dire cosa si trova nel carosello e chiudere con un invito neutro e aperto ai commenti.">✦ Falla rivedere a Claude</button>
+          <button type="button" class="btn piccolo leggero" id="k-ritaglia-testo" title="Seleziona un pezzo di testo in un campo qualsiasi, poi tocca qui">✂ Metti da parte il testo selezionato</button>
+        </div>
+        {% if approfondimento %}<a class="btn piccolo leggero" href="/blog/{{ approfondimento }}">Apri l'approfondimento per il blog</a>{% endif %}
+      </section>
+
+      <section class="k-pannello nascosto" data-pannello="materiale">
+        <div class="etichetta">Il percorso <span class="muto">· obiettivo e struttura</span></div>
+        <div class="k-percorso" id="k-percorso"></div>
+        <div class="etichetta">{{ 'Le fonti' if p.tipo == 'gruppo' else 'La fonte' }}</div>
+        <div id="k-fonti-elenco"></div>
+        <div class="etichetta">Argomenti che questo post segue <span class="muto">· gli articoli nuovi con quel tag arrivano qui</span></div>
+        <div class="k-segue" id="k-segue"></div>
+        <div id="k-nuovi"></div>
+        <details class="k-aggiungi-fonte"><summary>Aggiungi un articolo dalla libreria</summary><div class="b-articoli" id="k-cerca-fonte"></div></details>
+        <div class="etichetta">Le tue note</div>
+        <label class="d-campo">La tua idea<textarea data-campo="appunto" rows="3" placeholder="Cosa vuoi che passi, in due righe">{{ p.appunto or '' }}</textarea></label>
+        <label class="d-campo">Indicazioni per Claude<textarea data-campo="indicazioni" rows="3" placeholder="Valgono ogni volta che Claude lavora su questo post">{{ p.indicazioni or '' }}</textarea></label>
+        {% if p.idea %}<div class="d-idea"><b>L'idea centrale:</b> {{ p.idea }}</div>{% endif %}
+        {% if p.dossier %}
+        <details class="k-dossier"><summary><span class="etichetta">Dossier · {{ p.dossier|length }} punti</span></summary>
+          <ul>{% for x in p.dossier %}<li><span class="badge b-neutro">{{ x.tipo }}</span> {{ x.punto }}{% if x.fonti %} <span class="muto">[{{ x.fonti|join(', ') }}]</span>{% endif %}</li>{% endfor %}</ul>
+          {% if p.da_verificare %}<div class="etichetta">Da verificare</div><ul class="k-storia">{% for x in p.da_verificare %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+        </details>
+        {% endif %}
         {% if ritagli %}
+        <div class="etichetta">Ritagli messi da parte</div>
         <div class="k-inserisci">
-          <select id="k-ritaglio" aria-label="Ritaglio"><option value="">Inserisci un ritaglio…</option>{% for r in ritagli %}<option value="{{ r.id }}">{{ (r.slide.titolo if r.tipo == 'slide' else '«' ~ r.testo[:50] ~ '»')|truncate(60) }} · da «{{ r.da.gancio[:30] }}»</option>{% endfor %}</select>
+          <select id="k-ritaglio" aria-label="Ritaglio"><option value="">Scegli un ritaglio…</option>{% for r in ritagli %}<option value="{{ r.id }}">{{ (r.slide.titolo if r.tipo == 'slide' else '«' ~ r.testo[:50] ~ '»')|truncate(60) }} · da «{{ r.da.gancio[:30] }}»</option>{% endfor %}</select>
           <select id="k-dopo" aria-label="Dove"></select>
           <button type="button" class="btn piccolo" id="k-inserisci">Inserisci</button>
         </div>
         {% endif %}
-      </div>
-      {% endif %}
-    </main>
+      </section>
 
-    {% if p.stato != 'idea' %}
-    <aside class="k-testi">
-      <section class="riquadro k-blocco">
-        <h2>Aspetto</h2>
-        <div class="d-colori" role="radiogroup" aria-label="Colore del carosello">
-          {% for c in colori %}<button type="button" class="d-colore {{ 'acceso' if c == p.colore }}" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
-        </div>
-        <div class="d-layout" role="radiogroup" aria-label="Impaginazione">
-          {% for l in layout %}<button type="button" class="d-lay {{ 'acceso' if l == p.layout }}" data-layout="{{ l }}">{{ layout_nomi[l] }}</button>{% endfor %}
-        </div>
-        <label class="spunta k-scura"><input type="checkbox" id="k-scura" {{ 'checked' if p.chiusura_scura }}><span>Slide finale («In pratica») su fondo scuro</span></label>
-      </section>
-      <section class="riquadro k-blocco">
-        <h2>Chiedi a Claude</h2>
-        <label class="d-campo">Cosa cambiare nel post
-          <textarea class="d-richiesta" rows="3" placeholder="Per esempio: il gancio è vago, nomina la procedura; togli l'esempio a scuola"></textarea></label>
+      <section class="k-pannello nascosto" data-pannello="versioni">
+        <div class="muto piccolo">Il post com'era prima di ogni proposta accettata e delle tue correzioni. Per l'ultima modifica c'è anche «Annulla», in alto.</div>
+        {% if versioni %}
+        <ul class="k-storia k-versioni">{% for k, v in versioni %}<li><div><span class="muto">{{ v.il[8:10] }}/{{ v.il[5:7] }} {{ v.il[11:16] }}</span> {{ v.motivo }}<div class="muto piccolo">«{{ (v.testo.gancio or '')[:70] }}» · {{ (v.testo.slide or [])|length }} schede</div></div>
+          <button type="button" class="btn piccolo leggero" data-versione="{{ k }}">Torna a questa</button></li>{% endfor %}</ul>
+        {% else %}<div class="muto piccolo">Ancora nessuna versione messa da parte.</div>{% endif %}
         <div class="k-tasti">
-          <button type="button" class="btn piccolo primario" data-azione="modifica">{{ icon('scintilla') }}Chiedi la modifica</button>
-          <button type="button" class="btn piccolo" data-azione="rifai">Riscrivi da capo</button>
+          <button type="button" class="btn piccolo leggero" data-azione="rifai" title="Claude riscrive tutto il post rileggendo le fonti. Il testo di adesso resta tra le versioni.">Fai riscrivere tutto da capo</button>
         </div>
-        <div class="muto piccolo">Le slide con il lucchetto restano come sono. Per una slide sola usa «Riscrivi questa» sotto la slide.</div>
-        {% if approfondimento %}<a class="btn piccolo leggero" href="/blog/{{ approfondimento }}">Apri l'approfondimento per il blog</a>{% endif %}
-      </section>
-      <section class="riquadro k-blocco">
-        <h2>Didascalia</h2>
-        <label class="d-campo"><textarea data-campo="didascalia" rows="10" aria-label="Didascalia">{{ p.didascalia }}</textarea></label>
-        <label class="d-campo">Hashtag<input type="text" data-campo="hashtag" value="{% for h in p.hashtag %}#{{ h }}{{ ' ' if not loop.last }}{% endfor %}"></label>
-        <button type="button" class="btn piccolo leggero" id="k-ritaglia-testo" title="Seleziona un pezzo di testo in un campo qualsiasi, poi tocca qui">✂ Metti da parte il testo selezionato</button>
       </section>
     </aside>
-    {% endif %}
   </div>
+  {% endif %}
 
   {% include "_programma.html" %}
 </div>
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=3"></script>
-<script src="/static/bozze.js?v=2"></script>
-<script src="/static/banco.js?v=3"></script>
+<script src="/static/carosello.js?v=4"></script>
+<script src="/static/bozze.js?v=4"></script>
+<script src="/static/banco.js?v=4"></script>
 {% endblock %}

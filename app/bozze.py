@@ -38,7 +38,7 @@ from motori import ErroreMotore
 GIORNI_CESTINO = 30
 MAX_RITAGLI = 200
 SETTIMANE_PROGRAMMA = 8
-STATI_BOZZE = {"idea": "Idea", "bozza": "Da rivedere", "approvato": "Approvato", "pubblicato": "Pubblicato"}
+STATI_BOZZE = {"idea": "Spunto", "bozza": "Da rivedere", "approvato": "Approvato", "pubblicato": "Pubblicato"}
 
 
 def _vuoto(sid: str) -> dict:
@@ -803,10 +803,9 @@ def crea_router(pagina, lavoro):
                       precedente=s["post"][n - 1]["id"] if n > 0 else None,
                       successivo=s["post"][n + 1]["id"] if n + 1 < len(s["post"]) else None,
                       versioni=list(enumerate(p.get("versioni") or []))[::-1],
-                      percorsi=strutture.per_pagina(), argomenti=_argomenti(),
                       dati_js={"sid": sid, "profilo": pref["profilo"], "post": _per_js(p), "giorni": dv.GIORNI,
                                "visivi": dv.VISIVI, "max_schede": dv.MAX_SLIDE, "catalogo": _catalogo_js(),
-                               "percorsi": strutture.per_pagina(), "passi": list(schede.PASSI)})
+                               "percorsi": strutture.per_pagina(), "argomenti": _argomenti(), "layout": dv.LAYOUT})
 
     @r.post("/api/banco/{sid}/{pid}/segui")
     async def api_segui(request: Request, sid: str, pid: str):

@@ -91,7 +91,7 @@ if (griglia) {
   const applica = () => {
     let n = 0;
     schede.forEach(el => {
-      const ok = (!filtro.stato || el.dataset.stato === filtro.stato) && (!filtro.rubrica || el.dataset.rubrica === filtro.rubrica)
+      const ok = (!filtro.stato || (filtro.stato === "nuovi" ? !!el.dataset.nuovi : el.dataset.stato === filtro.stato)) && (!filtro.rubrica || el.dataset.rubrica === filtro.rubrica)
         && (!filtro.serie || el.dataset.serie === filtro.serie) && (!filtro.testo || el.dataset.testo.includes(filtro.testo));
       el.hidden = !ok; n += ok;
     });

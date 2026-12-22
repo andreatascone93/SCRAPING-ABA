@@ -431,9 +431,11 @@ def preferenze() -> dict:
 
 
 def salva_preferenze(d: dict) -> dict:
-    profilo = re.sub(r"[^\w.]", "", str(d.get("profilo") or "").strip().lstrip("@"))[:30]
-    valori = {"divulgazione_profilo": profilo, "divulgazione_pubblico": str(d.get("pubblico") or "").strip()[:200],
-              "divulgazione_automatica": bool(d.get("auto", False))}
+    valori = {}
+    if "profilo" in d or "pubblico" in d or "auto" in d or "piano" in d:   # chi salva solo il modello non tocca il resto
+        profilo = re.sub(r"[^\w.]", "", str(d.get("profilo") or "").strip().lstrip("@"))[:30]
+        valori = {"divulgazione_profilo": profilo, "divulgazione_pubblico": str(d.get("pubblico") or "").strip()[:200],
+                  "divulgazione_automatica": bool(d.get("auto", False))}
     if d.get("modello") in MODELLI:
         valori["divulgazione_modello"] = d["modello"]
     if "piano" in d:
@@ -1882,8 +1884,10 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
             voci = d["hashtag"] if isinstance(d["hashtag"], list) else re.split(r"[\s,]+", str(d["hashtag"] or ""))
             p["hashtag"] = [h for h in (re.sub(r"[^\w]", "", str(x).lstrip("#")) for x in voci) if h][:30]
         if "slide" in d and isinstance(d["slide"], list):
+            # una scheda vuota resta se ha già il suo id: è appena stata aggiunta dal banco e si sta per scrivere
             slide = [_slide_pulita(x) for x in d["slide"]
-                     if isinstance(x, dict) and (x.get("titolo") or x.get("testo") or x.get("nota"))][:MAX_SLIDE]
+                     if isinstance(x, dict) and (x.get("titolo") or x.get("testo") or x.get("nota")
+                                                 or ID_SCHEDA.fullmatch(str(x.get("id") or "")))][:MAX_SLIDE]
             if not slide:
                 raise NonSiPuo("Serve almeno una scheda con del testo.")
             import schede
