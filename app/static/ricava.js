@@ -387,7 +387,7 @@ async function chiedi() {
   try {
     await manda();
     const { lavoro } = await api(base + "/reel/chiedi", { formato: $("#v-formato").value, richiesta: $("#v-richiesta").value });
-    await seguiLavoro(lavoro, $("#v-av"), { suggerimento: "Il copione di adesso non viene toccato: quello di Claude arriva come proposta, da guardare nell'anteprima." });
+    await seguiLavoro(lavoro, $("#v-av"), { suggerimento: "Per un copione Claude ragiona anche più di un minuto prima di scrivere la prima riga. Il copione di adesso non viene toccato: il suo arriva come proposta, da guardare nell'anteprima." });
     const s = await api(base, undefined, "GET");
     proposta = s.proposta; $("#v-richiesta").value = "";
     aggiornaPartenza(); disegnaProposta();

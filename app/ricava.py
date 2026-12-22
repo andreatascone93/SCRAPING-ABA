@@ -350,7 +350,7 @@ def fonti_corte(p: dict, quante: int = 4) -> str:
     for a in articoli or []:
         if not isinstance(a, dict):
             continue
-        cognomi = [x.split()[-1] for x in a.get("autori") or [] if isinstance(x, str) and x.split()]
+        cognomi = [c for c in (dv.cognome_citato(x) for x in a.get("autori") or [] if isinstance(x, str)) if c]
         if not cognomi:
             continue
         chi = cognomi[0] + (" et al." if len(cognomi) > 2 else f" e {cognomi[1]}" if len(cognomi) == 2 else "")

@@ -102,6 +102,16 @@ class Pulizia(unittest.TestCase):
         self.assertEqual(ricava.fonti_corte(gruppo), "Lindsley (1991) · Uno et al. (2020)")
         self.assertEqual(ricava.fonti_corte(post(articolo=None)), "")
 
+    def test_i_cognomi_tengono_la_particella(self):
+        for nome, cognome in (("F. degli Espinosa", "degli Espinosa"), ("Ron van Houten", "van Houten"), ("J. van der Meer", "van der Meer"),
+                              ("Maria del Carmen Lopez", "Lopez"), ("de Souza", "de Souza"), ("Vincent J. Carbone", "Carbone"),
+                              ("Rossi, Mario", "Rossi"), ("B. F. Skinner", "Skinner"), ("Brocchin-Swales", "Brocchin-Swales"), ("  ", "")):
+            self.assertEqual(dv.cognome_citato(nome), cognome, nome)
+        studio = {"autori": ["F. degli Espinosa", "F. Gerosa", "V. Brocchin-Swales"], "anno": 2020, "rivista": "The Analysis of Verbal Behavior"}
+        self.assertEqual(dv.citazione_breve(studio), "degli Espinosa et al. (2020), The Analysis of Verbal Behavior")
+        self.assertEqual(ricava.fonti_corte(post(tipo="gruppo", articoli=[studio, {"autori": ["D. C. Palmer"], "anno": 2007}])),
+                         "degli Espinosa et al. (2020) · Palmer (2007)")
+
     def test_scheletro_dal_post_senza_claude(self):
         p = post()
         for formato in ricava.FORMATI_REEL:
