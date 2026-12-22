@@ -114,6 +114,16 @@ Sondaggi, adesivi e link si aggiungono dall'app di Instagram al momento di pubbl
 
 Prove: `tests/test_ricava.py` (motore simulato, niente rete; il video di prova lo monta ffmpeg).
 
+Prove dal vivo, da lanciare a mano sul Mac dopo un cambiamento importante. Lavorano su una copia delle bozze: i
+post veri e la cartella Divulgazione non vengono toccati.
+
+- `uv run python tests/dal_vivo_ricava.py [id del post]`: l'ffmpeg del computer monta un video di prova, poi
+  Claude vero scrive un copione e le storie (due richieste del piano; nessuna con `--senza-claude`).
+- `uv run --with playwright python tests/dal_vivo_ricava_pagina.py [id del post]`: la pagina in un browser vero,
+  di serie il motore di Safari (la prima volta va scaricato con `uv run --with playwright python -m playwright
+  install webkit`). Fa il giro completo, dal Banco al video esportato e alle immagini delle storie, e lascia le
+  schermate nella cartella indicata con `--scatti`.
+
 ## Cosa non c'è ancora
 
 - L'invio di reel e storie a Metricool (il connettore li accetta: si aggiungerà un tasto come per i caroselli).
