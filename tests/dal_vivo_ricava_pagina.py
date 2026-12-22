@@ -7,7 +7,7 @@ di Divulgazione: i post veri non vengono toccati, video e immagini finiscono in 
 La prima volta il motore va scaricato: `uv run --with playwright python -m playwright install webkit`.
 
 Avvia una seconda Postilla su una porta libera (solo le pagine: niente report, niente sorveglianza delle cartelle,
-Claude simulato) e fa quello che si fa a mano: dal Banco «Ricava reel», lo scheletro dal post, l'anteprima, il ritmo,
+niente Finder che si apre, Claude simulato) e fa quello che si fa a mano: dal Banco «Ricava reel», lo scheletro dal post, l'anteprima, il ritmo,
 l'esportazione del video riguardato nella pagina, le storie con le loro immagini, la pagina alle misure dell'iPad.
 Per ogni passo scrive che cosa ha visto; alla fine gli errori comparsi nella pagina. Le schermate restano in `--scatti`.
 
@@ -49,6 +49,7 @@ def servi(radice: Path, porta: int) -> None:
     import libreria as lib
     import motori
     import report
+    import sistema
 
     impostazioni.FILE = radice / "impostazioni.json"
     motori.LOG = attivita.LOG = radice / "logs"
@@ -57,6 +58,7 @@ def servi(radice: Path, porta: int) -> None:
     lib.DB_PATH = radice / "dati" / "catalogo.db"
     report.REPORT_DIR = radice / "Report"
     accesso.trova_tailscale = lambda: None
+    sistema.apri = lambda *_a, **_k: None        # dopo un salvataggio la pagina apre il Finder: qui no
     import uvicorn
 
     import server
@@ -77,7 +79,8 @@ def prepara(radice: Path, sorgente: Path | None) -> None:
         shutil.copy(sorgente, radice / "dati" / "divulgazione" / "bozze.json")
     else:
         shutil.copytree(dv.cartella(), radice / "dati" / "divulgazione", ignore=shutil.ignore_patterns("backup"))
-    vere = impostazioni.leggi() if impostazioni.FILE.exists() else {}
+    # delle impostazioni vere solo quelle di Divulgazione (profilo, rubriche, serie, ritmo): non la cartella della libreria
+    vere = {k: v for k, v in impostazioni.leggi().items() if k.startswith("divulgazione_")} if impostazioni.FILE.exists() else {}
     (radice / "impostazioni.json").write_text(json.dumps({**vere, "report_attivo": False}, ensure_ascii=False), encoding="utf-8")
 
 
@@ -261,9 +264,11 @@ class Prove:
         self.page.wait_for_selector("#v-st-proposta:not(.nascosto)", timeout=40000)
         self.page.click("#v-st-proposta .btn.primario")      # «Tienile tutte»
         self.page.wait_for_timeout(900)
-        postilla = self.page.locator(".v-storia:last-child .v-campi .v-campo.serve textarea")
-        if postilla.count():
+        postilla = self.page.locator(".v-storia", has=self.page.locator("header b", has_text="Postilla")).locator(".v-campo.serve textarea")
+        if postilla.count():                                 # la postilla si scrive a mano
             postilla.first.fill("Una frase di prova con l'[[evidenziatore]].")
+        else:
+            note.append("non trovo il campo della postilla")
         self.page.wait_for_timeout(1300)
         r["storie_sul_post"] = len(self.stato().get("storie") or [])
         if r["storie_sul_post"] != len(r["aggiunte"]):
@@ -273,7 +278,7 @@ class Prove:
         self.page.click("#v-st-esporta")
         self.page.wait_for_selector("#v-st-esporta-box:not(.nascosto)", timeout=60000)
         r["tasti"] = [" ".join(t.split()) for t in self.page.locator("#v-st-esporta-box .d-esporta-tasti button").all_text_contents()]
-        self.page.click("#v-st-esporta-box .d-esporta-tasti .btn.primario")
+        self.page.locator("#v-st-esporta-box .d-esporta-tasti button", has_text="Salva nella cartella").click()
         self.page.wait_for_timeout(3000)
         immagini = sorted((self.radice / "Divulgazione").rglob("storia-*.png"))
         r["immagini"] = [f"{x.name} {misure_png(x)} {round(x.stat().st_size / 1024)} kB" for x in immagini]
