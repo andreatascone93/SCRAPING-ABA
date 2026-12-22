@@ -254,6 +254,9 @@ si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto
   una seconda Postilla con i dati provvisori: dal calendario al reel esportato, comando per comando. Con
   `--voce --ascolto vero` i video di prova parlano con una voce sintetica e li ascolta il riconoscimento vero
   (la prima volta scarica il modello).
+- `tests/dal_vivo_presenza_claude.py [id del post] [--da-zero "argomento"]`: lo script chiesto a Claude vero, su
+  una copia delle bozze. Lo rilegge come lo leggerà il montaggio: misure, schemi, voci nominate nelle battute.
+  Costa una richiesta del piano Claude.
 
 - `tests/test_presenza_foto.py`: i post con le foto dal lato del server (foto che entrano dritte e nei colori
   giusti, resa, scaletta, posti, Banco, Bozze, Metricool, immagini salvate), con Claude simulato.
@@ -266,4 +269,5 @@ si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto
 ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest tests.test_montaggio tests.test_presenza tests.test_presenza_foto
 uv run --with playwright python tests/dal_vivo_presenza_pagina.py --scatti ~/Desktop/prova-con-te-presente
 uv run --with playwright python tests/dal_vivo_presenza_foto.py --scatti ~/Desktop/prova-con-te-presente-foto
+uv run python tests/dal_vivo_presenza_claude.py --salva ~/Desktop/prova-con-te-presente
 ```
