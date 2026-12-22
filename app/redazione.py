@@ -60,9 +60,25 @@ def _grafica(d: dict, rubrica: str) -> dict:
     return out
 
 
+def _percorso(d: dict) -> dict:
+    """Obiettivo e struttura scelti per il post (strutture.py), se validi."""
+    import strutture
+    chiave, st = strutture.trova(d.get("struttura"))
+    if not st:
+        ob = strutture.OBIETTIVI.get(str(d.get("obiettivo") or ""))
+        return {"obiettivo": ob["nome"]} if ob else {}
+    return {"obiettivo": strutture.obiettivo_di(chiave), "struttura": st["nome"]}
+
+
+def _segue(x) -> list[str]:
+    """Gli argomenti (tag della libreria) che uno spunto segue: quando arrivano articoli nuovi, li propone."""
+    voci = x if isinstance(x, list) else re.split(r"[,;\n]+", str(x or ""))
+    return list(dict.fromkeys(v for v in (_pulisci(v, 60) for v in voci) if v))[:6]
+
+
 def _idea(d: dict, rubrica: str, argomento: str, colore: str) -> dict:
     try:
-        n_slide = max(0, min(8, int(d.get("n_slide") or 0)))
+        n_slide = max(0, min(dv.MAX_SLIDE, int(d.get("n_slide") or 0)))
     except (TypeError, ValueError):
         n_slide = 0
     p = {"id": uuid.uuid4().hex[:8], "stato": "idea", "tipo": "slot", "rubrica": rubrica, "argomento": argomento,
@@ -72,6 +88,9 @@ def _idea(d: dict, rubrica: str, argomento: str, colore: str) -> dict:
          "articolo": {"fonte": "", "titolo": "", "autori": []},
          "gancio": "", "sottotitolo": "", "slide": [], "in_pratica": "", "didascalia": "", "hashtag": []}
     p.update(_grafica(d, rubrica))
+    p.update(_percorso(d))
+    if _segue(d.get("segue")):
+        p["segue"] = _segue(d["segue"])
     p.setdefault("colore", colore)
     return p
 
@@ -240,6 +259,7 @@ def _numeri(x, n: int) -> list[int]:
 def prepara_scaletta(pid: str, avanzamento=None, poi_scrivi: bool = False) -> dict:
     """Passo 1: dossier e scaletta di un'idea delle bozze."""
     import bozze
+    import strutture
     b = bozze.bozze()
     p = dv._trova(b, pid)
     if p.get("stato") != "idea":
@@ -257,6 +277,7 @@ def prepara_scaletta(pid: str, avanzamento=None, poi_scrivi: bool = False) -> di
         "redazione, ed è il tuo compito adesso.\n"
         + _richiesta(p)
         + "\nCOMPITO DEL FORMATO\n" + r["compito"].replace("{tema}", p.get("argomento") or "il tema") + "\n"
+        + (("\n" + strutture.descrizione(p) + "\n") if strutture.descrizione(p) else "")
         + _note(p, fonti)
         + master.blocco_prompt(" ".join([p.get("argomento") or "", p.get("appunto") or "", *(a["titolo"] for a in fonti)]))
         + "\nCOME LAVORARE\n"
@@ -266,7 +287,7 @@ def prepara_scaletta(pid: str, avanzamento=None, poi_scrivi: bool = False) -> di
         "Scarta il resto: dettagli di metodo che non servono, digressioni, ciò che ripete. Dalle note di Andrea "
         "prendi soprattutto dubbi ed esempi. Niente di inventato: se una cosa non è nelle fonti, non entra.\n"
         "2. Idea centrale: la frase che deve restare a chi arriva in fondo.\n"
-        f"3. Scaletta: {'esattamente ' + str(n_slide) if n_slide else 'da 4 a 7'} slide di contenuto, in ordine di "
+        f"3. Scaletta: {'esattamente ' + str(n_slide) if n_slide else 'le slide che chiede il percorso scelto da Andrea' if p.get('struttura') else 'da 4 a 7'} slide di contenuto, in ordine di "
         "ragionamento. Per ognuna il titolo informativo (una frase che dice il punto), cosa dire in una o due "
         "frasi, le fonti e, se aiuta, un disegno dal catalogo. Una slide verso la fine è critica o etica.\n"
         "4. Da verificare: ciò che nelle fonti è ambiguo o manca e Andrea dovrebbe controllare.\n"
@@ -328,7 +349,7 @@ def salva_scaletta(pid: str, d: dict) -> dict:
             p["usa_note"] = bool(d["usa_note"])
         if "n_slide" in d:
             try:
-                p["n_slide"] = max(0, min(8, int(d["n_slide"] or 0)))
+                p["n_slide"] = max(0, min(dv.MAX_SLIDE, int(d["n_slide"] or 0)))
             except (TypeError, ValueError):
                 pass
         if isinstance(d.get("uids"), list):
@@ -341,9 +362,65 @@ def salva_scaletta(pid: str, d: dict) -> dict:
             p["colore"] = d["colore"]
         if "chiusura_scura" in d:
             p["chiusura_scura"] = bool(d["chiusura_scura"])
+        if "struttura" in d or "obiettivo" in d:
+            p.pop("obiettivo", None)
+            p.pop("struttura", None)
+            p.update(_percorso(d))
+        if "segue" in d:
+            p["segue"] = _segue(d["segue"])
         p["modificato"] = dv._ora()
         dv._scrivi(b)
     return {"ok": True}
+
+
+TIENI_DALL_IDEA = ("id", "colore", "layout", "chiusura_scura", "serie", "episodio", "appunto", "indicazioni", "annotazioni",
+                   "usa_note", "n_slide", "uids", "argomento", "dossier", "scaletta", "scaletta_idea", "fonti_scaletta",
+                   "da_verificare", "variante_di", "importato", "obiettivo", "struttura", "segue", "visti", "creato")
+
+
+def scrivo_io(pid: str, struttura: str = "") -> dict:
+    """«Scrivo io»: lo spunto diventa una bozza con le schede ancora da scrivere, ognuna con la sua nota. Le
+    schede vengono dalla scaletta, se Claude l'ha già preparata, altrimenti dallo scheletro della struttura scelta;
+    senza struttura, una scheda vuota. Poi Andrea scrive a mano, o chiede a Claude scheda per scheda."""
+    import bozze
+    import schede
+    import strutture
+    with dv._blocco:
+        b = bozze.bozze()
+        p = dv._trova(b, pid)
+        if p.get("stato") != "idea":
+            raise NonSiPuo("Questo post ha già le sue schede.")
+        if struttura:
+            p.update(_percorso({"struttura": struttura}))
+        chiave, st = strutture.trova(p.get("struttura"))
+        if p.get("scaletta"):
+            slide = [{"titolo": x.get("titolo") or "", "testo": "", "nota": x.get("punti") or "", "visivo": x.get("visivo")}
+                     for x in p["scaletta"]]
+        elif st:
+            slide = strutture.scheletro(chiave)
+        else:
+            slide = [{"titolo": "", "testo": "", "nota": "La prima scheda: cosa deve dire?"}]
+        slide = [dv._slide_pulita(x) for x in slide][:dv.MAX_SLIDE]
+        schede.assicura_id(slide)
+        fonti = p.get("fonti_scaletta") or [dv._articolo_da_libreria(lib.articolo(u), "scelto")
+                                            for u in p.get("uids") or [] if lib.articolo(u)]
+        testo = {"idea": p.get("scaletta_idea") or _pulisci(p.get("appunto"), 300),
+                 "gancio": p.get("scaletta_gancio") or p.get("argomento") or "", "sottotitolo": "", "slide": slide,
+                 "in_pratica": "", "didascalia": "", "hashtag": [], "basato_su": "scritto a mano",
+                 **({"titolo_chiusura": st["chiusura"]} if st and st["chiusura"] != dv.CHIUSURE[0] else {})}
+        rub = p.get("rubrica") if p.get("rubrica") in dv.RUBRICHE else "singolo"
+        if len(fonti) == 1:
+            post = dv._nuovo_post({**fonti[0], "fonte": "scelto"}, testo, "Scritto da te", p["colore"], rub)
+        else:
+            nome = p.get("argomento") or "Contenuto nuovo"
+            g = {"tipo": "scelti", "valore": [a.get("uid") for a in fonti if a.get("uid")], "nome": nome}
+            post = dv._nuovo_post_gruppo(g, nome, testo, fonti, "Scritto da te", p["colore"], rub)
+        post.update({k: p[k] for k in TIENI_DALL_IDEA if k in p})
+        post["stato"] = "bozza"
+        b["post"] = [post if x["id"] == pid else x for x in b["post"]]
+        dv._numera(b, post)
+        dv._scrivi(b)
+    return {"settimana": "bozze", "post": pid}
 
 
 def scrivi_da_scaletta(pid: str, avanzamento=None, inizio: float = 0.1) -> dict:
@@ -420,10 +497,7 @@ def scrivi_da_scaletta(pid: str, avanzamento=None, inizio: float = 0.1) -> dict:
     with dv._blocco:
         b = bozze.bozze()
         vecchio = dv._trova(b, pid)
-        tieni = ("id", "colore", "layout", "chiusura_scura", "serie", "episodio", "appunto", "indicazioni", "annotazioni",
-                 "usa_note", "n_slide", "uids", "argomento", "dossier", "scaletta", "scaletta_idea", "fonti_scaletta",
-                 "da_verificare", "variante_di", "importato")
-        post.update({k: vecchio[k] for k in tieni if k in vecchio})
+        post.update({k: vecchio[k] for k in TIENI_DALL_IDEA if k in vecchio})
         post["stato"] = "bozza"
         b["post"] = [post if x["id"] == pid else x for x in b["post"]]
         dv._numera(b, post)
@@ -448,6 +522,7 @@ def crea_router(pagina, lavoro, solo_mac):
 
 
     import bozze
+    import strutture
     import voce
 
     r = APIRouter()
@@ -490,7 +565,7 @@ def crea_router(pagina, lavoro, solo_mac):
                   for x in dv.serie_tutte()]
         return pagina(request, "divulgazione_nuovo.html", attivo="divulgazione", scheda="nuovo", serie=elenco,
                       serie_scelta=serie, formati_serie=dv.FORMATI_SERIE, master=master.stato(), **c,
-                      dati_js={"profilo": c["pref"]["profilo"],
+                      dati_js={"profilo": c["pref"]["profilo"], "percorsi": strutture.per_pagina(), "argomenti": bozze._argomenti(),
                                "layout_rubriche": {k: dv.LAYOUT_VECCHI.get(v["layout"], v["layout"]) for k, v in dv.RUBRICHE.items()}})
 
     @r.get("/divulgazione/impostazioni", response_class=HTMLResponse)
@@ -498,7 +573,7 @@ def crea_router(pagina, lavoro, solo_mac):
         c = comuni()
         return pagina(request, "divulgazione_impostazioni.html", attivo="divulgazione", scheda="impostazioni",
                       voce=voce.profilo(), correzioni=list(enumerate(voce.correzioni()))[::-1], visivi=_visivi_per_pagina(),
-                      master=master.stato(), **c, dati_js={"profilo": c["pref"]["profilo"]})
+                      master=master.stato(), modelli=dv.MODELLI, **c, dati_js={"profilo": c["pref"]["profilo"]})
 
     # ---- calendario
     @r.post("/api/calendario/metti")
@@ -547,6 +622,11 @@ def crea_router(pagina, lavoro, solo_mac):
         except NonSiPuo as e:
             return errore(e)
         subito = d.get("subito")
+        if subito == "io":                 # «Scrivo io»: subito al banco, con le schede dello scheletro da riempire
+            try:
+                return scrivo_io(pid)
+            except NonSiPuo as e:
+                return errore(e)
         if subito in ("scaletta", "scrivi"):
             return {"post": pid, "lavoro": lavoro(prepara_scaletta, pid, poi_scrivi=subito == "scrivi",
                                                   ia_info=info("Dossier e scaletta di un post Instagram" if subito == "scaletta"
@@ -581,6 +661,14 @@ def crea_router(pagina, lavoro, solo_mac):
         if not _idea_esiste(pid):
             return errore(NonSiPuo("Idea non trovata nelle bozze"))
         return {"lavoro": lavoro(scrivi_da_scaletta, pid, ia_info=info("Un post Instagram dalla scaletta"))}
+
+    @r.post("/api/redazione/{pid}/scrivo-io")
+    async def api_scrivo_io(pid: str, request: Request):
+        d = await corpo(request)
+        try:
+            return scrivo_io(pid, str(d.get("struttura") or ""))
+        except NonSiPuo as e:
+            return errore(e)
 
     # ---- impostazioni: voce e disegni
     @r.post("/api/divulgazione/voce")

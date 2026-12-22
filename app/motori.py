@@ -22,6 +22,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -211,7 +212,7 @@ class Gemini:
         return env
 
     def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "",
-               regole: str | None = None, modello: str = "", sforzo: str = "") -> str:
+               regole: str | None = None, modello: str = "", sforzo: str = "", ascolta=None) -> str:
         if not self.eseguibile():
             raise ErroreMotore("non_collegato", "Gemini CLI non è installato su questo Mac.")
         cwd = _cartella_vuota()
@@ -330,15 +331,99 @@ class Claude:
         return [programma, "-p", "--tools", "", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
                 "--strict-mcp-config", "--disable-slash-commands", "--system-prompt", regole]
 
-    def _esegui(self, cmd: list[str], prompt: str, timeout: int, etichetta: str) -> tuple[dict, bool]:
-        """Avvia Claude Code e restituisce (risultato, consumi letti). Gli errori arrivano già in italiano semplice."""
+    # `--include-partial-messages`: Claude Code scrive il testo man mano che arriva. Se una versione vecchia non
+    # conosce l'opzione, la tolgo e da lì in poi lavoro come prima (risposta tutta insieme alla fine).
+    _parziali = True
+
+    def _flusso(self, cmd: list[str], prompt: str, timeout: int, cwd: str, ascolta) -> subprocess.CompletedProcess:
+        """Come subprocess.run, ma legge l'uscita riga per riga e passa ad `ascolta` il testo scritto finora
+        (stringa vuota finché Claude sta solo ragionando)."""
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             encoding="utf-8", errors="replace", cwd=cwd, env=_ambiente(cmd[0]), bufsize=1)
+        scaduto = threading.Event()
+
+        def ferma():
+            scaduto.set()
+            p.kill()
+
+        def scrivi():                      # in un filo a parte: un prompt lungo non deve bloccare la lettura
+            try:
+                p.stdin.write(prompt)
+                p.stdin.close()
+            except (OSError, ValueError):
+                pass
+
+        errori: list[str] = []
+        timer = threading.Timer(timeout, ferma)
+        fili = [threading.Thread(target=scrivi, daemon=True),
+                threading.Thread(target=lambda: errori.append(p.stderr.read() or ""), daemon=True)]
+        timer.daemon = True
+        timer.start()
+        for f in fili:
+            f.start()
+        righe, pezzi, ultimo, detto = [], [], 0.0, None
+
+        def di(gia):
+            testo = "".join(pezzi)
+            if testo != gia:
+                try:
+                    ascolta(testo)
+                except Exception:          # chi ascolta non deve mai far fallire la richiesta
+                    pass
+            return testo
+
+        try:
+            for riga in p.stdout:
+                if '"stream_event"' not in riga:
+                    righe.append(riga)
+                    continue
+                try:
+                    ev = json.loads(riga).get("event") or {}
+                except (ValueError, AttributeError):
+                    continue
+                delta = ev.get("delta") if isinstance(ev.get("delta"), dict) else {}
+                if ev.get("type") != "content_block_delta" or delta.get("type") not in ("text_delta", "thinking_delta"):
+                    continue
+                if delta["type"] == "text_delta":
+                    pezzi.append(str(delta.get("text") or ""))
+                adesso = time.monotonic()
+                if detto is None or (pezzi and not detto) or adesso - ultimo >= 0.25:   # non più di 4 volte al secondo
+                    ultimo, detto = adesso, di(detto)
+            if pezzi:
+                di(detto)                  # l'ultimo pezzo, se era arrivato troppo vicino al precedente
+            p.wait()
+        finally:
+            timer.cancel()
+            if p.poll() is None:
+                p.kill()
+            for f in fili:
+                f.join(3)
+            for canale in (p.stdout, p.stderr):
+                try:
+                    canale.close()
+                except OSError:
+                    pass
+        if scaduto.is_set():
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        return subprocess.CompletedProcess(cmd, p.returncode, "".join(righe), "".join(errori))
+
+    def _esegui(self, cmd: list[str], prompt: str, timeout: int, etichetta: str, ascolta=None) -> tuple[dict, bool]:
+        """Avvia Claude Code e restituisce (risultato, consumi letti). Gli errori arrivano già in italiano semplice.
+        Con `ascolta` il testo arriva anche man mano (vedi _flusso)."""
         log = registro()
         programma = cmd[0]
         inizio = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="aba_ia_") as cwd:
             try:
-                r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=cwd,
-                                   env=_ambiente(programma), timeout=timeout)
+                r = None
+                if ascolta and Claude._parziali:
+                    r = self._flusso([*cmd, "--include-partial-messages"], prompt, timeout, cwd, ascolta)
+                    if r.returncode and "include-partial-messages" in (r.stderr or "") and _risultato(r.stdout) is None:
+                        log.warning("Claude: questa versione di Claude Code non scrive il testo man mano: continuo senza")
+                        Claude._parziali, r = False, None
+                if r is None:
+                    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=cwd,
+                                       env=_ambiente(programma), timeout=timeout)
             except subprocess.TimeoutExpired:
                 log.error("Claude: %s interrotto dopo %d s senza risposta", etichetta, timeout)
                 raise _errore(self.nome, "tempo", f"nessuna risposta entro {timeout} secondi", minuti=max(1, timeout // 60))
@@ -379,10 +464,11 @@ class Claude:
         return d, letti
 
     def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "richiesta",
-               regole: str | None = None, modello: str = "", sforzo: str = "") -> str:
+               regole: str | None = None, modello: str = "", sforzo: str = "", ascolta=None) -> str:
         """`regole`: istruzioni fisse diverse da REGOLE (per esempio per la traduzione dei PDF).
         `modello`/`sforzo`: per un lavoro che chiede un modello preciso (per esempio Opus per la Divulgazione),
-        al posto di quello scelto nelle Impostazioni."""
+        al posto di quello scelto nelle Impostazioni.
+        `ascolta(testo)`: chiamata mentre la risposta arriva, con il testo scritto finora."""
         programma = self.eseguibile()
         log = registro()
         if not programma:
@@ -398,7 +484,7 @@ class Claude:
             cmd += ["--settings", json.dumps({"effortLevel": sforzo})]
         log.info("Claude: inizio %s (%d caratteri, modello %s, ragionamento %s, tempo massimo %d s, %s)", etichetta,
                  len(prompt), modello or "di Claude Code", sforzo or "di Claude Code", timeout, programma)
-        d, _ = self._esegui(cmd, prompt, timeout, etichetta)
+        d, _ = self._esegui(cmd, prompt, timeout, etichetta, ascolta)
         durata = d["_durata"]
         risposta = str(d.get("result") or "").strip()
         modelli = ", ".join(d.get("modelUsage") or {}) or "?"
@@ -465,10 +551,20 @@ class Simulato:
         return {"installato": True, "collegato": True, "dettaglio": "Motore di prova"}
 
     def chiedi(self, prompt: str, timeout: int = 300, pdf: Path | None = None, etichetta: str = "",
-               regole: str | None = None, modello: str = "", sforzo: str = "") -> str:
+               regole: str | None = None, modello: str = "", sforzo: str = "", ascolta=None) -> str:
+        risposta = self._risposta(prompt)
+        if ascolta:                         # come Claude vero: il testo arriva a pezzi
+            for i in range(1, 5):
+                ascolta(risposta[:len(risposta) * i // 4])
+        return risposta
+
+    def _risposta(self, prompt: str) -> str:
         time.sleep(float(os.environ.get("ABA_SIMULATO_ATTESA", "0.2")))
         if os.environ.get("ABA_SIMULATO_ERRORE"):
             raise _errore(self.nome, os.environ["ABA_SIMULATO_ERRORE"], "errore di prova")
+        if "FORMATO_DIVULGA_OPERAZIONI" in prompt:
+            import schede
+            return schede.risposta_di_prova(prompt)
         if "FORMATO_JSON_REPORT" in prompt:
             import re
             dois = re.findall(r"DOI: (\S+)", prompt)

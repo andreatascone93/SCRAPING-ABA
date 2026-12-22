@@ -37,3 +37,8 @@ modificabile. Quando Andrea riscrive a mano un testo di Claude nel banco, la cop
 `calendario_mese`, `prossimi`, `metti_in_calendario` (solo approvati), `sposta_data` (anche tra settimane),
 `togli_dal_calendario`. I dati restano nei file delle settimane (`AAAA-Wnn.json`); la vecchia pagina della
 settimana resta su `/divulgazione/settimana`.
+
+## Dal 22/12/2026
+
+«Nuovo contenuto» ha anche il percorso (obiettivo e struttura), gli argomenti da seguire e «Scrivo io»; le idee si
+chiamano «spunti». Il banco del post è descritto in `docs/banco.md`.

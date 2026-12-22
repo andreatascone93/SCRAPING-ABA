@@ -31,6 +31,9 @@ Bozze e cestino hanno la stessa forma delle settimane, così le funzioni esisten
 
 ## Banco del post
 
+> Dal 22/12/2026 il banco è stato rifatto: schede con id, operazioni, proposte di Claude da accettare. Vedi `docs/banco.md`.
+> Quello che segue descrive la prima versione.
+
 `/divulgazione/post/{settimana o bozze}/{id}`: slide grandi con i loro campi e, per ogni slide di testo,
 «Riscrivi questa» (`riscrivi_slide`, prompt `FORMATO_JSON_DIVULGA_SLIDE`, Opus alto), «Blocca» (campo
 `bloccata` della slide: `revisiona` e `rifai` la rimettono identica al suo posto), sposta, duplica, ai ritagli,

@@ -30,13 +30,15 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 import divulgazione as dv
 import impostazioni
 import libreria as lib
+import schede
+import strutture
 from divulgazione import BOZZE, CESTINO, NonSiPuo
 from motori import ErroreMotore
 
 GIORNI_CESTINO = 30
 MAX_RITAGLI = 200
 SETTIMANE_PROGRAMMA = 8
-STATI_BOZZE = {"idea": "Idea", "bozza": "Da rivedere", "approvato": "Approvato", "pubblicato": "Pubblicato"}
+STATI_BOZZE = {"idea": "Spunto", "bozza": "Da rivedere", "approvato": "Approvato", "pubblicato": "Pubblicato"}
 
 
 def _vuoto(sid: str) -> dict:
@@ -509,7 +511,8 @@ def usa_ritaglio(sid: str, pid: str, rid: str, dopo: int | None = None) -> dict:
     voce = next((x for x in ritagli() if x["id"] == rid), None)
     if not voce:
         raise NonSiPuo("Ritaglio non trovato")
-    nuova = dict(voce["slide"]) if voce.get("tipo") == "slide" else {"titolo": "", "testo": voce.get("testo", "")[:420]}
+    nuova = dict(voce["slide"]) if voce.get("tipo") == "slide" else {"titolo": "", "testo": voce.get("testo", "")}
+    nuova.pop("id", None)                  # nel post è una scheda nuova: prende un id suo
     if not dv.modificabile(sid):
         raise NonSiPuo("Post non trovato")
     with dv._blocco:
@@ -517,14 +520,15 @@ def usa_ritaglio(sid: str, pid: str, rid: str, dopo: int | None = None) -> dict:
         p = dv._trova(s, pid)
         if p.get("stato") in dv.VUOTI:
             raise NonSiPuo("Questo post non ha ancora le slide: fallo scrivere prima.")
-        if len(p.get("slide") or []) >= 8:
-            raise NonSiPuo("Il post ha già 8 slide di testo: togline una prima.")
+        if len(p.get("slide") or []) >= dv.MAX_SLIDE:
+            raise NonSiPuo(f"Il post ha già {dv.MAX_SLIDE} schede: togline una prima.")
         dv._versione(p, "Prima di inserire un ritaglio", "mano")
         pos = len(p["slide"]) if dopo is None else max(0, min(int(dopo) + 1, len(p["slide"])))
         p["slide"].insert(pos, dv._slide_pulita(nuova))
+        schede.assicura_id(p["slide"])
         p["modificato"] = dv._ora()
         dv._scrivi(s)
-    return {"post": pid, "posizione": pos}
+    return {"post": pid, "posizione": pos, "scheda": p["slide"][pos]["id"]}
 
 
 # --------------------------------------------------------------------------- #
@@ -561,7 +565,7 @@ def riscrivi_slide(sid: str, pid: str, indice: int, richiesta: str = "", avanzam
         raise NonSiPuo("Slide non trovata")
     if slide[indice].get("bloccata"):
         raise NonSiPuo("Questa slide è bloccata: sbloccala per farla riscrivere.")
-    richiesta = dv._pulisci(richiesta, 600)
+    richiesta = dv._pulisci(richiesta, 3000)
     motore = dv._motore()
     if avanzamento:
         avanzamento(0.2, f"{motore.nome} (Opus) riscrive la slide {indice + 2}…")
@@ -582,7 +586,7 @@ def riscrivi_slide(sid: str, pid: str, indice: int, richiesta: str = "", avanzam
         "caratteri), \"testo\": il testo della slide (al massimo 380 caratteri)}")
     dati = dv._chiedi(motore, prompt, 420, f"divulgazione · una slide · {(p.get('gancio') or '')[:40]}")
     testo = dv._rinumera(str(dati.get("testo") or ""), {i: i for i in range(1, n_fonti + 1)})   # rimandi inventati: via
-    nuova = dv._slide_pulita({"titolo": dati.get("titolo"), "testo": testo, "visivo": slide[indice].get("visivo")})
+    nuova = dv._slide_pulita({**slide[indice], "titolo": dati.get("titolo") or slide[indice].get("titolo"), "testo": testo})
     if not nuova["testo"]:
         raise ErroreMotore("altro", "Claude non ha riscritto la slide nel formato atteso: riprova.", str(dati)[:500])
     with dv._blocco:
@@ -624,6 +628,86 @@ def torna_a_versione(sid: str, pid: str, k: int) -> dict:
 # Pagine e API (incluse da server.py)
 # --------------------------------------------------------------------------- #
 
+# --------------------------------------------------------------------------- #
+# Spunti in costruzione: la bibliografia che si accumula su un argomento
+# --------------------------------------------------------------------------- #
+# Andrea (22/12): spunti da tenere «in fase di costruzione man mano che aggiungo bibliografia in merito a
+# quell'argomento». Un post può seguire uno o più argomenti (i tag della libreria, campo `segue`): quando in
+# libreria arriva un articolo con quel tag, il post lo propone; Andrea lo aggiunge alle fonti o dice che non serve.
+
+def _fonti_note(p: dict) -> tuple[set[str], set[str]]:
+    arts = [*(p.get("articoli") or []), p.get("articolo") or {}, *(p.get("fonti_scaletta") or [])]
+    return ({str(u) for u in [*(p.get("uids") or []), *(a.get("uid") for a in arts)] if u},
+            {str(a["doi"]).lower() for a in arts if a.get("doi")})
+
+
+def bibliografia_nuova(p: dict, massimo: int = 12) -> list[dict]:
+    """Gli articoli della libreria sugli argomenti che il post segue e che non sono ancora tra le sue fonti."""
+    if not p.get("segue"):
+        return []
+    uids, doi = _fonti_note(p)
+    visti = set(p.get("visti") or [])
+    trovati: dict[str, dict] = {}
+    for tag in p["segue"]:
+        try:
+            righe = lib.cerca_articoli(tags=[tag])
+        except Exception:
+            righe = []
+        for a in righe:
+            if a["uid"] in uids or a["uid"] in visti or (a.get("doi") or "").lower() in doi:
+                continue
+            v = trovati.setdefault(a["uid"], {
+                "uid": a["uid"], "titolo": a.get("title") or "Senza titolo", "argomenti": [],
+                "aggiunto": (a.get("imported_at") or "")[:10], "riassunto": bool(a.get("ha_riassunto")),
+                "breve": dv.citazione_breve({"autori": lib.nomi_autori(a.get("authors")), "anno": a.get("year"),
+                                             "rivista": a.get("journal") or ""})})
+            v["argomenti"].append(tag)
+    return sorted(trovati.values(), key=lambda v: v["aggiunto"], reverse=True)[:massimo]
+
+
+def segui(sid: str, pid: str, argomenti) -> dict:
+    import redazione
+    with dv._blocco:
+        s = dv.leggi(sid) if dv.modificabile(sid) else None
+        if not s:
+            raise NonSiPuo("Post non trovato")
+        p = dv._trova(s, pid)
+        p["segue"] = redazione._segue(argomenti)
+        dv._scrivi(s)
+    return {"segue": p["segue"], "nuovi": bibliografia_nuova(p)}
+
+
+def fonte(sid: str, pid: str, uid: str, aggiungi: bool = True) -> dict:
+    """Un articolo proposto entra tra le fonti del post (`aggiungi`) oppure non viene più proposto."""
+    a = lib.articolo(uid)
+    if not a:
+        raise NonSiPuo("Questo articolo non è più in libreria.")
+    with dv._blocco:
+        s = dv.leggi(sid) if dv.modificabile(sid) else None
+        if not s:
+            raise NonSiPuo("Post non trovato")
+        p = dv._trova(s, pid)
+        if not aggiungi:
+            p["visti"] = list(dict.fromkeys([*(p.get("visti") or []), uid]))[-200:]
+        elif uid not in _fonti_note(p)[0]:
+            p["uids"] = [*(p.get("uids") or []), uid][:dv.MAX_DEL_GRUPPO]
+            if p.get("stato") != "idea":       # post già con le schede: l'articolo diventa una fonte citabile, l'ultima
+                art = dv._articolo_da_libreria(a, "scelto")
+                if p.get("tipo") != "gruppo":      # aveva una fonte sola (o nessuna): diventa un post con più fonti
+                    prima = p.get("articolo") or {}
+                    p["articoli"] = [dict(prima)] if prima.get("titolo") and prima.get("fonte") != "gruppo" else []
+                    p["tipo"] = "gruppo"
+                    p["gruppo"] = {"tipo": "scelti", "valore": [], "nome": p.get("argomento") or p.get("gancio") or "Articoli scelti"}
+                p["articoli"] = [*(p.get("articoli") or []), art]
+                anni = [x["anno"] for x in p["articoli"] if x.get("anno")]
+                p["articolo"] = {"fonte": "gruppo", "uid": "", "doi": "", "titolo": p["gruppo"].get("nome") or "", "autori": [],
+                                 "anno": (f"{min(anni)}–{max(anni)}" if min(anni) != max(anni) else str(anni[0])) if anni else "",
+                                 "rivista": f"{len(p['articoli'])} studi"}
+        p["modificato"] = dv._ora()
+        dv._scrivi(s)
+    return {"post": _per_js(_per_pagina(json.loads(json.dumps(p)), sid))}
+
+
 def _titoli(uids: list[str]) -> list[dict]:
     out = []
     for u in uids or []:
@@ -635,16 +719,37 @@ def _titoli(uids: list[str]) -> list[dict]:
     return out
 
 
+def in_costruzione(p: dict) -> bool:
+    """Una bozza con schede ancora da scrivere (hanno solo la nota): è «in costruzione»."""
+    return p.get("stato") == "bozza" and any(not (x.get("testo") or "").strip() for x in p.get("slide") or [])
+
+
 def _per_pagina(p: dict, sid: str) -> dict:
     dv.arricchisci(p, sid)
     p["scelti"] = _titoli(p.get("uids") or [])
-    p["stato_nome"] = STATI_BOZZE.get(p.get("stato"), "Da scrivere")
+    p["stato_nome"] = "In costruzione" if in_costruzione(p) else STATI_BOZZE.get(p.get("stato"), "Da scrivere")
+    p["in_costruzione"] = in_costruzione(p)
+    p["nuovi"] = bibliografia_nuova(p)
     if p.get("da_settimana") and dv._valido(p["da_settimana"]):
         p["da_etichetta"] = dv.etichetta_settimana(p["da_settimana"])
     if p.get("cestinato_da"):
         p["da_etichetta"] = ("le bozze" if p["cestinato_da"] == BOZZE else
                              f"la settimana {dv.etichetta_settimana(p['cestinato_da'])}" if dv._valido(p["cestinato_da"]) else "")
     return p
+
+
+def _argomenti() -> list[str]:
+    """I tag della libreria, i più usati prima: gli argomenti che uno spunto può seguire."""
+    try:
+        import tag as tg
+        return [n for n, _ in sorted(tg.conteggi().items(), key=lambda x: (-x[1], x[0]))][:150]
+    except Exception:
+        return []
+
+
+def _catalogo_js() -> list[dict]:
+    """Disegni e simboli attivi, per sceglierli a vista dal banco."""
+    return [{"id": k, "tipo": dv.CATALOGO_VISIVI[k][0], "nome": dv.CATALOGO_VISIVI[k][1]} for k in dv.visivi_attivi()]
 
 
 def _per_js(p: dict) -> dict:
@@ -685,6 +790,8 @@ def crea_router(pagina, lavoro):
             return RedirectResponse("/divulgazione/bozze" if sid == BOZZE else f"/divulgazione?s={sid}", status_code=303)
         if p.get("stato") in ("da_scrivere", "da_scegliere"):
             return RedirectResponse(f"/divulgazione?s={sid}", status_code=303)
+        if schede.assicura_id(p.get("slide") or []):       # ogni scheda con il suo id, scritto una volta sola
+            p = schede.prepara_post(sid, pid)
         _per_pagina(p, sid)
         n = [x["id"] for x in s["post"]].index(pid)
         dove = "Nelle bozze" if sid == BOZZE else f"Settimana {dv.etichetta_settimana(sid)} · {p.get('quando') or 'fuori piano'}"
@@ -697,7 +804,23 @@ def crea_router(pagina, lavoro):
                       successivo=s["post"][n + 1]["id"] if n + 1 < len(s["post"]) else None,
                       versioni=list(enumerate(p.get("versioni") or []))[::-1],
                       dati_js={"sid": sid, "profilo": pref["profilo"], "post": _per_js(p), "giorni": dv.GIORNI,
-                               "visivi": dv.VISIVI})
+                               "visivi": dv.VISIVI, "max_schede": dv.MAX_SLIDE, "catalogo": _catalogo_js(),
+                               "percorsi": strutture.per_pagina(), "argomenti": _argomenti(), "layout": dv.LAYOUT})
+
+    @r.post("/api/banco/{sid}/{pid}/segui")
+    async def api_segui(request: Request, sid: str, pid: str):
+        try:
+            return segui(sid, pid, (await _corpo(request)).get("argomenti"))
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/banco/{sid}/{pid}/fonte")
+    async def api_fonte(request: Request, sid: str, pid: str):
+        d = await _corpo(request)
+        try:
+            return fonte(sid, pid, str(d.get("uid") or ""), d.get("aggiungi", True) is not False)
+        except NonSiPuo as e:
+            return errore(e)
 
     @r.get("/api/bozze/settimane")
     def api_settimane():

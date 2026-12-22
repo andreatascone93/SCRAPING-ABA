@@ -354,14 +354,27 @@ def simboli() -> list[str]:
     return [k for k, v in CATALOGO_VISIVI.items() if v[0] == "simbolo"]
 
 
-def _testo_slide(x, massimo: int = 480) -> str:
+# Fino al 21/12 il testo di una slide era tagliato a 480 caratteri in silenzio, anche quello scritto a mano da
+# Andrea («…Diversamente diremo che»). Ora il limite è solo una protezione: se il testo non sta nella slide lo
+# dice il banco, che lo vede dal disegno, e decide Andrea se accorciare o dividere la scheda.
+MAX_TESTO_SLIDE = 1500
+MAX_TITOLO_SLIDE = 140
+MAX_NOTA_SLIDE = 500
+ID_SCHEDA = re.compile(r"[a-z0-9]{4,10}")
+
+
+def _testo_slide(x, massimo: int = MAX_TESTO_SLIDE) -> str:
     """Il testo di una slide: spazi puliti ma con gli a capo, che servono agli elenchi con i simboli."""
     righe = [re.sub(r"[ \t]+", " ", r).strip() for r in str(x or "").splitlines()]
     return "\n".join(r for r in righe if r)[:massimo]
 
 
 def _slide_pulita(x: dict) -> dict:
-    out = {"titolo": _pulisci(x.get("titolo"), 80), "testo": _testo_slide(x.get("testo"))}
+    out = {"titolo": _pulisci(x.get("titolo"), MAX_TITOLO_SLIDE), "testo": _testo_slide(x.get("testo"))}
+    if ID_SCHEDA.fullmatch(str(x.get("id") or "")):      # l'id della scheda (schede.py): resta lo stesso per sempre
+        out["id"] = x["id"]
+    if str(x.get("nota") or "").strip():                 # cosa deve dire la scheda (la riga della scaletta)
+        out["nota"] = _pulisci(x["nota"], MAX_NOTA_SLIDE)
     if x.get("visivo") in VISIVI:
         out["visivo"] = x["visivo"]
     if x.get("simbolo") in simboli() and not (out.get("visivo") in simboli()):
@@ -413,13 +426,18 @@ def preferenze() -> dict:
     return {"profilo": str(s.get("divulgazione_profilo") or "").strip(),
             "pubblico": str(s.get("divulgazione_pubblico") or "").strip() or PUBBLICO_PREDEFINITO,
             "auto": bool(s.get("divulgazione_automatica", False)),
+            "modello": s.get("divulgazione_modello") if s.get("divulgazione_modello") in MODELLI else "opus",
             "piano": piano_pulito(s.get("divulgazione_piano")) or [dict(v) for v in PIANO_PREDEFINITO]}
 
 
 def salva_preferenze(d: dict) -> dict:
-    profilo = re.sub(r"[^\w.]", "", str(d.get("profilo") or "").strip().lstrip("@"))[:30]
-    valori = {"divulgazione_profilo": profilo, "divulgazione_pubblico": str(d.get("pubblico") or "").strip()[:200],
-              "divulgazione_automatica": bool(d.get("auto", False))}
+    valori = {}
+    if "profilo" in d or "pubblico" in d or "auto" in d or "piano" in d:   # chi salva solo il modello non tocca il resto
+        profilo = re.sub(r"[^\w.]", "", str(d.get("profilo") or "").strip().lstrip("@"))[:30]
+        valori = {"divulgazione_profilo": profilo, "divulgazione_pubblico": str(d.get("pubblico") or "").strip()[:200],
+                  "divulgazione_automatica": bool(d.get("auto", False))}
+    if d.get("modello") in MODELLI:
+        valori["divulgazione_modello"] = d["modello"]
     if "piano" in d:
         piano = piano_pulito(d["piano"])
         if not piano:
@@ -778,19 +796,42 @@ def candidati(oggi: date | None = None, escludi: set[str] | None = None) -> list
 # Claude: scelta e scrittura
 # --------------------------------------------------------------------------- #
 
+_motore_visto: dict = {}
+
+
 def _motore():
+    """Il motore collegato. Chiedere a Claude Code se è collegato costa un secondo o due: lo ricordo per dieci
+    minuti (se nel frattempo l'accesso scade, la richiesta fallisce comunque con il suo messaggio)."""
+    import time
+    if _motore_visto.get("m") is not None and time.monotonic() - _motore_visto.get("t", 0) < 600 \
+            and motori.os.environ.get("ABA_MOTORE_SIMULATO") != "1":
+        return _motore_visto["m"]
     m = motori.qualcuno_collegato()
     if not m:
+        _motore_visto.clear()
         raise ErroreMotore("non_collegato", "Claude non è collegato: collegalo dalle Impostazioni e riprova.")
+    _motore_visto.update(m=m, t=time.monotonic())
     return m
 
 
 def _json(risposta: str) -> dict:
-    m = re.search(r"\{.*\}", risposta or "", re.DOTALL)
-    if not m:
+    """L'oggetto JSON dentro la risposta di Claude, letto con tolleranza: recinti ```json, a capo veri dentro le
+    stringhe, virgole di troppo, testo prima o dopo. Il 22/12 due «Riscrivi questa» di fila erano fallite perché
+    la lettura era rigida. Se proprio non si legge, {}."""
+    testo = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", (risposta or "").strip())
+    inizio = testo.find("{")
+    if inizio < 0:
         return {}
-    try:
-        return json.loads(m.group(0))
+    candidati = [testo[inizio:testo.rfind("}") + 1], re.sub(r",\s*([}\]])", r"\1", testo[inizio:testo.rfind("}") + 1])]
+    for c in candidati:
+        try:
+            d = json.loads(c, strict=False)
+            return d if isinstance(d, dict) else {}
+        except ValueError:
+            pass
+    try:                               # testo dopo l'oggetto: prendo il primo oggetto completo
+        d, _ = json.JSONDecoder(strict=False).raw_decode(testo[inizio:])
+        return d if isinstance(d, dict) else {}
     except ValueError:
         return {}
 
@@ -858,10 +899,14 @@ def _pulisci(x, massimo: int) -> str:
 
 
 # Le slide di contenuto possono essere più di 8: la lunghezza segue il dossier (ricerca sulle strutture, 20/12).
-MAX_SLIDE = 14
+# Instagram accetta 20 immagini per carosello: copertina, chiusura e fonte ne prendono 3.
+MAX_SLIDE = 17
 # Il titolo della slide finale. «In pratica» per i post operativi; per quelli che spiegano un concetto Andrea lo
 # trova scorretto (20/12): lì la chiusura è una sintesi.
 CHIUSURE = ("In pratica", "In sintesi", "Da ricordare")
+
+
+MAX_GANCIO, MAX_SOTTOTITOLO, MAX_CHIUSURA = 120, 220, 420
 
 
 def titolo_chiusura(p: dict) -> str:
@@ -889,11 +934,40 @@ def formato_uscita(max_slide: int = 6) -> str:
 # Sonnet, giusto per riassunti e traduzioni). Scegliere gli articoli o un tema è un lavoro più semplice.
 MODELLO_SCRITTURA = ("opus", "high")
 MODELLO_SCELTA = ("opus", "medium")
+# Il modello si può cambiare in Divulgazione → Impostazioni. I nomi sono quelli che Claude Code capisce.
+MODELLI = {"opus": "Opus (consigliato)", "fable": "Fable (il più capace: più lento, consuma di più)",
+           "sonnet": "Sonnet (più veloce, meno accurato)"}
+
+
+def modello_scrittura() -> str:
+    m = str(impostazioni.leggi().get("divulgazione_modello") or "")
+    return m if m in MODELLI else MODELLO_SCRITTURA[0]
+
+
+def chiedi_testo(motore, prompt: str, timeout: int, etichetta: str, sforzo: str = "high", ascolta=None) -> str:
+    """Una richiesta di scrittura col modello scelto per la Divulgazione. Se quel modello questa versione di Claude
+    Code non lo conosce, ripiega su Opus invece di fallire. `ascolta(testo)`: il testo mentre arriva."""
+    modello = modello_scrittura()
+    extra = {"ascolta": ascolta} if ascolta else {}
+    try:
+        return motore.chiedi(prompt, timeout=timeout, etichetta=etichetta, modello=modello, sforzo=sforzo, **extra)
+    except ErroreMotore as e:
+        if modello == MODELLO_SCRITTURA[0] or e.tipo != "altro" or "model" not in f"{e} {e.dettaglio}".lower():
+            raise
+        motori.registro().warning("Divulgazione: il modello «%s» non è disponibile, ripiego su Opus", modello)
+        return motore.chiedi(prompt, timeout=timeout, etichetta=etichetta, modello=MODELLO_SCRITTURA[0], sforzo=sforzo, **extra)
 
 
 def _chiedi(motore, prompt: str, timeout: int, etichetta: str, scrittura: bool = True) -> dict:
-    modello, sforzo = MODELLO_SCRITTURA if scrittura else MODELLO_SCELTA
-    return _json(motore.chiedi(prompt, timeout=timeout, etichetta=etichetta, modello=modello, sforzo=sforzo))
+    if not scrittura:
+        return _json(motore.chiedi(prompt, timeout=timeout, etichetta=etichetta, modello=MODELLO_SCELTA[0], sforzo=MODELLO_SCELTA[1]))
+    dati = _json(chiedi_testo(motore, prompt, timeout, etichetta, MODELLO_SCRITTURA[1]))
+    if not dati:        # risposta che non si legge come JSON: una seconda richiesta, più esplicita, prima di arrendersi
+        motori.registro().warning("Divulgazione: %s, risposta non leggibile come JSON: riprovo una volta", etichetta)
+        dati = _json(chiedi_testo(motore, prompt + "\n\nATTENZIONE: la risposta deve essere SOLO l'oggetto JSON valido, "
+                                  "senza testo prima o dopo; dentro le stringhe le virgolette doppie vanno scritte \\\" e "
+                                  "gli a capo \\n.", timeout, etichetta + " · secondo tentativo", MODELLO_SCRITTURA[1]))
+    return dati
 
 
 def _indicazioni(testo: str) -> str:
@@ -941,8 +1015,8 @@ def _testo_post(dati: dict, motore) -> dict:
         if h and h.lower() not in {x.lower() for x in hashtag}:
             hashtag.append(h)
     return {"idea": _pulisci(dati.get("idea"), 300),
-            "gancio": _pulisci(dati["gancio"], 90), "sottotitolo": _pulisci(dati.get("sottotitolo"), 160),
-            "slide": slide, "in_pratica": _pulisci(dati.get("in_pratica"), 260),
+            "gancio": _pulisci(dati["gancio"], MAX_GANCIO), "sottotitolo": _pulisci(dati.get("sottotitolo"), MAX_SOTTOTITOLO),
+            "slide": slide, "in_pratica": _pulisci(dati.get("in_pratica"), MAX_CHIUSURA),
             **({"titolo_chiusura": dati["titolo_chiusura"]} if dati.get("titolo_chiusura") in CHIUSURE else {}),
             **{k: dati[k] for k in ("simbolo", "simbolo_pratica") if dati.get(k) in simboli()},
             "didascalia": str(dati.get("didascalia") or "").strip()[:2000], "hashtag": hashtag[:15],
@@ -1629,13 +1703,13 @@ def _rimetti_bloccate(vecchie: list[dict], nuove: list[dict]) -> list[dict]:
     out = [x for x in nuove if x.get("titolo") not in titoli]
     for i, x in ferme:
         out.insert(min(i, len(out)), x)
-    return out[:8]
+    return out[:MAX_SLIDE]
 
 
 def revisiona(sid: str, pid: str, richiesta: str, avanzamento=None) -> dict:
     """«Chiedi una modifica»: Claude corregge il post com'è adesso (con le modifiche di Andrea) seguendo la sua
     richiesta, senza riscriverlo da capo né rileggere le fonti."""
-    richiesta = _pulisci(richiesta, 800)
+    richiesta = _pulisci(richiesta, 6000)      # a 800 caratteri una scaletta lunga arrivava a Claude troncata
     if not richiesta:
         raise NonSiPuo("Scrivi cosa cambiare.")
     s = leggi(sid)
@@ -1660,8 +1734,9 @@ def revisiona(sid: str, pid: str, richiesta: str, avanzamento=None) -> dict:
            if n_fonti else "")
         + (" Le slide con \"bloccata\": true (numero " + ", ".join(map(str, bloccate)) + ") Andrea le ha già "
            "sistemate: restano identiche e al loro posto." if bloccate else "")
+        + " Le slide restano quante sono, salvo che la richiesta chieda di aggiungerne, toglierne o dividerle."
         + regole() + "\nFORMATO\nRispondi SOLO con il carosello completo, come oggetto JSON valido con questi campi: "
-        + formato_uscita(8))
+        + formato_uscita(MAX_SLIDE))
     dati = _chiedi(motore, prompt, 900, f"divulgazione · modifica · {(p.get('gancio') or '')[:50]}")
     mappa = {i: i for i in range(1, n_fonti + 1)}      # rimandi a fonti che non ci sono: tolti
     for sl in dati.get("slide") or []:
@@ -1796,18 +1871,27 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
                 p["argomento"] = _pulisci(d["argomento"], 120)
             if isinstance(d.get("uids"), list):
                 p["uids"] = [u for u in dict.fromkeys(str(x) for x in d["uids"]) if lib.articolo(u)][:MAX_DEL_GRUPPO]
-        for campo, massimo in (("gancio", 90), ("sottotitolo", 160), ("in_pratica", 260)):
+        for campo, massimo in (("gancio", MAX_GANCIO), ("sottotitolo", MAX_SOTTOTITOLO), ("in_pratica", MAX_CHIUSURA),
+                               ("idea", 300)):
             if campo in d:
                 p[campo] = _pulisci(d[campo], massimo)
+        for campo in ("obiettivo", "struttura"):          # il percorso scelto per il post (strutture.py)
+            if campo in d:
+                p[campo] = _pulisci(d[campo], 60)
         if "didascalia" in d:
             p["didascalia"] = str(d["didascalia"] or "").strip()[:2200]
         if "hashtag" in d:
             voci = d["hashtag"] if isinstance(d["hashtag"], list) else re.split(r"[\s,]+", str(d["hashtag"] or ""))
             p["hashtag"] = [h for h in (re.sub(r"[^\w]", "", str(x).lstrip("#")) for x in voci) if h][:30]
         if "slide" in d and isinstance(d["slide"], list):
-            slide = [_slide_pulita(x) for x in d["slide"] if isinstance(x, dict) and (x.get("titolo") or x.get("testo"))][:MAX_SLIDE]
+            # una scheda vuota resta se ha già il suo id: è appena stata aggiunta dal banco e si sta per scrivere
+            slide = [_slide_pulita(x) for x in d["slide"]
+                     if isinstance(x, dict) and (x.get("titolo") or x.get("testo") or x.get("nota")
+                                                 or ID_SCHEDA.fullmatch(str(x.get("id") or "")))][:MAX_SLIDE]
             if not slide:
-                raise NonSiPuo("Serve almeno una slide con del testo.")
+                raise NonSiPuo("Serve almeno una scheda con del testo.")
+            import schede
+            schede.assicura_id(slide)
             p["slide"] = slide
         if d.get("colore") in COLORI:
             p["colore"] = d["colore"]

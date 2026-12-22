@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}Stile e impostazioni · Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=22">
+<link rel="stylesheet" href="/static/divulgazione.css?v=23">
 <div class="pagina divulga impostazioni-dv">
   <div class="intestazione">
     <div class="titoli">
@@ -71,6 +71,16 @@
     <button class="btn piccolo primario" type="button" id="p-salva">{{ icon('spunta') }}Salva</button>
   </section>
 
+  <section class="riquadro st-blocco" id="modello">
+    <h2>Il modello che scrive</h2>
+    <div class="muto piccolo">Vale per tutta la Divulgazione: dossier, scaletta, carosello e le richieste nel banco del post. Nel banco scegli anche, richiesta per richiesta, se la risposta deve essere rapida o approfondita.</div>
+    <div class="d-pref-campi">
+      <label>Modello<select id="p-modello">{% for k, n in modelli.items() %}<option value="{{ k }}" {{ 'selected' if k == pref.modello }}>{{ n }}</option>{% endfor %}</select>
+        <small>Se questa versione di Claude Code non conosce il modello scelto, Postilla usa Opus e te lo scrive nel registro.</small></label>
+    </div>
+    <button class="btn piccolo primario" type="button" id="p-modello-salva">{{ icon('spunta') }}Salva</button>
+  </section>
+
   <section class="riquadro st-blocco">
     <h2>Slide del master</h2>
     {% if master.slide %}<div>Claude usa come riferimento <b>{{ master.slide }} slide</b> da {{ master.file }} file: per ogni post prende solo quelle vicine al tema, per definizioni e terminologia coerenti con il corso (non le cita come fonte).</div>
@@ -83,7 +93,7 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=3"></script>
+<script src="/static/carosello.js?v=4"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -98,6 +108,7 @@
   $("vi-tutti").onclick = () => caselle.forEach(x => { x.checked = true; });
   $("vi-nessuno").onclick = () => caselle.forEach(x => { x.checked = false; });
   $("p-salva").onclick = () => salva("/api/divulgazione/preferenze", { profilo: $("p-profilo").value, pubblico: $("p-pubblico").value }, "Salvato");
+  $("p-modello-salva").onclick = () => salva("/api/divulgazione/preferenze", { modello: $("p-modello").value }, "Modello salvato");
   $("p-master").onclick = () => salva("/api/divulgazione/master/apri", {}, "Si apre il Finder");
   const colori = ["lilla", "menta", "pesca", "cielo", "limone", "rosa"];
   window.Carosello.pronto.then(() => document.querySelectorAll("canvas[data-visivo]").forEach((cv, i) =>
