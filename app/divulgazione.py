@@ -1972,9 +1972,22 @@ def citazione(art: dict) -> str:
     return ". ".join(p.rstrip(".") for p in parti) + "."
 
 
+def cognome_citato(nome: str) -> str:
+    """Il cognome come si scrive in una citazione, con la sua particella minuscola: «F. degli Espinosa» è
+    «degli Espinosa», «R. van Houten» è «van Houten». (Per i nomi delle cartelle resta `libreria.cognome`.)"""
+    nome = str(nome or "").strip()
+    if "," in nome:                                   # «Rossi, Mario»
+        return nome.split(",")[0].strip()
+    parti = nome.split()
+    k = len(parti) - 1
+    while k > 0 and len(parti[k - 1]) <= 5 and parti[k - 1].isalpha() and parti[k - 1].islower():
+        k -= 1
+    return " ".join(parti[max(k, 0):])
+
+
 def citazione_breve(a: dict) -> str:
     autori = a.get("autori") or []
-    cognomi = [x.split()[-1] for x in autori if x.split()]
+    cognomi = [c for c in (cognome_citato(x) for x in autori) if c]
     chi = (cognomi[0] + (" et al." if len(cognomi) > 2 else f" e {cognomi[1]}" if len(cognomi) == 2 else "")) if cognomi else ""
     return ", ".join(x for x in (f"{chi} ({a['anno']})" if a.get("anno") else chi, a.get("rivista")) if x)
 
