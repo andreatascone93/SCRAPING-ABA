@@ -4,10 +4,17 @@ Si lancia con:  ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest tes
 """
 from __future__ import annotations
 
+import hashlib
+import io
+import json
+import math
+import re
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 from unittest import mock
 
@@ -33,6 +40,23 @@ def post(**altro) -> dict:
 
 def tipi(reel: dict) -> list[str]:
     return [s["tipo"] for s in reel["scene"]]
+
+
+def wav(secondi: float = 1.0, frequenza: int = 48000, canali: int = 2, bit: int = 16, nota: float = 440.0) -> bytes:
+    """Un WAV vero: una nota a metà volume (o il silenzio, con nota 0)."""
+    n = int(secondi * frequenza)
+    if nota:
+        campioni = [int(16000 * math.sin(2 * math.pi * nota * i / frequenza)) for i in range(n)]
+        dati = b"".join(struct.pack("<h", c) * canali for c in campioni) if bit == 16 else bytes(128 + c // 256 for c in campioni) * canali
+    else:
+        dati = b"\0" * (n * canali * bit // 8)
+    f = io.BytesIO()
+    with wave.open(f, "wb") as w:
+        w.setnchannels(canali)
+        w.setsampwidth(bit // 8)
+        w.setframerate(frequenza)
+        w.writeframes(dati)
+    return f.getvalue()
 
 
 class Pulizia(unittest.TestCase):
@@ -77,6 +101,66 @@ class Pulizia(unittest.TestCase):
             self.assertEqual(ricava.pulisci_reel({"scene": []})["ritmo"], 0.8)        # il ritmo scelto l'ultima volta
         with self.assertRaises(dv.NonSiPuo):
             ricava.pulisci_reel(["non", "un", "copione"])
+
+    def test_scritte_pagina_suoni(self):
+        with mock.patch.object(impostazioni, "leggi", lambda: {}):
+            r = ricava.pulisci_reel({"scene": [{"tipo": "testo", "titolo": "Uno", "scrittura": "macchina"},
+                                               {"tipo": "testo", "titolo": "Due", "scrittura": "a mano"}]})
+            self.assertEqual((r["scrittura"], r["pagina"], r["suoni"]), ("mista", True, True))     # un reel nuovo: tutto acceso
+            self.assertEqual([s.get("scrittura") for s in r["scene"]], ["macchina", None])         # la scena dice solo se fa diversamente
+            r = ricava.pulisci_reel({"scrittura": "calligrafia", "pagina": "si", "suoni": 0, "scene": []})
+            self.assertEqual((r["scrittura"], r["pagina"], r["suoni"]), ("mista", True, True))     # valori strani: quelli di base
+            r = ricava.pulisci_reel({"scrittura": "penna", "pagina": False, "suoni": False, "scene": []})
+            self.assertEqual((r["scrittura"], r["pagina"], r["suoni"]), ("penna", False, False))
+        # un reel nuovo riparte dalle ultime scelte; quelle che in memoria non si leggono tornano di base
+        with mock.patch.object(impostazioni, "leggi", lambda: {ricava.CHIAVE_RESA: {"scrittura": "macchina", "pagina": False, "suoni": "boh"}}):
+            self.assertEqual(ricava.resa_base(), {"scrittura": "macchina", "pagina": False, "suoni": True})
+            r = ricava.pulisci_reel({"suoni": False, "scene": []})
+            self.assertEqual((r["scrittura"], r["pagina"], r["suoni"]), ("macchina", False, False))
+        with mock.patch.object(impostazioni, "leggi", lambda: {ricava.CHIAVE_RESA: "rotto"}):
+            self.assertEqual(ricava.resa_base(), ricava.RESA_BASE)
+        self.assertEqual(set(ricava.RESA_BASE), {"scrittura", "pagina", "suoni"})
+        self.assertIn(ricava.RESA_BASE["scrittura"], ricava.SCRITTURE)
+        for x in ricava.SCRITTURE.values():
+            self.assertTrue(x["nome"] and x["cosa"])
+
+    def test_le_registrazioni_dei_suoni(self):
+        elenco = ricava.suoni_reel()
+        self.assertEqual(set(elenco), set(ricava.FAMIGLIE_SUONI))            # ogni famiglia che il motore chiama ha i suoi file
+        self.assertGreaterEqual(len(elenco["tasto"]), 10)                     # tanti tasti: due colpi vicini non sono mai uguali
+        peso = 0
+        for famiglia, indirizzi in elenco.items():
+            for u in indirizzi:
+                self.assertRegex(u, rf"^/static/suoni/{famiglia}-\d\d\.wav\?v=[0-9a-f]+$")
+                f = ricava.CARTELLA_SUONI / u.split("/")[-1].split("?")[0]
+                peso += f.stat().st_size
+                with wave.open(str(f)) as w:                                  # quello che il browser sa decodificare ovunque
+                    self.assertEqual((w.getnchannels(), w.getsampwidth(), w.getframerate()), (1, 2, 48000), f.name)
+                    self.assertGreater(w.getnframes(), 48000 // 20, f.name)
+        self.assertLess(peso, 4 * 1024 * 1024)                                # si scaricano tutte all'apertura della pagina
+        crediti = (ricava.CARTELLA_SUONI / "CREDITI.md").read_text(encoding="utf-8")
+        for pezzo in ("CC0", "BigSoundBank", "Joseph Sardin"):
+            self.assertIn(pezzo, crediti)
+        # il motore e il server parlano delle stesse famiglie e degli stessi modi di scrivere
+        motore = (Path(ricava.__file__).parent / "static" / "verticale.js").read_text(encoding="utf-8")
+        chiamate = set(re.findall(r'suona\([^,]+, "([a-z]+)"', motore)) | set(re.findall(r'\bs: "([a-z]+)"', motore))
+        self.assertTrue(chiamate, "nel motore non trovo più le chiamate ai suoni")
+        self.assertLessEqual(chiamate, set(ricava.FAMIGLIE_SUONI) | {"tic", "tac"}, chiamate)
+        modi = re.search(r"const SCRITTURE = \[([^\]]+)\]", motore)
+        self.assertEqual(set(re.findall(r'"([a-z]+)"', modi.group(1))), set(ricava.SCRITTURE))
+
+    def test_comando_di_ffmpeg_con_e_senza_suoni(self):
+        f = {"exe": "ffmpeg", "video": "libx264"}
+        muto = ricava._comando(f, Path("/tmp/x.mp4"))
+        self.assertIn("anullsrc=r=48000:cl=stereo", muto)
+        self.assertIn("-shortest", muto)
+        sonoro = ricava._comando(f, Path("/tmp/x.mp4"), Path("/tmp/suoni.wav"), 12.5)
+        self.assertEqual(sonoro[sonoro.index("-i", sonoro.index("-i") + 1) + 1], "/tmp/suoni.wav")   # il secondo ingresso
+        self.assertNotIn("-shortest", sonoro)
+        self.assertNotIn("anullsrc=r=48000:cl=stereo", sonoro)
+        self.assertEqual(sonoro[sonoro.index("-af") + 1], "apad")             # il silenzio in coda, se la traccia è più corta
+        self.assertEqual(sonoro[sonoro.index("-t") + 1], "12.500")            # e il taglio alla durata dei fotogrammi
+        self.assertEqual((muto[-1], sonoro[-1]), ("/tmp/x.mp4", "/tmp/x.mp4"))
 
     def test_storie_formati_lati_colori(self):
         st = ricava.pulisci_storie([{"formato": "scheda", "termine": "Rinforzo", "colore": "menta"},
@@ -184,6 +268,15 @@ class Pulizia(unittest.TestCase):
         self.assertNotEqual(ricava.impronta({**r, "pillola": "Altro"}), base)
         self.assertNotEqual(ricava.impronta({**r, "scene": [{**r["scene"][0], "titolo": "Due"}]}), base)
         self.assertNotEqual(ricava.impronta({**r, "scene": [{**r["scene"][0], "durata": 4}]}), base)
+        # come si scrive, se la pagina gira, se suona: sono cose che nel video si vedono e si sentono
+        tutte = {ricava.impronta({**r, "scrittura": k, "pagina": pg, "suoni": su}) for k in ricava.SCRITTURE for pg in (True, False) for su in (True, False)}
+        self.assertEqual(len(tutte), 16)
+        self.assertNotEqual(ricava.impronta({**r, "scene": [{**r["scene"][0], "scrittura": "penna"}]}), ricava.impronta(r))
+        # un video esportato prima del 22/12 (scritte intere, niente pagina, muto) resta buono per un copione messo così
+        vecchia = hashlib.sha1(json.dumps([r["scene"], r["ritmo"], r.get("pillola"), r.get("serie")], ensure_ascii=False,
+                                          sort_keys=True).encode("utf-8")).hexdigest()[:12]
+        self.assertEqual(ricava.impronta({**r, "scrittura": "intera", "pagina": False, "suoni": False}), vecchia)
+        self.assertNotEqual(ricava.impronta({**r, "scrittura": "mista", "pagina": True, "suoni": True}), vecchia)
 
     def test_prompt(self):
         p = post()
@@ -270,6 +363,33 @@ class Pagina(unittest.TestCase):
         banco = self.c.get(f"/divulgazione/post/{self.sid}/{self.pid}").text
         for pezzo in ("Ricava reel · 4 scene", "Ricava storie · 2"):
             self.assertTrue(pezzo in banco, pezzo)
+
+    def test_scritte_e_suoni_dalla_pagina_al_copione(self):
+        r = self.c.get(f"/divulgazione/post/{self.sid}/{self.pid}/reel").text
+        for pezzo in ("Scritte e suoni", 'id="v-scritture"', 'data-scrittura="mista"', 'data-scrittura="intera"', 'id="v-pagina"',
+                      'id="v-suoni"', "/static/suoni.js", "/static/suoni/tasto-01.wav?v="):
+            self.assertTrue(pezzo in r, pezzo)
+        audio = self.c.get("/static/suoni/tasto-01.wav")
+        self.assertEqual((audio.status_code, audio.content[:4], audio.content[8:12]), (200, b"RIFF", b"WAVE"))
+        self.assertIn("wav", audio.headers["content-type"])
+        # un copione salvato prima del 22/12 non dice come si scrive: la pagina lo riceve con le scelte di base
+        s = dv.leggi(self.sid)
+        dv._trova(s, self.pid)["reel"] = {"formato": "libero", "ritmo": 1.0, "scene": [{"id": "aaaa1111", "tipo": "testo", "titolo": "Di prima"}]}
+        dv._scrivi(s)
+        reel = self.stato()["reel"]
+        self.assertEqual((reel["scrittura"], reel["pagina"], reel["suoni"]), ("mista", True, True))
+        self.assertNotIn("scrittura", self.sul_post()["reel"])                     # sul post non cambia finché non lo si salva
+        # le scelte si salvano col copione, e il prossimo reel riparte da quelle
+        st = self.ok(self.c.post(self.base + "/reel/salva", json={"reel": {**reel, "scrittura": "penna", "pagina": False}}))
+        self.assertEqual((st["reel"]["scrittura"], st["reel"]["pagina"], st["reel"]["suoni"]), ("penna", False, True))
+        self.assertEqual(impostazioni.leggi()[ricava.CHIAVE_RESA], {"scrittura": "penna", "pagina": False, "suoni": True})
+        nuovo = self.ok(self.c.post(self.base + "/reel/scheletro", json={}))["reel"]
+        self.assertEqual((nuovo["scrittura"], nuovo["pagina"], nuovo["suoni"]), ("penna", False, True))
+        # la proposta di Claude, quando si usa, tiene le scelte del copione di adesso
+        self.ok(self.c.post(self.base + "/reel/salva", json={"reel": {**reel, "scrittura": "macchina", "pagina": True, "suoni": False}}))
+        self.fatto(self.c.post(self.base + "/reel/chiedi", json={}))
+        usato = self.ok(self.c.post(self.base + "/reel/proposta", json={"azione": "usa"}))["reel"]
+        self.assertEqual((usato["scrittura"], usato["pagina"], usato["suoni"]), ("macchina", True, False))
 
     def test_un_post_senza_testo_torna_al_banco(self):
         s = dv.leggi(self.sid)
@@ -518,6 +638,43 @@ class Pagina(unittest.TestCase):
         (dest / "reel.mp4").unlink()
         self.assertIsNone(self.stato()["video"])
         self.assertEqual(self.c.get(self.base + "/reel/video").status_code, 404)
+
+    def manda_audio(self, eid, dati):
+        return self.c.post(f"/api/ricava/video/{eid}/audio", files={"audio": ("suoni.wav", dati, "audio/wav")})
+
+    @unittest.skipUnless(ricava.ffmpeg(), "serve ffmpeg")
+    def test_video_con_la_traccia_dei_suoni(self):
+        self.ok(self.c.post(self.base + "/reel/salva", json={"reel": self.copione()}))
+        bianco, carta = self.fotogrammi()
+        self.no(self.manda_audio("nonce", wav()), "non c'è più")
+        eid = self.ok(self.c.post(self.base + "/reel/video/inizia"))["id"]
+        self.ok(self.manda_fotogrammi(eid, [bianco, carta], [45, 45]))             # tre secondi di video
+        # solo un WAV vero a 16 bit, a 44,1 o 48 kHz, non più lungo di un reel
+        for rotto in (b"", b"RIFF0000WAVEnon proprio", bianco, wav(bit=8), wav(frequenza=96000), wav(canali=3),
+                      wav(ricava.MAX_SECONDI + 2, 44100, 1, nota=0)):
+            self.no(self.manda_audio(eid, rotto), "Traccia dei suoni non valida")
+        self.assertFalse((ricava.ESPORTAZIONI[eid]["cartella"] / "suoni.wav").exists())
+        self.assertEqual(self.ok(self.manda_audio(eid, wav(1.0)))["secondi"], 1.0)  # più corta del video: il resto è silenzio
+        self.fatto(self.c.post(f"/api/ricava/video/{eid}/chiudi"))
+        video = self.stato()["video"]
+        self.assertEqual((video["suoni"], video["durata"], video["superato"]), (True, 3.0, False))
+        file = Path(video["cartella"]) / "reel.mp4"
+        detto = subprocess.run([ricava.ffmpeg()["exe"], "-hide_banner", "-i", str(file), "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"],
+                               capture_output=True, text=True, timeout=120).stderr
+        self.assertRegex(detto, r"Audio: aac.*48000 Hz, stereo")
+        durata = re.search(r"Duration: 00:00:(\d\d\.\d\d)", detto)
+        self.assertAlmostEqual(float(durata.group(1)), 3.0, delta=0.06)            # audio e video finiscono insieme
+        picco = float(re.search(r"max_volume: (-?[\d.]+) dB", detto).group(1))
+        self.assertTrue(-9 < picco < -3, detto[-400:])                             # la nota c'è, al suo volume (metà scala = −6 dB)
+        self.assertEqual(sorted(x.name for x in file.parent.iterdir()), ["reel-didascalia.txt", "reel.mp4"])   # il WAV non resta in giro
+        # la stessa esportazione senza traccia: il video esce muto, e lo dice
+        eid = self.ok(self.c.post(self.base + "/reel/video/inizia"))["id"]
+        self.ok(self.manda_fotogrammi(eid, [bianco], [30]))
+        self.fatto(self.c.post(f"/api/ricava/video/{eid}/chiudi"))
+        self.assertEqual(self.stato()["video"]["suoni"], False)
+        detto = subprocess.run([ricava.ffmpeg()["exe"], "-hide_banner", "-i", str(file), "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"],
+                               capture_output=True, text=True, timeout=120).stderr
+        self.assertLess(float(re.search(r"max_volume: (-?[\d.]+) dB", detto).group(1)), -80)
 
     @unittest.skipUnless(ricava.ffmpeg(), "serve ffmpeg")
     def test_fotogrammi_che_ffmpeg_non_legge(self):

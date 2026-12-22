@@ -36,6 +36,10 @@
 .v-ritmo-capi button { font: inherit; font-size: 12.5px; font-weight: 700; padding: 3px 10px; color: var(--inchiostro); background: #fff; cursor: pointer;
   border: var(--sottile) solid var(--inchiostro); border-radius: 99px; }
 .v-ritmo-capi button.acceso { background: var(--inchiostro); color: #fff; }
+.v-ritmo-capi button:disabled { opacity: .45; cursor: default; }
+.v-scritture { flex-wrap: wrap; gap: 6px; }
+#v-scrittura-cosa { line-height: 1.35; min-height: 2.7em; }
+.v-scrive { font: inherit; font-size: 13px; padding: 3px 6px; max-width: 190px; }
 .v-durata { font-size: 13.5px; white-space: nowrap; }
 .v-esito { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
 .v-esito:not(:has(> :not(.nascosto))) { display: none; }

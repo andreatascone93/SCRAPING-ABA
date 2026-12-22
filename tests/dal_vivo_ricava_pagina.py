@@ -8,7 +8,8 @@ La prima volta il motore va scaricato: `uv run --with playwright python -m playw
 
 Avvia una seconda Postilla su una porta libera (solo le pagine: niente report, niente sorveglianza delle cartelle,
 niente Finder che si apre, Claude simulato) e fa quello che si fa a mano: dal Banco «Ricava reel», lo scheletro dal post, l'anteprima, il ritmo,
-l'esportazione del video riguardato nella pagina, le storie con le loro immagini, la pagina alle misure dell'iPad.
+le scritte che si scrivono e i loro suoni, l'esportazione del video riguardato nella pagina, le storie con le loro immagini,
+la pagina alle misure dell'iPad. I suoni si provano a volume zero: dal computer non esce niente.
 Per ogni passo scrive che cosa ha visto; alla fine gli errori comparsi nella pagina. Le schermate restano in `--scatti`.
 
 Non è una prova automatica (il nome non comincia per `test`) e non fa richieste a Claude.
@@ -199,6 +200,60 @@ class Prove:
             note.append("l'anteprima non si muove")
         r["schermata"] = self.scatta("1-reel")
 
+    def ferma_anteprima(self) -> None:
+        if (self.page.get_attribute("#v-play", "aria-label") or "").startswith("Ferma"):
+            self.page.click("#v-play")
+
+    def suoni(self, r: dict, note: list[str]) -> None:
+        """Le registrazioni si caricano, l'anteprima suona al passo delle immagini, le scelte si salvano col copione."""
+        self.page.wait_for_function("() => window.Suoni && window.Suoni.pronto()", timeout=30000)
+        r["registrazioni"] = self.page.evaluate("() => window.Suoni.famiglie()")
+        if sum(r["registrazioni"].values()) < 30 or len(r["registrazioni"]) < 9:
+            note.append("non tutte le registrazioni dei suoni si sono caricate")
+        r["scelte"] = {k: (self.stato().get("reel") or {}).get(k) for k in ("scrittura", "pagina", "suoni")}
+        self.page.eval_on_selector("#v-tempo", """el => { el.value = "0"; el.dispatchEvent(new Event("input", {bubbles: true})); }""")
+        self.page.click("#v-play")
+        self.page.wait_for_timeout(2000)
+        r["anteprima"] = self.page.evaluate("""() => { const a = window.Suoni.orologio();
+            return {audio: a == null ? null : Math.round(a * 100) / 100, immagini: +document.querySelector("#v-tempo").value}; }""")
+        self.page.click("#v-play")
+        a = r["anteprima"]
+        if a["audio"] is None:
+            note.append("in questo browser i suoni dell'anteprima non partono (l'anteprima gira muta)")
+        elif abs(a["audio"] - a["immagini"]) > 0.15:
+            note.append("nell'anteprima suoni e immagini non vanno insieme")
+        # la traccia come la monta l'esportazione: quanti suoni, di che famiglie, quanto forte
+        r["traccia"] = self.page.evaluate("""async (u) => { const V = window.Verticale, S = window.Suoni;
+            const reel = (await (await fetch(u)).json()).reel, lista = V.suoni(reel, {}), per = {};
+            lista.forEach(q => { per[q.s] = (per[q.s] || 0) + 1; });
+            const tr = await S.traccia(lista, V.durata(reel));
+            return {suoni: lista.length, per_famiglia: per, montati: tr ? tr.suoni : 0, secondi: Math.round(V.durata(reel) * 10) / 10,
+                    picco_db: tr ? Math.round(200 * Math.log10(tr.picco)) / 10 : null, peso: tr ? tr.blob.size : 0}; }""",
+                                          f"/api/ricava/{SID}/{self.pid}")
+        t = r["traccia"]
+        if not t["suoni"] or t["montati"] != t["suoni"]:
+            note.append("la traccia audio non contiene tutti i suoni del reel")
+        elif t["picco_db"] is None or not -12 < t["picco_db"] <= -0.9:
+            note.append(f"il picco della traccia è fuori misura ({t['picco_db']} dB)")
+        # le scelte: un altro modo di scrivere cambia la durata e si salva; poi tutto torna com'era
+        prima = self.testo("#v-durata")
+        self.page.click('#v-scritture button[data-scrittura="intera"]')
+        self.page.wait_for_timeout(1500)
+        self.ferma_anteprima()
+        r["durata"] = {"macchina e matita": prima, "scritte intere": self.testo("#v-durata")}
+        salvata = (self.stato().get("reel") or {}).get("scrittura")
+        if salvata != "intera":
+            note.append(f"la scelta «Intere» non si è salvata (sul copione: {salvata})")
+        if prima == r["durata"]["scritte intere"]:
+            note.append("il modo di scrivere non cambia la durata")
+        self.page.click('#v-scritture button[data-scrittura="mista"]')
+        self.page.wait_for_timeout(1500)
+        self.ferma_anteprima()
+        self.page.eval_on_selector("#v-tempo", """el => { el.value = String((+el.max || 1) * 0.42);
+                                                           el.dispatchEvent(new Event("input", {bubbles: true})); }""")
+        self.page.wait_for_timeout(400)
+        r["schermata"] = self.scatta("1b-scritte-e-suoni")
+
     def ritmo(self, r: dict, note: list[str]) -> None:
         disteso = self.testo("#v-durata")
         self.page.click('.v-ritmo-capi button[data-ritmo="0.8"]')
@@ -231,13 +286,20 @@ class Prove:
             r["errore"] = "dopo cinque minuti il video non c'è: " + self.testo("#v-esporta-av")[:200]
             return
         self.page.wait_for_selector("#v-video:not(.nascosto)", timeout=20000)
-        r.update(sul_post={k: video.get(k) for k in ("file", "durata", "peso", "superato")}, riquadro=" ".join(self.testo("#v-video").split())[:260])
+        r.update(sul_post={k: video.get(k) for k in ("file", "durata", "peso", "superato", "suoni")}, riquadro=" ".join(self.testo("#v-video").split())[:260])
         file = Path(video["cartella"]) / "reel.mp4"
         if self.radice not in file.parents:
             note.append(f"il video è finito fuori dalla cartella provvisoria: {file}")
         letto = subprocess.run([ricava.ffmpeg()["exe"], "-hide_banner", "-i", str(file)], capture_output=True, text=True, timeout=60).stderr
         r["nel_file"] = [x.strip() for x in letto.splitlines() if re.search(r"Duration:|Stream #", x)]
         r["accanto"] = sorted(x.name for x in file.parent.iterdir())
+        sentito = subprocess.run([ricava.ffmpeg()["exe"], "-hide_banner", "-i", str(file), "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"],
+                                 capture_output=True, text=True, timeout=120).stderr
+        r["audio_nel_file"] = {k: float(v) for k, v in re.findall(r"(mean_volume|max_volume): (-?[\d.]+) dB", sentito)}
+        if not video.get("suoni"):
+            note.append("il video è uscito senza la traccia dei suoni")
+        elif not -12 < r["audio_nel_file"].get("max_volume", -99) <= -0.5:
+            note.append("la traccia dei suoni nel video è fuori misura (o muta)")
         riga = next((x for x in r["nel_file"] if "Video:" in x), "")
         note += [cosa for pezzo, cosa in (("h264", "il video non è H.264"), ("1080x1920", "non è 1080×1920"), ("30 fps", "non è a 30 al secondo"),
                                           ("yuv420p(tv, bt709", "i colori non sono dichiarati (tv, bt709)")) if pezzo not in riga]
@@ -245,10 +307,13 @@ class Prove:
         self.page.wait_for_timeout(3000)
         r["nella_pagina"] = self.page.evaluate("""() => { const v = document.querySelector("#v-video video");
             return v ? {misure: v.videoWidth + "×" + v.videoHeight, durata: Math.round(v.duration * 100) / 100,
-                        tempo: Math.round(v.currentTime * 100) / 100, pronto: v.readyState, errore: v.error ? v.error.code : null} : null; }""")
+                        tempo: Math.round(v.currentTime * 100) / 100, pronto: v.readyState, errore: v.error ? v.error.code : null,
+                        con_audio: !v.muted} : null; }""")
         visto = r["nella_pagina"] or {}
         if visto.get("errore") or not (visto.get("misure") or "").startswith("1080"):
             note.append("questo browser di prova non fa vedere il video nella pagina (il file è a posto se le righe sopra tornano)")
+        elif video.get("suoni") and not visto.get("con_audio"):
+            note.append("«Guarda il video» è partito senza audio: questo browser non lo lascia suonare dopo il tocco")
         self.page.eval_on_selector(".v-telefono", "el => { el.scrollTop = el.scrollHeight; }")
         self.page.wait_for_timeout(300)
         r["schermata"] = self.scatta("2-video")
@@ -350,6 +415,20 @@ def main() -> int:
                 # ogni prova parte da un browser nuovo, che non ricorda gli avvisi già visti: qui coprirebbero la pagina
                 contesto.add_init_script("""document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style");
                     s.textContent = "#notifiche{display:none!important}"; document.head.appendChild(s); });""")
+                # i suoni si provano davvero (l'orologio dell'audio gira, la traccia si monta), ma a volume zero:
+                # durante la prova dalle casse del computer non deve uscire niente
+                contesto.add_init_script("""(() => {
+                    const collega = AudioNode.prototype.connect;
+                    AudioNode.prototype.connect = function (dove, ...altro) {
+                      if (dove instanceof AudioDestinationNode && !(this.context instanceof OfflineAudioContext)) {
+                        const zero = this.context.createGain(); zero.gain.value = 0;
+                        collega.call(this, zero); return collega.call(zero, dove, ...altro);
+                      }
+                      return collega.call(this, dove, ...altro);
+                    };
+                    const parti = HTMLMediaElement.prototype.play;
+                    HTMLMediaElement.prototype.play = function () { this.volume = 0; return parti.call(this); };
+                  })();""")
                 page = contesto.new_page()
                 page.on("console", lambda m: errori.append("console: " + m.text[:300]) if m.type == "error" else None)
                 page.on("pageerror", lambda e: errori.append("errore nella pagina: " + str(e)[:400]))
@@ -359,6 +438,7 @@ def main() -> int:
                         "versione": browser.version, "schermate_in": str(scatti)})
                 p = Prove(page, base, scelto["id"], radice, scatti)
                 for nome, prova in (("dal Banco alla pagina", p.dal_banco), ("scheletro e anteprima", p.scheletro),
+                                    ("scritte e suoni", p.suoni),
                                     ("ritmo, durata a mano, Annulla", p.ritmo), ("esportazione del video", p.esporta),
                                     ("storie e loro immagini", p.storie), ("misure della finestra", p.misure)):
                     p.fai(nome, prova)

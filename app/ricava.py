@@ -9,11 +9,17 @@ Un reel è una lista di scene fatte di dati: un tipo (apertura, risposta, elenco
 non si scrivono: li calcola la regia di verticale.js dal testo (17 caratteri al secondo), con un «ritmo» unico per
 il reel e, se serve, la durata scelta a mano di una scena. Nei testi «[[parole]]» vuol dire: con l'evidenziatore.
 
+Dal 22/12/2026 le scritte si scrivono (battute a macchina o dalla matita), la pagina gira tra una scena e l'altra
+e ogni gesto ha il suo suono, registrato dal vero (static/suoni/, di pubblico dominio: vedi CREDITI.md lì dentro).
+Sono tre scelte del reel: «scrittura», «pagina», «suoni». La traccia audio la monta il browser (static/suoni.js)
+e arriva qui come WAV: ffmpeg la unisce ai fotogrammi.
+
 Niente parte da solo: reel e storie restano sul post finché Andrea non li esporta. Guida: docs/reel-e-storie.md
 """
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 import shutil
@@ -22,6 +28,7 @@ import tempfile
 import threading
 import time
 import uuid
+import wave
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
@@ -44,7 +51,21 @@ BILANCIO = 420                      # caratteri di testo di un reel da mezzo min
 FPS = 30
 MAX_SECONDI = 90                    # un reel più lungo qui non serve (Instagram arriva a 15 minuti)
 MAX_FOTOGRAMMA = 3 * 1024 * 1024
+MAX_AUDIO = 20 * 1024 * 1024         # 90 secondi di WAV stereo a 16 bit e 48 kHz sono 17 MB
 CHIAVE_RITMO = "divulgazione_ritmo_reel"
+CHIAVE_RESA = "divulgazione_resa_reel"
+
+# Come compaiono le scritte di un reel (verticale.js sa farle tutte; la chiave «penna» è la matita che scrive)
+SCRITTURE = {
+    "mista": {"nome": "Macchina e matita", "cosa": "I titoli si battono a macchina, lettera per lettera; il resto lo scrive la matita."},
+    "macchina": {"nome": "A macchina", "cosa": "Tutte le scritte si battono a macchina, lettera per lettera."},
+    "penna": {"nome": "A matita", "cosa": "Tutte le scritte le scrive la matita, da sinistra a destra."},
+    "intera": {"nome": "Intere", "cosa": "Le scritte entrano intere, come prima. Restano i suoni dell'evidenziatore, del conto e della pagina."},
+}
+RESA_BASE = {"scrittura": "mista", "pagina": True, "suoni": True}
+# Le registrazioni dei suoni: static/suoni/<famiglia>-NN.wav (quali famiglie esistono lo sa verticale.js)
+CARTELLA_SUONI = Path(__file__).resolve().parent / "static" / "suoni"
+FAMIGLIE_SUONI = ("tasto", "spazio", "campanello", "penna", "tratto", "evidenziatore", "pagina", "tic", "tac")
 
 # --------------------------------------------------------------------------- #
 # Lo schema: i tipi di scena e i formati delle storie, con i loro campi
@@ -252,6 +273,8 @@ def pulisci_scena(d, usati=()) -> dict | None:
     durata = _numero(d.get("durata"))
     if durata is not None and DURATA_MIN <= durata <= DURATA_MAX:
         out["durata"] = round(durata, 1)
+    if d.get("scrittura") in SCRITTURE:               # solo se questa scena fa diversamente dal resto del reel
+        out["scrittura"] = d["scrittura"]
     return out
 
 
@@ -265,6 +288,36 @@ def ritmo_base() -> float:
     return round(min(RITMO_MAX, max(RITMO_MIN, r)), 2) if r else RITMO_BASE
 
 
+def resa_base() -> dict:
+    """Come si vede e si sente un reel nuovo: le ultime scelte fatte (scritte, pagina che gira, suoni)."""
+    scelte = impostazioni.leggi().get(CHIAVE_RESA)
+    return resa_di(scelte if isinstance(scelte, dict) else {}, RESA_BASE)
+
+
+def resa_di(d: dict, base: dict | None = None) -> dict:
+    """Le tre scelte di resa di un copione; quelle che mancano (i copioni di prima del 22/12) prendono le ultime usate."""
+    base = base or resa_base()
+    return {"scrittura": d["scrittura"] if d.get("scrittura") in SCRITTURE else base["scrittura"],
+            "pagina": d["pagina"] if isinstance(d.get("pagina"), bool) else base["pagina"],
+            "suoni": d["suoni"] if isinstance(d.get("suoni"), bool) else base["suoni"]}
+
+
+def suoni_reel() -> dict:
+    """Le registrazioni che la pagina carica: { famiglia: [indirizzi] }. L'indirizzo cambia se cambia il file."""
+    out = {}
+    for famiglia in FAMIGLIE_SUONI:
+        voci = []
+        for f in sorted(CARTELLA_SUONI.glob(f"{famiglia}-[0-9][0-9].wav")):
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            voci.append(f"/static/suoni/{f.name}?v={st.st_size:x}{int(st.st_mtime) & 0xffff:x}")
+        if voci:
+            out[famiglia] = voci
+    return out
+
+
 def pulisci_reel(d) -> dict:
     if not isinstance(d, dict):
         raise NonSiPuo("Copione non valido")
@@ -276,7 +329,8 @@ def pulisci_reel(d) -> dict:
             usati.add(s["id"])
     ritmo = _numero(d.get("ritmo"))
     out = {"formato": d.get("formato") if d.get("formato") in FORMATI_REEL else "libero",
-           "ritmo": round(min(RITMO_MAX, max(RITMO_MIN, ritmo)), 2) if ritmo else ritmo_base(), "scene": scene}
+           "ritmo": round(min(RITMO_MAX, max(RITMO_MIN, ritmo)), 2) if ritmo else ritmo_base(), **resa_di(d),
+           "scene": scene}
     copertina = _numero(d.get("copertina"))
     if copertina is not None and 0 <= copertina <= MAX_SECONDI:
         out["copertina"] = round(copertina, 2)
@@ -468,8 +522,11 @@ GRUPPI_STORIA = {"nuovo": "Nuovo post", "richiamo": "Richiamo (domanda e rispost
 def impronta(reel: dict | None) -> str:
     """Cambia quando cambia quello che si vede nel video: serve a dire se il video salvato è ancora quello del copione."""
     r = reel or {}
-    visto = json.dumps([r.get("scene"), r.get("ritmo"), r.get("pillola"), r.get("serie")], ensure_ascii=False, sort_keys=True)
-    return hashlib.sha1(visto.encode("utf-8")).hexdigest()[:12]
+    visto = [r.get("scene"), r.get("ritmo"), r.get("pillola"), r.get("serie")]
+    resa = resa_di(r)
+    if resa != {"scrittura": "intera", "pagina": False, "suoni": False}:   # com'erano tutti i video di prima del 22/12
+        visto.append(resa)
+    return hashlib.sha1(json.dumps(visto, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
 
 def file_video(p: dict) -> Path | None:
@@ -491,7 +548,10 @@ def stato(p: dict) -> dict:
     video = p.get("reel_video") if file_video(p) else None
     if video:
         video = {**video, "superato": video.get("copione") != impronta(p.get("reel"))}
-    return {"reel": p.get("reel"), "proposta": p.get("reel_proposta"), "prima": bool(p.get("reel_prima")),
+    reel = p.get("reel")
+    if reel:                                          # un copione di prima del 22/12 non dice come si scrive e se suona
+        reel = {**reel, **resa_di(reel)}
+    return {"reel": reel, "proposta": p.get("reel_proposta"), "prima": bool(p.get("reel_prima")),
             "storie": p.get("storie") or [], "storie_proposta": p.get("storie_proposta"), "video": video}
 
 
@@ -510,8 +570,13 @@ def salva_reel(sid: str, pid: str, dati, tieni_prima: bool = False) -> dict:
         reel["modificato"] = dv._ora()
         p["reel"] = reel
         dv._scrivi(s)
+    nuove = {}
     if abs(reel["ritmo"] - ritmo_base()) > 0.001:   # il prossimo reel parte dal ritmo scelto per questo
-        impostazioni.salva({CHIAVE_RITMO: reel["ritmo"]})
+        nuove[CHIAVE_RITMO] = reel["ritmo"]
+    if resa_di(reel) != resa_base():                # e dalle stesse scelte per scritte, pagina e suoni
+        nuove[CHIAVE_RESA] = resa_di(reel)
+    if nuove:
+        impostazioni.salva(nuove)
     return stato(p)
 
 
@@ -779,7 +844,7 @@ def decidi_reel(sid: str, pid: str, azione: str, scena: str = "") -> dict:
                 p["reel_prima"] = p["reel"]
             vecchio = p.get("reel") or {}
             p["reel"] = pulisci_reel({"formato": prop.get("formato"), "ritmo": vecchio.get("ritmo"), "scene": prop["scene"],
-                                      **{k: vecchio[k] for k in ("pillola", "serie") if k in vecchio}})
+                                      **{k: vecchio[k] for k in ("pillola", "serie", "scrittura", "pagina", "suoni") if k in vecchio}})
             p["reel"]["modificato"] = dv._ora()
             p.pop("reel_proposta")
         elif azione in ("aggiungi", "scarta") and scena:
@@ -950,19 +1015,27 @@ def ffmpeg() -> dict:
     return {}
 
 
-def _comando(f: dict, uscita: Path) -> list[str]:
+def _comando(f: dict, uscita: Path, audio: Path | None = None, secondi: float = 0) -> list[str]:
+    """Il comando di ffmpeg. Con `audio` (il WAV dei suoni) la traccia audio è quella, allungata col silenzio o
+    tagliata a `secondi`, la durata esatta dei fotogrammi; senza, il video ha una traccia muta."""
     qualita = {"libx264": ["-preset", "medium", "-crf", "17", "-profile:v", "high"],
                "h264_videotoolbox": ["-b:v", "9M", "-profile:v", "high"],
                "libopenh264": ["-b:v", "9M"]}[f["video"]]
+    if audio:
+        sonoro = ["-i", str(audio)]
+        fine = ["-af", "apad", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-t", f"{secondi:.3f}"]
+    else:
+        sonoro = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]     # una traccia audio muta: alcuni lettori la vogliono
+        fine = ["-c:a", "aac", "-b:a", "128k", "-shortest"]
     return [f["exe"], "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-",
-            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",      # una traccia audio muta: alcuni lettori la vogliono
+            *sonoro,
             # i JPEG sono a gamma piena in BT.601: si portano a BT.709 e lo si scrive nel video (con ffmpeg recenti
             # conta l'etichetta messa dal filtro, con i vecchi quella delle opzioni: ci sono tutte e due)
             "-vf", "scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p,"
                    "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
             "-c:v", f["video"], *qualita, "-r", str(FPS),
             "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
-            "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", str(uscita)]
+            *fine, "-movflags", "+faststart", str(uscita)]
 
 
 ESPORTAZIONI: dict[str, dict] = {}
@@ -1011,8 +1084,29 @@ def aggiungi_fotogrammi(eid: str, immagini: list[bytes], ripeti: list[int]) -> d
         return {"fotogrammi": sum(e["ripeti"])}
 
 
+def aggiungi_audio(eid: str, dati: bytes) -> dict:
+    """La traccia dei suoni, montata dal browser: un WAV a 16 bit. Arriva prima di chiudere l'esportazione."""
+    with _blocco_esporta:
+        e = ESPORTAZIONI.get(eid)
+        if not e or e.get("monta"):
+            raise NonSiPuo("Questa esportazione non c'è più: va ricominciata.")
+        if not dati or len(dati) > MAX_AUDIO or dati[:4] != b"RIFF" or dati[8:12] != b"WAVE":
+            raise NonSiPuo("Traccia dei suoni non valida")
+        try:
+            with wave.open(io.BytesIO(dati)) as w:
+                canali, bit, frequenza, campioni = w.getnchannels(), w.getsampwidth() * 8, w.getframerate(), w.getnframes()
+        except Exception:                            # un file rotto fa inciampare il lettore in tanti modi diversi
+            raise NonSiPuo("Traccia dei suoni non valida") from None
+        if canali not in (1, 2) or bit != 16 or frequenza not in (44100, 48000) or not 0 < campioni <= frequenza * (MAX_SECONDI + 1):
+            raise NonSiPuo("Traccia dei suoni non valida")
+        (e["cartella"] / "suoni.wav").write_bytes(dati)
+        e["audio"] = True
+        return {"secondi": round(campioni / frequenza, 2)}
+
+
 def monta_video(eid: str, copertina: bytes | None = None, avanzamento=None) -> dict:
-    """Monta i fotogrammi in un MP4 (H.264, 30 al secondo, audio muto) nella cartella Divulgazione del post."""
+    """Monta i fotogrammi in un MP4 (H.264, 30 al secondo) nella cartella Divulgazione del post, con la traccia
+    dei suoni se il browser l'ha mandata (altrimenti l'audio è muto)."""
     with _blocco_esporta:
         e = ESPORTAZIONI.get(eid)
         if not e or e.get("monta") or not e["ripeti"]:
@@ -1024,8 +1118,10 @@ def monta_video(eid: str, copertina: bytes | None = None, avanzamento=None) -> d
         dest.mkdir(parents=True, exist_ok=True)
         provvisorio, finale = dest / "reel-in-corso.mp4", dest / "reel.mp4"
         totale = sum(e["ripeti"])
+        audio = e["cartella"] / "suoni.wav" if e.get("audio") else None
         with tempfile.TemporaryFile() as errori:
-            proc = subprocess.Popen(_comando(f, provvisorio), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errori)
+            proc = subprocess.Popen(_comando(f, provvisorio, audio, totale / FPS), stdin=subprocess.PIPE,
+                                    stdout=subprocess.DEVNULL, stderr=errori)
             fatti = 0
             try:
                 try:
@@ -1060,7 +1156,7 @@ def monta_video(eid: str, copertina: bytes | None = None, avanzamento=None) -> d
             s, p = _post(sid, pid)
             (dest / "reel-didascalia.txt").write_text(dv.testo_da_copiare(p) + "\n", encoding="utf-8")
             video = {"file": finale.name, "il": dv._ora(), "durata": round(totale / FPS, 1), "peso": finale.stat().st_size,
-                     "copione": e["copione"], "cartella": str(dest)}
+                     "copione": e["copione"], "cartella": str(dest), "suoni": bool(audio)}
             p["reel_video"] = video
             dv._scrivi(s)
         if avanzamento:
@@ -1130,6 +1226,7 @@ def crea_router(pagina, lavoro, solo_mac):
                                "tipi": TIPI_SCENA, "formati": FORMATI_REEL, "formati_storia": FORMATI_STORIA,
                                "gruppi_storia": GRUPPI_STORIA, "modelli_storie": modelli_storie(p, sid),
                                "testata": testata(p), "consigliato": consigliato(p), "ritmo": ritmo_base(),
+                               "resa": resa_base(), "scritture": SCRITTURE, "suoni": suoni_reel(),
                                "chiusura": {"titolo": CHIUSURA_REEL, "fonti": fonti_corte(p)},
                                "limiti": {"scene": MAX_SCENE, "storie": MAX_STORIE, "ritmo": [RITMO_MIN, RITMO_MAX],
                                           "durata": [DURATA_MIN, DURATA_MAX], "bilancio": BILANCIO, "fps": FPS,
@@ -1228,6 +1325,13 @@ def crea_router(pagina, lavoro, solo_mac):
         except (ValueError, TypeError):
             return errore(NonSiPuo("Fotogrammi non validi"))
         return con_errori(lambda: aggiungi_fotogrammi(eid, dati, ripeti))
+
+    @r.post("/api/ricava/video/{eid}/audio")
+    async def api_audio(request: Request, eid: str):
+        async with request.form() as form:
+            a = form.get("audio")
+            dati = await a.read() if hasattr(a, "read") else b""
+        return con_errori(lambda: aggiungi_audio(eid, dati))
 
     @r.post("/api/ricava/video/{eid}/chiudi")
     async def api_chiudi_video(request: Request, eid: str):

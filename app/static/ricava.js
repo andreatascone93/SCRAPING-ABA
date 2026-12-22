@@ -1,9 +1,10 @@
 // Divulgazione · Reel e storie ricavati da un post: anteprima che si muove, copione a scene, storie, esportazione.
-// Il disegno è in verticale.js (window.Verticale); i tipi di scena e i loro campi arrivano dal server (app/ricava.py),
-// così i moduli qui sotto si costruiscono da soli. Niente parte da solo: tutto resta sul post finché non si esporta.
+// Il disegno è in verticale.js (window.Verticale), i suoni in suoni.js (window.Suoni); i tipi di scena e i loro campi
+// arrivano dal server (app/ricava.py), così i moduli qui sotto si costruiscono da soli. Niente parte da solo: tutto
+// resta sul post finché non si esporta.
 (() => {
-const D = window.DIVULGA, V = window.Verticale, p = D.post;
-if (!D || !V || !p) return;
+const D = window.DIVULGA, V = window.Verticale, S = window.Suoni, p = D.post;
+if (!D || !V || !S || !p) return;
 const base = `/api/ricava/${D.sid}/${p.id}`;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const copiaDi = x => JSON.parse(JSON.stringify(x));
@@ -40,7 +41,9 @@ function alta(ta) { ta.style.height = "auto"; ta.style.height = (ta.scrollHeight
 // Il contesto del disegno: colore e testata vengono dal post, la testata si può riscrivere nel reel
 const contesto = r => ({ colore: p.colore, post: p,
   pillola: r && r.pillola != null ? r.pillola : D.testata.pillola, serie: r && r.serie != null ? r.serie : D.testata.serie });
-const comeReel = pr => ({ formato: pr.formato, ritmo: (reel || {}).ritmo || D.ritmo, scene: pr.scene });
+const RESA = ["scrittura", "pagina", "suoni"];                 // come si vede e si sente il reel: vale per tutto il copione
+const resaDi = r => Object.fromEntries(RESA.map(k => [k, r && r[k] != null ? r[k] : D.resa[k]]));
+const comeReel = pr => ({ formato: pr.formato, ritmo: (reel || {}).ritmo || D.ritmo, ...resaDi(reel), scene: pr.scene });
 const inScena = () => (inVista === "proposta" && proposta ? comeReel(proposta) : reel);
 const nomeScena = s => (D.tipi[s.tipo] || {}).nome || s.tipo;
 // La frase che fa riconoscere una scena in un elenco
@@ -122,9 +125,17 @@ function passo(ora) {
   if (!gira) return;
   const d = V.durata(inScena() || { scene: [] });
   t += Math.min(.1, (ora - ultimo) / 1000); ultimo = ora;
-  if (t >= d) t = 0;                                   // ricomincia da capo, come fa Instagram
+  const audio = S.orologio();                          // se i suoni stanno andando, le immagini restano al loro passo
+  if (audio != null) t = Math.abs(audio - t) > .05 ? audio : t + (audio - t) * .1;
+  if (t >= d) { t = 0; suonaDaQui(); }                 // ricomincia da capo, come fa Instagram
   disegna();
   requestAnimationFrame(passo);
+}
+// I suoni dell'anteprima, dal punto in cui è il reel (solo dentro un tocco: il browser altrimenti li tiene fermi)
+function suonaDaQui() {
+  const r = inScena();
+  if (!r || r.suoni === false || !S.pronto()) return S.ferma();
+  S.suona(V.suoni(r, contesto(r)), () => t);
 }
 function segnaPlay() {
   $("#v-play").innerHTML = gira ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>'
@@ -135,9 +146,16 @@ function avvia() {
   const r = inScena();
   if (!r || !r.scene.length || gira) return;
   if (t >= V.durata(r) - .05) t = 0;
-  gira = true; ultimo = performance.now(); segnaPlay(); requestAnimationFrame(passo);
+  gira = true; ultimo = performance.now(); segnaPlay(); suonaDaQui(); requestAnimationFrame(passo);
 }
-function ferma() { gira = false; segnaPlay(); }
+function ferma() { gira = false; S.ferma(); segnaPlay(); }
+// Fa rivedere (e risentire) la scena in cui è l'anteprima, dall'inizio; «coda» parte poco prima della sua fine
+function rivedi(coda) {
+  const r = inScena();
+  if (!r || !r.scene.length) return;
+  const q = V.tempi(r).scene[V.scenaA(r, t)];
+  ferma(); t = coda ? Math.max(q.inizio, q.inizio + q.d - q.m.uscita - 1.2) : q.inizio + .001; avvia();
+}
 // Il momento di una scena in cui tutto è scritto e fermo: è quello che si guarda mentre la si corregge
 function fermoDi(r, i) { const q = V.tempi(r).scene[i]; return q ? q.inizio + Math.max(0, q.d - q.m.uscita - .02) : 0; }
 function fermoSu(id) {
@@ -271,6 +289,10 @@ function schedaScena(s, i) {
     segnaDurata();
     cambiato(s.id);
   });
+  const scrive = h("select", { class: "v-scrive", "aria-label": "Come compaiono le scritte di questa scena" },
+    h("option", { value: "", text: "come nel resto del reel" }), Object.entries(D.scritture).map(([k, x]) => h("option", { value: k, text: x.nome.toLowerCase() })));
+  scrive.value = s.scrittura || "";
+  scrive.addEventListener("change", () => { ricorda(); metti(s, "scrittura", scrive.value); salva("reel"); aggiornaTempi(); mostra("mio"); t = V.tempi(reel).scene[i].inizio + .001; ferma(); avvia(); });
   const sposta = d => { const j = i + d; if (j < 0 || j >= reel.scene.length) return; ricorda(); reel.scene.splice(j, 0, reel.scene.splice(i, 1)[0]); disegnaScene(); cambiato(s.id); };
   const suCambio = struttura => cambiato(s.id, struttura);
   return h("article", { class: "v-scena", "data-id": s.id },
@@ -287,6 +309,7 @@ function schedaScena(s, i) {
     h("footer", {},
       h("label", { class: "v-durata-scena" }, h("span", { text: "Durata" }), sec, h("span", { text: "secondi" })),
       h("span", { class: "v-calcolata muto piccolo" + (s.durata ? " nascosto" : ""), text: "calcolata dal testo: si può scrivere a mano" }), auto,
+      h("label", { class: "v-durata-scena v-scrive-scena" }, h("span", { text: "Scritte" }), scrive),
       h("span", { class: "v-avviso nascosto", text: "Il testo non entra nella pagina: va accorciato." })));
 }
 function disegnaScene() {
@@ -302,7 +325,7 @@ function disegnaScene() {
 let giroTempi = null;
 function cambiato(id, struttura) {
   salva("reel");
-  if (id) fermoSu(id); else disegna();
+  if (id) fermoSu(id); else { disegna(); if (gira) suonaDaQui(); }      // i tempi sono cambiati: i suoni ripartono da qui
   clearTimeout(giroTempi);
   if (struttura === false) giroTempi = setTimeout(aggiornaTempi, 150);       // mentre si scrive: un attimo dopo
   else aggiornaTempi();
@@ -316,6 +339,11 @@ function aggiornaTempi() {
   $("#v-ritmo").value = (reel || {}).ritmo || D.ritmo;
   $("#v-ritmo-dice").textContent = NOMI_RITMO.find(x => +$("#v-ritmo").value < x[0])[1];
   $$(".v-ritmo-capi button").forEach(b => b.classList.toggle("acceso", Math.abs(+b.dataset.ritmo - +$("#v-ritmo").value) < .001));
+  const resa = resaDi(reel);
+  $$("#v-scritture button").forEach(b => { b.disabled = !pieno; b.classList.toggle("acceso", b.dataset.scrittura === resa.scrittura); });
+  $("#v-scrittura-cosa").textContent = (D.scritture[resa.scrittura] || {}).cosa || "";
+  $("#v-pagina").checked = !!resa.pagina; $("#v-suoni").checked = resa.suoni !== false;
+  $("#v-pagina").disabled = $("#v-suoni").disabled = !pieno;
   if (!pieno) { el.textContent = ""; note.replaceChildren(); $("#v-copertina-dice").textContent = ""; $("#v-copertina-auto").classList.add("nascosto"); return disegna(); }
   const tm = V.tempi(reel), esiti = V.controlla(reel, contesto(reel));
   $$("#v-scene .v-scena").forEach((sc, i) => {
@@ -373,9 +401,9 @@ async function scheletro() {
     await manda();
     const r = await api(base + "/reel/scheletro", { formato: $("#v-formato").value });
     ricorda();
-    const ritmo = (reel || {}).ritmo;
+    const ritmo = (reel || {}).ritmo, resa = reel ? resaDi(reel) : {};
     sporco.prima = !!(reel && reel.scene.length);
-    reel = r.reel; if (ritmo) reel.ritmo = ritmo;
+    reel = { ...r.reel, ...resa }; if (ritmo) reel.ritmo = ritmo;
     mostra("mio"); t = 0; tuttoIlReel(); salva("reel");
     toast("Scheletro pronto: sono le frasi del carosello, da accorciare scena per scena.", 5000);
   } catch (e) { toast(e.message, 6000); }
@@ -449,6 +477,14 @@ async function esportaVideo() {
     const copione = copiaDi(reel), o = contesto(copione), fps = LIM.fps, tm = V.tempi(copione), n = Math.ceil(tm.durata * fps);
     if (tm.durata > LIM.secondi) throw new Error(`Il reel dura più di ${LIM.secondi} secondi: va accorciato prima di esportarlo.`);
     ferma(); mostra("mio");
+    let audio = null;                                  // la traccia dei suoni, montata qui e unita al video dal server
+    const lista = copione.suoni === false ? [] : V.suoni(copione, o);
+    if (lista.length) {
+      barraAv(box, .01, "Preparo i suoni…", true); await pausa();
+      await S.carica(D.suoni);
+      audio = await S.traccia(lista, tm.durata).catch(() => null);
+      if (!audio) toast("I suoni non si sono caricati: questo video esce muto.", 6000);
+    }
     const { id } = await api(base + "/reel/video/inizia", {});
     let lotto = [], peso = 0, corrente = null, firma = null;
     const spedisci = async () => {
@@ -470,6 +506,7 @@ async function esportaVideo() {
       if (i % 6 === 0) { barraAv(box, .75 * i / n, `Disegno il video: secondo ${Math.floor(i / fps) + 1} di ${Math.ceil(tm.durata)}`, true); await pausa(); }
     }
     lotto.push(corrente); await spedisci();
+    if (audio) { const fa = new FormData(); fa.append("audio", audio.blob, "suoni.wav"); await api(`/api/ricava/video/${id}/audio`, fa); }
     V.disegnaReel(V.piena(), copione, copertinaDi(copione), o, 1);
     const fd = new FormData(); fd.append("copertina", await jpeg(V.piena()), "copertina.jpg");
     const { lavoro } = await api(`/api/ricava/video/${id}/chiudi`, fd);
@@ -500,14 +537,17 @@ function aggiornaVideo() {
   const src = `${base}/reel/video?v=${encodeURIComponent(video.il)}`, guarda = h("div", { class: "v-guarda nascosto" });
   const puoCondividere = !!navigator.canShare && !window.__sulMac;
   riempi(box,
-    h("div", {}, h("b", { text: "Video salvato" }), ` il ${video.il.slice(8, 10)}/${video.il.slice(5, 7)} alle ${video.il.slice(11, 16)} · ${secondi(video.durata)} · ${peso}`),
+    h("div", {}, h("b", { text: "Video salvato" }), ` il ${video.il.slice(8, 10)}/${video.il.slice(5, 7)} alle ${video.il.slice(11, 16)} · ${secondi(video.durata)} · ${peso} · ${video.suoni ? "con i suoni" : "muto"}`),
     video.superato ? h("div", { class: "v-nota", text: "Il copione è cambiato dopo questa esportazione: per il video aggiornato va esportato di nuovo." }) : null,
     h("div", { class: "k-tasti" },
       h("button", { type: "button", class: "btn piccolo", text: "Guarda il video", onclick: () => {
         if (guarda.classList.toggle("nascosto")) return guarda.replaceChildren();
         const v = h("video", { src, controls: true, playsinline: true, loop: true });
-        v.muted = true; v.autoplay = true;          // muto per davvero (l'attributo da solo non basta), così parte anche su Safari
         guarda.replaceChildren(v);
+        ferma();
+        // con i suoni parte dentro questo tocco; se il browser non vuole (o il video è muto) parte senza audio
+        const muto = () => { v.muted = true; v.play().catch(() => {}); };
+        if (video.suoni) v.play().catch(muto); else muto();
       } }),
       window.__sulMac ? h("button", { type: "button", class: "btn piccolo", text: "Apri la cartella", onclick: async () => { try { await api(base + "/apri", { cosa: "video" }); } catch (e) { toast(e.message, 5000); } } }) : null,
       puoCondividere ? h("button", { type: "button", class: "btn piccolo primario", text: "Condividi (Instagram, Foto…)", onclick: async ev => {
@@ -671,6 +711,10 @@ function collega() {
     cambiato();
   });
   $$(".v-ritmo-capi button").forEach(b => b.addEventListener("click", () => { if (!reel) return; ricorda(); reel.ritmo = +b.dataset.ritmo; cambiato(); }));
+  // Scritte, pagina e suoni: dopo la scelta la scena in corso riparte, così si vede e si sente subito che cosa cambia
+  $$("#v-scritture button").forEach(b => b.addEventListener("click", () => { if (!reel) return; ricorda(); mostra("mio"); reel.scrittura = b.dataset.scrittura; cambiato(); rivedi(); }));
+  $("#v-pagina").addEventListener("change", ev => { if (!reel) return; ricorda(); mostra("mio"); reel.pagina = ev.target.checked; cambiato(); rivedi(true); });
+  $("#v-suoni").addEventListener("change", ev => { if (!reel) return; ricorda(); mostra("mio"); reel.suoni = ev.target.checked; cambiato(); if (reel.suoni) rivedi(); else S.ferma(); });
   $("#v-copertina").addEventListener("click", () => { if (!reel) return; ricorda(); mostra("mio"); reel.copertina = Math.round(t * 100) / 100; cambiato(); toast("Copertina: questo fotogramma.", 2500); });
   $("#v-copertina-vai").addEventListener("click", () => { if (!reel) return; ferma(); mostra("mio"); t = copertinaDi(reel); disegna(); });
   $("#v-copertina-auto").addEventListener("click", () => { if (!reel) return; ricorda(); delete reel.copertina; cambiato(); });
@@ -680,7 +724,7 @@ function collega() {
   $("#v-chiedi").addEventListener("click", chiedi);
   $("#v-vuoto").addEventListener("click", () => {
     ricorda();
-    reel = { formato: "libero", ritmo: D.ritmo, scene: [{ id: nuovoId(), tipo: "apertura" }, { id: nuovoId(), tipo: "chiusura", ...D.chiusura }] };
+    reel = { formato: "libero", ritmo: D.ritmo, ...D.resa, scene: [{ id: nuovoId(), tipo: "apertura" }, { id: nuovoId(), tipo: "chiusura", ...D.chiusura }] };
     mostra("mio"); t = 0; tuttoIlReel(); salva("reel");
     const primo = $("#v-scene textarea"); if (primo) primo.focus();
   });
@@ -718,6 +762,7 @@ function collega() {
   window.addEventListener("resize", () => { disegna(); assesta(document); });
 }
 
+S.carica(D.suoni);                                    // le registrazioni si caricano mentre si guarda la pagina
 V.pronto.then(() => {
   collega();
   tuttoIlReel(); disegnaStorie(); segnaPlay();
