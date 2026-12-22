@@ -1,0 +1,443 @@
+"""Prova dal vivo di «Con te presente» in un browser vero (di serie il motore di Safari), su dati provvisori: niente
+di quello che c'è in Postilla viene toccato, video e immagini finiscono in una cartella che poi sparisce.
+
+    uv run --with playwright python tests/dal_vivo_presenza_pagina.py [--motore webkit|chromium|firefox] [--scatti cartella]
+                                    [--voce] [--ascolto vero] [--modello rapida|accurata] [--eseguibile browser]
+
+La prima volta il motore va scaricato: `uv run --with playwright python -m playwright install webkit`.
+
+Avvia una seconda Postilla su una porta libera (solo le pagine, Claude simulato) e fa quello che si fa a mano: dal
+calendario «Con te presente», lo script da zero, il gobbo, «Video registrato» con due video di prova (una figura
+disegnata che "parla", fatti sul momento da `clip_di_prova.py`), il montaggio, la revisione comando per comando,
+il reel esportato e riguardato nella pagina, la pagina alle misure dell'iPad. Per ogni passo scrive che cosa ha
+visto; alla fine gli errori comparsi nella pagina. Le schermate restano in `--scatti`.
+
+Di serie la voce dei video è fatta di toni e le parole si leggono dal file accanto al video: si prova tutto tranne
+il riconoscimento della voce, in un paio di minuti. Con `--voce --ascolto vero` i video parlano con una voce
+sintetica (`say` sul Mac) e li ascolta il riconoscimento vero: la prima volta scarica il modello nella cartella dei
+dati di Postilla (0,5 GB «rapida», 1,6 GB «accurata»), dove poi resta per l'uso di tutti i giorni.
+
+Non è una prova automatica (il nome non comincia per `test`) e non fa richieste a Claude.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+RADICE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RADICE / "app"))
+sys.path.insert(0, str(RADICE / "tests"))
+
+MISURE = {"mac": (1440, 900), "ipad-orizzontale": (1180, 820), "ipad-verticale": (820, 1180)}
+
+
+# --------------------------------------------------------------------------- #
+# La seconda Postilla: stesse pagine, dati in una cartella provvisoria
+# --------------------------------------------------------------------------- #
+
+def servi(radice: Path, porta: int, modelli: str = "") -> None:
+    os.environ["ABA_MOTORE_SIMULATO"] = "1"
+    os.environ.setdefault("ABA_SIMULATO_ATTESA", "0.3")
+    import accesso
+    import attivita
+    import impostazioni
+    import libreria as lib
+    import motori
+    import report
+    import sistema
+
+    impostazioni.FILE = radice / "impostazioni.json"
+    motori.LOG = attivita.LOG = radice / "logs"
+    attivita.FILE = radice / "logs" / "attivita_ia.jsonl"
+    lib.LIBRERIA = radice / "Libreria"
+    lib.DB_PATH = radice / "dati" / "catalogo.db"
+    report.REPORT_DIR = radice / "Report"
+    accesso.trova_tailscale = lambda: None
+    sistema.apri = lambda *_a, **_k: None        # a video finito la pagina può aprire il Finder: qui no
+    sistema.mostra = lambda *_a, **_k: None
+    if modelli:                                  # l'ascolto vero: il modello sta (e resta) nei dati veri di Postilla
+        import trascrizione
+        os.environ["ABA_ASCOLTO_VERO"] = "1"
+        trascrizione.cartella_modelli = lambda: Path(modelli)
+    import uvicorn
+
+    import server
+    server.app.router.on_startup.clear()        # solo le pagine: niente report, sorveglianze, aggiornamenti
+    lib.allinea_catalogo()
+    uvicorn.run(server.app, host="127.0.0.1", port=porta, log_level="warning")
+
+
+def prepara(radice: Path, modello: str) -> None:
+    (radice / "Libreria").mkdir(parents=True)
+    (radice / "dati").mkdir()
+    (radice / "impostazioni.json").write_text(json.dumps(
+        {"report_attivo": False, "divulgazione_profilo": "variabile.indipendente", "presenza_trascrizione": modello},
+        ensure_ascii=False), encoding="utf-8")
+
+
+def porta_libera() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def aspetta_server(base: str, processo: subprocess.Popen, secondi: int = 60) -> bool:
+    for _ in range(secondi * 2):
+        if processo.poll() is not None:
+            return False
+        try:
+            with urllib.request.urlopen(base + "/divulgazione/presente", timeout=3) as r:
+                if r.status == 200:
+                    return True
+        except OSError:
+            pass
+        time.sleep(0.5)
+    return False
+
+
+# --------------------------------------------------------------------------- #
+# Le prove
+# --------------------------------------------------------------------------- #
+
+def scrivi(r: dict) -> dict:
+    print(json.dumps(r, ensure_ascii=False, indent=1), flush=True)
+    return r
+
+
+def chiudi(r: dict, note: list[str]) -> dict:
+    r.update({"esito": "errore" if r.get("errore") else "da guardare" if note else "ok", "note": note})
+    return scrivi(r)
+
+
+# quanti colori diversi ci sono in una tela (una tela vuota ne ha uno) e un'impronta di quello che mostra
+TELA = """sel => { const c = document.querySelector(sel), x = c.getContext("2d");
+    const d = x.getImageData(0, 0, c.width, c.height).data, visti = new Set(); let somma = 0;
+    for (let i = 0; i < d.length; i += 4 * 97) { visti.add(d[i] + "," + d[i + 1] + "," + d[i + 2]); somma = (somma * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1000000007; }
+    return {misure: c.width + "×" + c.height, colori: visti.size, impronta: somma}; }"""
+MUOVI = """([sel, v]) => { const el = document.querySelector(sel); el.value = String(v);
+    el.dispatchEvent(new Event("input", {bubbles: true})); el.dispatchEvent(new Event("change", {bubbles: true})); }"""
+
+
+class Prove:
+    def __init__(self, page, base: str, radice: Path, scatti: Path, clip: list[dict], ascolto_vero: bool):
+        self.page, self.base, self.radice, self.scatti, self.clip, self.ascolto_vero = page, base, radice, scatti, clip, ascolto_vero
+        self.pid = ""
+        self.esiti: list[dict] = []
+
+    # --- attrezzi
+    def api(self, percorso: str, dati=None) -> dict:
+        return self.page.evaluate(
+            """async ([u, d]) => { const r = await fetch(u, d === null ? {} : {method: "POST",
+                   headers: {"Content-Type": "application/json"}, body: JSON.stringify(d)});
+                 return {stato: r.status, corpo: await r.json().catch(() => null)}; }""", [percorso, dati])
+
+    def stato(self) -> dict:
+        return self.api(f"/api/presente/{self.pid}")["corpo"] or {}
+
+    def testo(self, selettore: str) -> str:
+        return " ".join((self.page.text_content(selettore) or "").split())
+
+    def scatta(self, nome: str) -> str:
+        self.page.screenshot(path=str(self.scatti / f"{nome}.png"))
+        return f"{nome}.png"
+
+    def vai(self, secondi: float) -> None:
+        self.page.evaluate(MUOVI, ["#p-cursore", secondi])
+        self.page.wait_for_timeout(500)
+
+    def fai(self, nome: str, prova) -> None:
+        r: dict = {"prova": nome}
+        note: list[str] = []
+        try:
+            prova(r, note)
+        except Exception as e:  # noqa: BLE001  (qui interessa qualunque errore: il passo successivo si prova lo stesso)
+            r["errore"] = f"{type(e).__name__}: {str(e).splitlines()[0][:300]}"
+            try:
+                r["schermata"] = self.scatta("errore-" + re.sub(r"\W+", "-", nome)[:30])
+            except Exception:  # noqa: BLE001
+                pass
+        self.esiti.append(chiudi(r, note))
+
+    # --- i passi
+    def dal_calendario(self, r: dict, note: list[str]) -> None:
+        self.page.goto(f"{self.base}/divulgazione", wait_until="networkidle")
+        tasti = [" ".join(t.split()) for t in self.page.locator(".azioni-testa a").all_text_contents()]
+        r["tasti_in_testa"] = tasti
+        if not any("Con te presente" in t for t in tasti) or not any("Nuovo contenuto" in t for t in tasti):
+            note.append("in testa al calendario mancano i due tasti, uno accanto all'altro")
+        with self.page.expect_navigation(wait_until="networkidle"):
+            self.page.locator(".azioni-testa a", has_text="Con te presente").first.click()
+        r["arriva_a"] = self.page.url.replace(self.base, "")
+        r["che_cosa"] = [" ".join(t.split())[:40] for t in self.page.locator("#p-tipo [data-tipo] b").all_text_contents()]
+        r["da_dove"] = [" ".join(t.split())[:40] for t in self.page.locator("#p-origine [data-origine] b").all_text_contents()]
+        if len(r["che_cosa"]) != 3 or len(r["da_dove"]) != 3:
+            note.append("le due scelte (che cosa, da dove) non hanno tre voci l'una")
+        r["schermata"] = self.scatta("1-con-te-presente")
+
+    def script(self, r: dict, note: list[str]) -> None:
+        self.page.fill("#p-argomento", "Perché il rinforzo negativo non è una punizione")
+        self.page.fill("#p-note", "Parto dall'equivoco, poi l'esempio della cintura di sicurezza.")
+        inizio = time.monotonic()
+        self.page.click("#p-crea")
+        self.page.wait_for_url(re.compile(r"/divulgazione/presente/[0-9a-f]{8}"), timeout=90000)
+        self.page.wait_for_selector("#p-scene [data-scena]", timeout=30000)
+        self.page.wait_for_timeout(900)
+        self.pid = re.search(r"presente/([0-9a-f]{8})", self.page.url).group(1)
+        r.update(secondi_per_lo_script=round(time.monotonic() - inizio, 1), misura=self.testo("#p-misura"),
+                 scene=self.page.locator("#p-scene [data-scena]").count(), risposta=self.testo("#p-risposta")[:160])
+        self.vai(13)
+        r["tela"] = self.page.evaluate(TELA, "#p-tela")
+        if r["tela"]["colori"] < 8:
+            note.append("la tela dell'anteprima sembra vuota")
+        prima = self.testo("#p-orologio")
+        self.page.click("#p-play")
+        self.page.wait_for_timeout(1600)
+        dopo = self.testo("#p-orologio")
+        self.page.click("#p-play")
+        r["anteprima_gira"] = f"{prima} → {dopo}"
+        if prima == dopo:
+            note.append("l'anteprima dello script non si muove")
+        # una battuta corretta a mano resta
+        campo = self.page.locator("#p-scene textarea").first
+        testo = campo.input_value()
+        campo.fill(testo + " Davvero.")
+        self.page.wait_for_timeout(1800)                     # il salvataggio automatico
+        salvate = [b["testo"] for s in self.stato().get("copione", {}).get("scene", []) for b in s["battute"]]
+        r["correzione_salvata"] = bool(salvate) and any(x.endswith("Davvero.") for x in salvate)
+        if not r["correzione_salvata"]:
+            note.append("la battuta corretta a mano non è stata salvata")
+        campo.fill(testo)
+        self.page.wait_for_timeout(1800)
+        r["schermata"] = self.scatta("2-script")
+        # il gobbo
+        self.page.click("#p-gobbo")
+        self.page.wait_for_selector("#p-gobbo-velo:not(.nascosto)", timeout=5000)
+        r["gobbo"] = self.testo("#p-gobbo-testo")[:90]
+        if not r["gobbo"]:
+            note.append("il gobbo è vuoto")
+        r["schermata_gobbo"] = self.scatta("3-gobbo")
+        self.page.click("#p-gobbo-chiudi")
+
+    def girato(self, r: dict, note: list[str]) -> None:
+        self.page.click("#p-registrato")
+        self.page.wait_for_timeout(500)
+        risposta = self.api(f"/api/presente/{self.pid}/clip/percorsi", {"percorsi": [c["file"] for c in self.clip]})
+        if risposta["stato"] != 200:
+            r["errore"] = f"i video non entrano: {risposta['corpo']}"
+            return
+        self.page.reload(wait_until="networkidle")
+        self.page.wait_for_timeout(900)
+        r["video"] = [" ".join(t.split())[:80] for t in self.page.locator("#p-clip > *").all_text_contents()]
+        r["voce"] = self.testo("#p-voce")[:200]
+        if len(r["video"]) != len(self.clip):
+            note.append("nell'elenco non ci sono tutti i video indicati")
+        r["schermata"] = self.scatta("4-girato")
+        inizio = time.monotonic()
+        self.page.click("#p-monta")
+        try:                                                 # con l'ascolto vero c'è anche il modello da scaricare
+            self.page.wait_for_selector('.p-vista[data-vista="montaggio"]:not(.nascosto)', timeout=2400000 if self.ascolto_vero else 420000)
+        except Exception:  # noqa: BLE001
+            r["errore"] = "il montaggio non arriva: " + (self.testo("#p-monta-av") or self.testo("#p-esito-girato"))[:260]
+            return
+        r["secondi_per_montare"] = round(time.monotonic() - inizio, 1)
+        self.page.wait_for_timeout(2500)
+        m = self.stato().get("montaggio") or {}
+        battute = m.get("battute") or {}
+        r["battute_ritrovate"] = f"{sum(1 for b in battute.values() if b.get('prese'))} di {len(battute)}"
+        r["riprese_per_battuta"] = [len(b.get("prese") or []) for b in battute.values()]
+        r["detto_ma_non_usato"] = [a.get("testo", "")[:70] for a in m.get("avanzi") or []]
+        if any(not b.get("prese") for b in battute.values()):
+            note.append("non tutte le battute sono state ritrovate nel girato")
+        if self.ascolto_vero:                                # quello che il riconoscimento ha sentito, da confrontare a occhio
+            piano = self.api(f"/api/presente/{self.pid}/piano")["corpo"] or {}
+            r["sentito"] = [" ".join(p["w"] for p in b.get("parole") or []) for b in piano.get("battute") or []]
+
+    def revisione(self, r: dict, note: list[str]) -> None:
+        r["video_montato"] = self.page.evaluate("""() => { const v = document.querySelector("#p-video");
+            return {misure: v.videoWidth + "×" + v.videoHeight, durata: Math.round(v.duration * 100) / 100, pronto: v.readyState,
+                    errore: v.error ? v.error.code : null}; }""")
+        if r["video_montato"]["errore"] or r["video_montato"]["pronto"] < 2:
+            note.append("questo browser non riesce a far vedere il video montato nell'anteprima")
+        r.update(tagli=self.page.locator(".p-taglio").count(), orologio=self.testo("#p-orologio"))
+        prima = self.testo("#p-orologio")
+        self.page.click("#p-play")
+        self.page.wait_for_timeout(2000)
+        dopo = self.testo("#p-orologio")
+        self.page.click("#p-play")
+        r["anteprima_gira"] = f"{prima} → {dopo}"
+        if prima == dopo:
+            note.append("l'anteprima del montaggio non si muove")
+        self.vai(9)
+        r["schermata_tagli"] = self.scatta("5-tagli")
+        # le grafiche: il cursore di titolo e parola chiave sposta il cartellino, senza rimontare
+        self.page.click('#p-pannelli [data-pannello="grafiche"]')
+        self.vai(1.5)
+        in_alto = self.page.evaluate(TELA, "#p-tela")["impronta"]
+        self.page.evaluate(MUOVI, ["#p-alto", 1])
+        self.page.wait_for_timeout(700)
+        in_basso = self.page.evaluate(TELA, "#p-tela")["impronta"]
+        r["titolo_spostato"] = in_alto != in_basso
+        if not r["titolo_spostato"]:
+            note.append("il cursore «Titolo e parola chiave» non sposta niente nell'anteprima")
+        r["schermata_titolo_in_basso"] = self.scatta("6-titolo-in-basso")
+        self.page.evaluate(MUOVI, ["#p-alto", 0])
+        schema = next((s for s in self.page.evaluate("() => [...document.querySelectorAll('#p-scene-barra [data-vai]')].map(b => +b.dataset.vai)")[1:2]), 9)
+        self.vai(schema + 3)
+        r["schermata_grafiche"] = self.scatta("7-grafiche")
+        # il colore: una resa diversa chiede di rimontare, quella di prima no
+        self.page.click('#p-pannelli [data-pannello="colore"]')
+        self.page.wait_for_timeout(3500)
+        rese = self.page.locator("#p-rese [data-resa]")
+        r["rese"] = [" ".join(t.split())[:24] for t in rese.all_text_contents()]
+        r["provini_caricati"] = self.page.evaluate("() => [...document.querySelectorAll('#p-rese img')].filter(i => i.complete && i.naturalWidth > 0).length")
+        if r["provini_caricati"] < 4:
+            note.append("non tutti i provini delle rese si vedono")
+        scelta = self.page.evaluate("() => (document.querySelector('#p-rese .accesa, #p-rese .acceso') || {dataset: {}}).dataset.resa || ''")
+        altra = "inchiostro" if scelta != "inchiostro" else "pastello"
+        self.page.click(f'#p-rese [data-resa="{altra}"]')
+        self.page.wait_for_timeout(2500)
+        r["chiede_di_rimontare"] = self.page.evaluate("() => !document.querySelector('#p-rimonta').classList.contains('nascosto')")
+        if not r["chiede_di_rimontare"]:
+            note.append("dopo il cambio di resa la pagina non chiede di rimontare")
+        inizio = time.monotonic()
+        self.page.click("#p-rimonta-ora")
+        self.page.wait_for_selector("#p-rimonta.nascosto", state="attached", timeout=420000)
+        r["secondi_per_rimontare"] = round(time.monotonic() - inizio, 1)
+        self.page.wait_for_timeout(1500)
+        self.vai(17)
+        r["schermata_colore"] = self.scatta("8-colore")
+        # l'inquadratura di un video
+        r["inquadrature"] = self.page.locator("#p-inquadrature input[type=range]").count()
+        if r["inquadrature"] < 3 * len(self.clip):
+            note.append("mancano i cursori dell'inquadratura video per video")
+
+    def esporta(self, r: dict, note: list[str]) -> None:
+        import ricava
+        self.page.click('#p-pannelli [data-pannello="esporta"]')
+        self.page.wait_for_timeout(400)
+        self.vai(1.5)
+        self.page.click("#p-copertina")
+        self.page.wait_for_timeout(400)
+        inizio = time.monotonic()
+        self.page.click("#p-esporta")
+        try:
+            self.page.wait_for_selector("#p-finito:not(.nascosto)", timeout=900000)
+        except Exception:  # noqa: BLE001
+            r["errore"] = "dopo un quarto d'ora il video non c'è: " + self.testo("#p-esporta-av")[:200]
+            return
+        r["secondi_per_esportare"] = round(time.monotonic() - inizio, 1)
+        self.page.wait_for_timeout(1000)
+        r["riquadro"] = self.testo("#p-finito")[:260]
+        video = self.stato().get("video") or {}
+        file = Path(video.get("cartella") or "") / "reel.mp4"
+        if not file.exists():
+            r["errore"] = f"il file non c'è: {file}"
+            return
+        if self.radice not in file.parents:
+            note.append(f"il video è finito fuori dalla cartella provvisoria: {file}")
+        letto = subprocess.run([ricava.ffmpeg()["exe"], "-hide_banner", "-i", str(file)], capture_output=True, text=True, timeout=60).stderr
+        r["nel_file"] = [x.strip() for x in letto.splitlines() if re.search(r"Duration:|Stream #", x)]
+        r["accanto"] = sorted(x.name for x in file.parent.iterdir())
+        r["megabyte"] = round(file.stat().st_size / 1e6, 1)
+        riga = next((x for x in r["nel_file"] if "Video:" in x), "")
+        note += [cosa for pezzo, cosa in (("h264", "il video non è H.264"), ("1080x1920", "non è 1080×1920"), ("30 fps", "non è a 30 al secondo"),
+                                          ("yuv420p(tv, bt709", "i colori non sono dichiarati (tv, bt709)")) if pezzo not in riga]
+        if not any("Audio:" in x for x in r["nel_file"]):
+            note.append("nel reel manca la voce")
+        copia = self.scatti / "reel-di-prova.mp4"
+        copia.write_bytes(file.read_bytes())
+        r["copia_da_guardare"] = str(copia)
+        self.page.evaluate("() => window.scrollTo(0, 0)")
+        r["schermata"] = self.scatta("9-reel-pronto")
+
+    def misure(self, r: dict, note: list[str]) -> None:
+        r["schermate"] = []
+        for nome, (larghezza, altezza) in MISURE.items():
+            self.page.set_viewport_size({"width": larghezza, "height": altezza})
+            self.page.wait_for_timeout(600)
+            vista = self.page.evaluate("""() => { const t = document.querySelector("#p-tela").getBoundingClientRect();
+                return {pagina: document.documentElement.scrollWidth, finestra: window.innerWidth,
+                        tela: Math.round(t.width) + "×" + Math.round(t.height), tela_da: Math.round(t.left)}; }""")
+            r[nome] = vista
+            if vista["pagina"] > vista["finestra"] + 1:
+                note.append(f"a {larghezza}×{altezza} la pagina esce di lato ({vista['pagina']} punti su {vista['finestra']})")
+            r["schermate"].append(self.scatta(f"10-{nome}"))
+
+
+def main() -> int:
+    if "--server" in sys.argv:
+        k = sys.argv.index("--server")
+        servi(Path(sys.argv[k + 1]), int(sys.argv[k + 2]), sys.argv[k + 3] if len(sys.argv) > k + 3 else "")
+        return 0
+
+    def opzione(nome: str, altrimenti: str = "") -> str:
+        return sys.argv[sys.argv.index(nome) + 1] if nome in sys.argv else altrimenti
+
+    motore = opzione("--motore", "webkit")
+    ascolto_vero = opzione("--ascolto") == "vero"
+    voce = "--voce" in sys.argv or ascolto_vero             # i toni non si riconoscono: con l'ascolto vero serve la voce
+    modello = opzione("--modello", "rapida" if ascolto_vero else "accurata")
+    scatti = Path(opzione("--scatti") or tempfile.mkdtemp(prefix="postilla-presente-")).expanduser()
+    scatti.mkdir(parents=True, exist_ok=True)
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("Manca Playwright: lancia la prova con `uv run --with playwright python tests/dal_vivo_presenza_pagina.py`.")
+        return 2
+    import clip_di_prova
+    import libreria as lib
+    modelli_veri = str(lib.DB_PATH.parent / "modelli") if ascolto_vero else ""
+
+    with tempfile.TemporaryDirectory() as tmp:
+        radice = Path(tmp).resolve()
+        prepara(radice, modello)
+        inizio = time.monotonic()
+        clip = clip_di_prova.crea(radice / "girato", voce=voce)
+        print(f"Video di prova: {len(clip)} ({', '.join(str(c['durata']) + ' s' for c in clip)}), fatti in {time.monotonic() - inizio:.0f} s; "
+              f"voce {'sintetica' if voce else 'a toni'}, ascolto {'vero (modello «' + modello + '»)' if ascolto_vero else 'simulato'}.", flush=True)
+        porta = porta_libera()
+        base = f"http://127.0.0.1:{porta}"
+        processo = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--server", str(radice), str(porta), modelli_veri],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            if not aspetta_server(base, processo):
+                print("La seconda Postilla non parte:\n" + (processo.stdout.read()[-2000:] if processo.poll() is not None else ""))
+                return 1
+            errori: list[str] = []
+            with sync_playwright() as pw:
+                eseguibile = opzione("--eseguibile")
+                browser = getattr(pw, motore).launch(**({"executable_path": eseguibile} if eseguibile else {}))
+                page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+                page.on("pageerror", lambda e: errori.append(f"errore nella pagina: {str(e)[:300]}"))
+                page.on("console", lambda m: errori.append(f"console: {m.text[:300]}") if m.type == "error" else None)
+                page.on("dialog", lambda d: d.accept())
+                print(f"Browser: {motore} {browser.version}; schermate in {scatti}", flush=True)
+                prove = Prove(page, base, radice, scatti, clip, ascolto_vero)
+                for nome, passo in (("Dal calendario a «Con te presente»", prove.dal_calendario), ("Lo script e il gobbo", prove.script),
+                                    ("«Video registrato»: i video e il montaggio", prove.girato), ("La revisione", prove.revisione),
+                                    ("Il reel", prove.esporta), ("La pagina su Mac e iPad", prove.misure)):
+                    prove.fai(nome, passo)
+                browser.close()
+            print("\nErrori comparsi nella pagina: " + (json.dumps(errori, ensure_ascii=False, indent=1) if errori else "nessuno"))
+            riuscite = sum(1 for e in prove.esiti if e["esito"] == "ok")
+            print(f"\n{riuscite} passi su {len(prove.esiti)} senza note." + ("" if riuscite == len(prove.esiti) else " Gli altri: "
+                  + "; ".join(f"{e['prova']} ({e['esito']})" for e in prove.esiti if e["esito"] != "ok")))
+            return 0 if riuscite == len(prove.esiti) and not errori else 1
+        finally:
+            processo.terminate()
+            try:
+                processo.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                processo.kill()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
