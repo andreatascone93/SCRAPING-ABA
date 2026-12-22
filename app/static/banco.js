@@ -159,6 +159,7 @@ function conta() {
   el.innerHTML = [`${p.slide.length} ${p.slide.length === 1 ? "scheda" : "schede"} · ${tot} immagini su 20`,
     vuote ? `<b class="k-segno vuoto">${vuote} da scrivere</b>` : "",
     tagliate.size ? `<b class="k-segno fuori">${tagliate.size} con il testo che non entra</b>` : ""].filter(Boolean).join(" · ");
+  if (document.activeElement !== $("c-testo")) composizione();      // le richieste rapide seguono lo stato del post
 }
 
 function sceltaVisivo(s, quale, bloccata) {
