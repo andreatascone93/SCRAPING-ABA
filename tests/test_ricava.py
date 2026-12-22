@@ -128,6 +128,10 @@ class Pulizia(unittest.TestCase):
         self.assertEqual(m["nuovo"][0]["nota"], "Glossario ABA N°3 · 6 slide · 1 fonte")
         self.assertEqual(m["postilla"][0]["fonte"], "Johnston e Pennypacker (2009)")
         self.assertIn("N°3", m["scheda"][0]["etichetta"])
+        # la nota sul retro della scheda comincia dal nome della rubrica, senza preposizione davanti («Dal Dalla letteratura»)
+        self.assertEqual(m["scheda"][1]["nota"], "Glossario ABA N°3: «Che cos'è un comportamento?».")
+        altra = ricava.modelli_storie(post(rubrica="singolo", numero=None), "bozze")
+        self.assertEqual(altra["scheda"][1]["nota"], "Dalla letteratura: «Che cos'è un comportamento?».")
         self.assertTrue(all(ricava._da_riempire(x) for k in ("richiamo", "scheda", "postilla") for x in m[k]))
         self.assertFalse(ricava._da_riempire(m["nuovo"][0]))
 
