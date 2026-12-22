@@ -544,8 +544,9 @@ function composizione() {
   const s = scheda(ambito);
   if (ambito && !s) ambito = "";
   a.innerHTML = s ? `Su: <b>scheda ${indice(ambito) + 2}</b> «${esc(corto(s.titolo || s.nota || "senza titolo", 38))}» <button type="button" id="c-tutto" title="Torna a tutto il post">× tutto il post</button>`
-    : `Su: <b>tutto il post</b> <span class="muto">· per una scheda sola usa «✦ Chiedi a Claude» sulla scheda</span>`;
-  r.innerHTML = (s ? RAPIDE_SCHEDA(s) : RAPIDE_POST()).map(([nome, testo]) => `<button type="button" class="c-rapida" data-chiedi="${esc(testo)}">${esc(nome)}</button>`).join("");
+    : `Su: <b>tutto il post</b>`;
+  const attese = ((p.proposta || {}).operazioni || []).some(o => o.stato === "attesa");     // con proposte da decidere, più spazio per leggerle
+  r.innerHTML = attese ? "" : (s ? RAPIDE_SCHEDA(s) : RAPIDE_POST()).map(([nome, testo]) => `<button type="button" class="c-rapida" data-chiedi="${esc(testo)}">${esc(nome)}</button>`).join("");
   const tt = $("c-tutto"); if (tt) tt.addEventListener("click", () => parla(""));
 }
 
@@ -620,7 +621,7 @@ function proposta(op) {
 function filo() {
   const box = $("c-filo"); if (!box) return;
   const conv = p.conversazione || [], ops = (p.proposta || {}).operazioni || [], attese = ops.filter(o => o.stato === "attesa");
-  let html = conv.length || inAttesa ? "" : `<div class="c-vuoto">Qui si lavora al post insieme a Claude. Chiedi una modifica, un parere, una scheda nuova in un punto preciso. Claude risponde e <b>propone</b>: ogni proposta mostra il prima e il dopo, e la accetti o la scarti. Si ricorda di cosa vi siete detti su questo post.</div>`;
+  let html = conv.length || inAttesa ? "" : `<div class="c-vuoto">Qui si lavora al post insieme a Claude. Chiedi una modifica, un parere, una scheda nuova in un punto preciso. Claude risponde e <b>propone</b>: ogni proposta mostra il prima e il dopo, e la accetti o la scarti. Non cambia niente da solo, e le schede col lucchetto non le tocca.<br><br>Per lavorare su una scheda sola usa «✦ Chiedi a Claude» sulla scheda. Si ricorda di cosa vi siete detti su questo post.</div>`;
   conv.forEach((t, i) => {
     const ultimo = i === conv.length - 1;
     if (t.chi === "andrea") html += `<div class="c-msg c-andrea">${t.ambito && scheda(t.ambito) ? `<span class="c-su">scheda ${indice(t.ambito) + 2}</span>` : ""}${esc(t.testo)}</div>`;
@@ -712,12 +713,13 @@ if (fianco) {
     if (vai) { vista("schede"); if (window.matchMedia("(max-width: 1279px)").matches) fianco.classList.remove("aperto"); const box = $("voce-" + vai.dataset.vai); if (box) { box.scrollIntoView({ behavior: "smooth", block: "center" }); box.classList.add("lampo"); setTimeout(() => box.classList.remove("lampo"), 900); } return; }
     if (e.target.closest("#c-dimentica")) {
       if (!confirm("Claude dimentica gli scambi fatti finora su questo post, e le proposte in attesa si scartano. Il testo del post non cambia. Procedo?")) return;
-      return api(`${banco}/conversazione/dimentica`, {}).then(() => { delete p.conversazione; delete p.proposta; filo(); }).catch(er => toast(er.message, 5000));
+      return api(`${banco}/conversazione/dimentica`, {}).then(() => { delete p.conversazione; delete p.proposta; filo(); composizione(); }).catch(er => toast(er.message, 5000));
     }
     const pa = e.target.closest("[data-passo]");
     if (pa && pa.closest(".c-passo")) { passo = pa.dataset.passo; fianco.querySelectorAll(".c-passo [data-passo]").forEach(x => x.classList.toggle("acceso", x === pa)); }
   });
   $("c-manda").addEventListener("click", () => chiedi($("c-testo").value));
+  $("c-testo").addEventListener("input", e => { e.target.style.height = "auto"; e.target.style.height = Math.min(180, e.target.scrollHeight + 4) + "px"; });
   $("c-testo").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); chiedi($("c-testo").value); } });
 }
 // i tasti «chiedi a Claude» sparsi per la pagina (rapide, scaletta, didascalia)

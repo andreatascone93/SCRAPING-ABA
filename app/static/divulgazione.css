@@ -534,7 +534,8 @@ details.d-piano-legenda li { margin: 3px 0; }
 .c-rapide { display: flex; gap: 6px; flex-wrap: wrap; }
 .c-rapida { font: inherit; font-size: 12.5px; font-weight: 600; padding: 3px 10px; color: var(--inchiostro); background: var(--lilla-tenue); border: 1.5px solid var(--inchiostro); border-radius: 99px; cursor: pointer; }
 .c-rapida:hover { background: var(--lilla); }
-.c-scrivi textarea { min-height: 58px; resize: vertical; }
+.c-scrivi textarea { min-height: 52px; max-height: 180px; resize: none; }
+.c-rapide:empty { display: none; }
 .c-scrivi .btn { flex: none; }
 .c-invio { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .c-passo button { font-size: 12px; padding: 5px 9px; }
