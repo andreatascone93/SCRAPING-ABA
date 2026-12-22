@@ -562,6 +562,9 @@ class Simulato:
         time.sleep(float(os.environ.get("ABA_SIMULATO_ATTESA", "0.2")))
         if os.environ.get("ABA_SIMULATO_ERRORE"):
             raise _errore(self.nome, os.environ["ABA_SIMULATO_ERRORE"], "errore di prova")
+        if "FORMATO_DIVULGA_REEL" in prompt or "FORMATO_DIVULGA_STORIE" in prompt:
+            import ricava
+            return ricava.risposta_di_prova(prompt)
         if "FORMATO_DIVULGA_OPERAZIONI" in prompt:
             import schede
             return schede.risposta_di_prova(prompt)

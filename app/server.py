@@ -230,6 +230,8 @@ import schede  # noqa: E402  (Divulgazione: le schede del carosello e le propost
 app.include_router(schede.crea_router(lambda *x, **k: lavoro(*x, **k)))
 import metricool  # noqa: E402  (Divulgazione: i post approvati e con una data vanno programmati su Metricool)
 app.include_router(metricool.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
+import ricava  # noqa: E402  (Divulgazione: reel e storie ricavati da un post, con il video montato da ffmpeg)
+app.include_router(ricava.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 import blog  # noqa: E402  (blog «Variabile indipendente»: gli approfondimenti dei caroselli, su Cloudflare Pages)
 app.include_router(blog.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 
@@ -262,6 +264,8 @@ def _esito_ia(info: dict, risultato) -> dict:
                 "risposta": (risultato or {}).get("risposta", "")}
     if tipo == "divulgazione":
         r = risultato if isinstance(risultato, dict) else {}
+        if r.get("ricava"):                  # reel o storie proposti da un post: si rivedono nella loro pagina
+            return ricava.esito_attivita(r)
         if isinstance(r.get("post"), str) and r.get("settimana") == "bozze":
             return {"messaggio": "Post per Instagram pronto da rivedere", "link": f"/divulgazione/post/bozze/{r['post']}"}
         if isinstance(r.get("post"), str) and r.get("settimana"):

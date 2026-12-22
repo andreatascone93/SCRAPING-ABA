@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}Reel e storie · {{ p.gancio or 'Post' }} · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/divulgazione.css?v=24">
+<link rel="stylesheet" href="/static/ricava.css?v=1">
+<div class="pagina divulga banco ricava" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">{% if sid == 'bozze' %}<a href="/divulgazione/bozze">Bozze</a>{% else %}<a href="/divulgazione?s={{ sid }}">Calendario</a>{% endif %} · <a href="/divulgazione/post/{{ sid }}/{{ p.id }}">Banco del post</a> · Reel e storie</div>
+      <h1 class="k-titolo">{{ p.gancio or 'Post senza titolo' }}</h1>
+      <div class="d-etichette">
+        <span class="badge b-neutro">{{ dove }}</span>
+        <span class="badge d-rubrica">{{ p.rubrica_nome }}{% if p.numero %} · N°{{ p.numero }}{% endif %}</span>
+        <span class="badge d-stato" data-stato="{{ p.stato }}">{{ p.stato_nome }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-azioni k-azioni">
+    <div class="k-viste" role="tablist" aria-label="Che cosa ricavare dal post">
+      <button type="button" role="tab" data-scheda="reel" class="acceso">Reel</button>
+      <button type="button" role="tab" data-scheda="storie">Storie<span id="v-n-storie"></span></button>
+    </div>
+    <label class="spunta v-zone" title="Le fasce che Instagram copre con nome, didascalia e tasti; la cornice tratteggiata è il ritaglio che si vede nella griglia del profilo">
+      <input type="checkbox" id="v-zone"><span>Zone coperte da Instagram</span></label>
+    <span class="d-spazio"></span>
+    <span class="k-salvato muto piccolo" id="v-salvato" aria-live="polite"></span>
+    <button type="button" class="btn leggero" id="v-annulla" disabled title="Annulla l'ultima modifica">↶ Annulla</button>
+    <button type="button" class="btn primario" id="v-esporta" disabled title="{{ 'Il video MP4 del reel, con la copertina e la didascalia, nella cartella Divulgazione del post' if ffmpeg else 'Su questo computer manca il programma che monta il video' }}">{{ icon('scarica') }}Esporta il video</button>
+    <a class="btn leggero" href="/divulgazione/post/{{ sid }}/{{ p.id }}">{{ icon('indietro') }}Banco del post</a>
+  </div>
+  <div class="avanzamento nascosto d-av-post" id="v-av"></div>
+
+  {# ------------------------------------------------------------ il reel #}
+  <section id="v-reel" class="v-due">
+    <div class="v-esito">
+      {% if not ffmpeg %}<div class="v-nota">Su questo computer manca il programma che monta il video (ffmpeg): il reel si prepara e si guarda nell'anteprima, ma non si esporta. Arriva con l'aggiornamento di Postilla: dopo averla aggiornata, va chiusa e riaperta.</div>{% endif %}
+      <div class="avanzamento nascosto" id="v-esporta-av"></div>
+      <div class="v-video nascosto" id="v-video"></div>
+    </div>
+    <aside class="v-telefono" aria-label="Anteprima del reel">
+      <div class="v-schermo">
+        <canvas id="v-tela" width="540" height="960"></canvas>
+        <button type="button" class="v-tocco" id="v-tocco" aria-label="Avvia o ferma l'anteprima"></button>
+        <div class="v-in-vista nascosto" id="v-in-vista">Proposta di Claude</div>
+      </div>
+      <div class="v-comandi">
+        <button type="button" class="btn piccolo v-play" id="v-play" aria-label="Avvia l'anteprima">{{ icon('play') }}</button>
+        <input type="range" id="v-tempo" min="0" max="1" step="0.01" value="0" aria-label="Posizione nel reel">
+        <span class="v-orologio" id="v-orologio">0:00 / 0:00</span>
+      </div>
+      <div class="v-scene-barra" id="v-scene-barra" aria-label="Le scene, una dopo l'altra: tocca per partire da lì"></div>
+
+      <div class="v-blocco">
+        <div class="v-riga-titolo"><span class="etichetta">Ritmo</span><span class="v-ritmo-dice" id="v-ritmo-dice"></span></div>
+        <input type="range" id="v-ritmo" min="{{ '%.2f'|format(dati_js.limiti.ritmo[0]) }}" max="{{ '%.2f'|format(dati_js.limiti.ritmo[1]) }}" step="0.05" value="1" aria-label="Ritmo del reel: a sinistra più veloce, a destra più lento">
+        <div class="v-ritmo-capi">
+          <button type="button" data-ritmo="0.8" title="Le scritte restano l'80% del tempo di lettura">Serrato</button>
+          <button type="button" data-ritmo="1" title="Ogni scritta resta il tempo che serve a leggerla con calma">Disteso</button>
+          <span class="d-spazio"></span><span class="v-durata" id="v-durata"></span>
+        </div>
+        <div id="v-durata-note"></div>
+      </div>
+
+      <div class="v-blocco">
+        <div class="v-riga-titolo"><span class="etichetta">Copertina</span><span class="muto piccolo" id="v-copertina-dice"></span></div>
+        <div class="k-tasti">
+          <button type="button" class="btn piccolo" id="v-copertina" title="La copertina è l'immagine ferma che si vede nella griglia del profilo">Usa questo fotogramma</button>
+          <button type="button" class="btn piccolo leggero" id="v-copertina-vai">Vai alla copertina</button>
+          <button type="button" class="btn piccolo leggero nascosto" id="v-copertina-auto" title="Torna alla copertina scelta da Postilla: il titolo già scritto">Automatica</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="v-copione">
+      <div class="riquadro v-partenza" id="v-partenza">
+        <h2 id="v-partenza-titolo">Da questo post, un reel di mezzo minuto</h2>
+        <p class="muto v-partenza-dice" id="v-partenza-dice">Il reel racconta una sola idea del carosello, con scritte e disegni a matita che entrano uno dopo l'altro. Ogni scritta resta il tempo che serve a leggerla. Si parte da un copione e lo si corregge scena per scena.</p>
+        <div class="v-p-formato">
+          <label class="d-campo v-formato">Formato
+            <select id="v-formato">{% for k, f in formati.items() %}<option value="{{ k }}" {{ 'selected' if k == consigliato }}>{{ f.nome }}{{ ' (consigliato per questa rubrica)' if k == consigliato }}</option>{% endfor %}</select></label>
+          <div class="muto piccolo v-formato-cosa" id="v-formato-cosa"></div>
+        </div>
+        <div class="v-p-chiedi">
+          <label class="d-campo v-richiesta"><span class="v-richiesta-nome">Indicazioni per Claude <span class="muto">· facoltative</span></span>
+            <textarea id="v-richiesta" rows="2"></textarea></label>
+          <div class="d-scegli-tasti">
+            <button type="button" class="btn primario" id="v-chiedi">{{ icon('scintilla') }}<span>Fai scrivere il copione a Claude</span></button>
+            <button type="button" class="btn" id="v-scheletro" title="Le frasi del carosello messe in scene, senza Claude: sono più lunghe di quelle di un reel, vanno accorciate a mano">Scheletro dal post, senza Claude</button>
+            <button type="button" class="btn leggero" id="v-vuoto" title="Un'apertura e una chiusura vuote: le scene si scrivono e si aggiungono a mano">Scrivo io da un copione vuoto</button>
+            <button type="button" class="btn leggero nascosto" id="v-prima" title="Il copione che c'era prima dell'ultima sostituzione">Torna al copione di prima</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="riquadro v-proposta nascosto" id="v-proposta"></div>
+
+      <div class="v-scene" id="v-scene"></div>
+
+      <div class="v-aggiungi nascosto" id="v-aggiungi">
+        <select id="v-nuova-tipo" aria-label="Tipo della scena da aggiungere">{% for k, t in dati_js.tipi.items() %}<option value="{{ k }}" {{ 'selected' if k == 'testo' }}>{{ t.nome }}</option>{% endfor %}</select>
+        <button type="button" class="btn piccolo" id="v-nuova">{{ icon('piu') }}Aggiungi una scena</button>
+        <span class="muto piccolo" id="v-nuova-cosa"></span>
+      </div>
+
+      <details class="v-testata nascosto" id="v-testata">
+        <summary>La scritta in alto <span class="muto">· rubrica e serie</span></summary>
+        <div class="v-testata-campi">
+          <label class="d-campo">Etichetta<input type="text" id="v-pillola" maxlength="44"></label>
+          <label class="d-campo">Accanto<input type="text" id="v-serie" maxlength="48"></label>
+        </div>
+        <div class="k-tasti"><button type="button" class="btn piccolo leggero" id="v-testata-post">Rimetti quelle del post</button>
+          <button type="button" class="btn piccolo leggero rosso" id="v-butta">Butta via il copione</button></div>
+      </details>
+    </main>
+  </section>
+
+  {# ------------------------------------------------------------ le storie #}
+  <section id="v-storie" class="v-storie nascosto">
+    <div class="riquadro v-partenza">
+      <h2>Le storie che accompagnano il post</h2>
+      <p class="muto v-partenza-dice">Immagini verticali ferme, da pubblicare nei giorni intorno al post. Si aggiungono qui sotto e si correggono come le scene del reel. Sondaggi e adesivi si mettono dall'app di Instagram.</p>
+      <div class="v-st-nuove" id="v-st-nuove"></div>
+      <label class="d-campo v-richiesta"><span>Indicazioni per Claude <span class="muto">· facoltative</span></span>
+        <textarea id="v-st-richiesta" rows="2" placeholder="Per esempio: «la domanda sul secondo esempio», «la scheda sul termine operante»"></textarea></label>
+      <div class="d-scegli-tasti">
+        <button type="button" class="btn primario" id="v-st-chiedi" title="Claude sceglie un'idea del carosello e scrive la domanda con la risposta e una scheda del glossario">{{ icon('scintilla') }}Fai scrivere a Claude richiamo e scheda</button>
+        <button type="button" class="btn" id="v-st-esporta" disabled>{{ icon('scarica') }}Immagini delle storie</button>
+      </div>
+    </div>
+    <div class="avanzamento nascosto" id="v-st-av"></div>
+    <div class="d-esporta nascosto" id="v-st-esporta-box"></div>
+    <div class="riquadro v-proposta nascosto" id="v-st-proposta"></div>
+    <div class="v-st-elenco" id="v-st-elenco"></div>
+  </section>
+  <textarea class="nascosto d-da-copiare" aria-hidden="true">{{ p.da_copiare }}</textarea>
+</div>
+{% endblock %}
+{% block script %}
+<script>window.DIVULGA = {{ dati_js|tojson }};</script>
+<script src="/static/carosello.js?v=6"></script>
+<script src="/static/verticale.js?v=1"></script>
+<script src="/static/ricava.js?v=1"></script>
+{% endblock %}
