@@ -1945,6 +1945,9 @@ def _al_cestino(p: dict, da: str) -> None:
 
 
 def togli(sid: str, pid: str) -> None:
+    if _valido(sid):                 # un post già mandato a Metricool va prima fermato là
+        import bozze
+        bozze._ferma_su_metricool(sid, pid)
     with _blocco:
         s = leggi(sid)
         if not s:

@@ -517,6 +517,11 @@ def _visivi_per_pagina() -> list[dict]:
             for k, (g, n, d) in dv.CATALOGO_VISIVI.items()]
 
 
+def _metricool():
+    import metricool
+    return metricool
+
+
 def crea_router(pagina, lavoro, solo_mac):
     from datetime import date
 
@@ -554,8 +559,9 @@ def crea_router(pagina, lavoro, solo_mac):
         pronti = [bozze._per_pagina(p, dv.BOZZE) for p in bozze.bozze()["post"] if p.get("stato") == "approvato"]
         c = comuni()
         return pagina(request, "divulgazione_calendario.html", attivo="divulgazione", scheda="calendario", cal=cal,
-                      pronti=pronti, prossimi=bozze.prossimi(), **c,
-                      dati_js={"profilo": c["pref"]["profilo"], "pronti": [bozze._per_js(p) for p in pronti]})
+                      pronti=pronti, prossimi=bozze.prossimi(), metricool=_metricool().stato(), **c,
+                      dati_js={"profilo": c["pref"]["profilo"], "pronti": [bozze._per_js(p) for p in pronti],
+                               "metricool": _metricool().stato()["collegato"]})
 
     @r.get("/divulgazione/nuovo", response_class=HTMLResponse)
     def pagina_nuovo(request: Request, serie: str = ""):
@@ -573,7 +579,8 @@ def crea_router(pagina, lavoro, solo_mac):
         c = comuni()
         return pagina(request, "divulgazione_impostazioni.html", attivo="divulgazione", scheda="impostazioni",
                       voce=voce.profilo(), correzioni=list(enumerate(voce.correzioni()))[::-1], visivi=_visivi_per_pagina(),
-                      master=master.stato(), modelli=dv.MODELLI, **c, dati_js={"profilo": c["pref"]["profilo"]})
+                      master=master.stato(), modelli=dv.MODELLI, metricool=_metricool().stato(), **c,
+                      dati_js={"profilo": c["pref"]["profilo"]})
 
     # ---- calendario
     @r.post("/api/calendario/metti")
@@ -588,10 +595,13 @@ def crea_router(pagina, lavoro, solo_mac):
     async def api_sposta(request: Request):
         d = await corpo(request)
         try:
-            return bozze.sposta_data(str(d.get("settimana") or ""), str(d.get("post") or ""), d.get("data"),
-                                     d.get("ora") if "ora" in d else None)
+            esito = bozze.sposta_data(str(d.get("settimana") or ""), str(d.get("post") or ""), d.get("data"),
+                                      d.get("ora") if "ora" in d else None)
         except NonSiPuo as e:
             return errore(e)
+        import metricool                       # se il post è già su Metricool, lo sposto anche là
+        seguito = metricool.segui_data(esito["settimana"], esito["post"])
+        return {**esito, "metricool": seguito} if seguito else esito
 
     @r.post("/api/calendario/togli")
     async def api_togli(request: Request):

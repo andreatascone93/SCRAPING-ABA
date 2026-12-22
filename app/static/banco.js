@@ -912,6 +912,7 @@ sez.querySelectorAll("[data-versione]").forEach(b => b.addEventListener("click",
   try { await api(`${banco}/versione/${b.dataset.versione}`, {}); location.reload(); } catch (e) { toast(e.message, 5000); }
 }));
 
+if (window.Metricool) window.Metricool.primaDiMandare = () => salvaSubito();   // a Metricool va il testo com'è adesso
 // ---------------------------------------------------------------- azioni sul post
 sez.querySelectorAll("[data-azione]").forEach(el => el.addEventListener("click", async () => {
   const a = el.dataset.azione;

@@ -2,13 +2,13 @@
 {% from "_macro.html" import icon, vuoto %}
 {% block titolo %}Calendario · Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=23">
+<link rel="stylesheet" href="/static/divulgazione.css?v=24">
 <div class="pagina divulga calendario">
   <div class="intestazione">
     <div class="titoli">
       <div class="sopratitolo">Instagram{% if pref.profilo %} · @{{ pref.profilo }}{% endif %}</div>
       <h1>Divulgazione</h1>
-      <div class="sottotitolo">I post programmati, giorno per giorno. Trascina un post su un altro giorno per spostarlo; dal menu ⋯ lo togli (torna nelle bozze) o lo segni come pubblicato.</div>
+      <div class="sottotitolo">I post programmati, giorno per giorno. Trascina un post su un altro giorno per spostarlo; dal menu ⋯ lo togli (torna nelle bozze){% if metricool.collegato %}, lo mandi a Metricool{% endif %} o lo segni come pubblicato.</div>
     </div>
     <a class="btn primario" href="/divulgazione/nuovo">{{ icon('piu') }}Nuovo contenuto</a>
   </div>
@@ -29,12 +29,13 @@
           <div class="cal-n">{{ d.n }}</div>
           {% for p in d.post %}
           <div class="cal-post {{ 'vuoto' if p.vuoto }}" draggable="{{ 'false' if p.stato == 'pubblicato' else 'true' }}" data-sid="{{ p.sid }}" data-pid="{{ p.id }}"
-               data-stato="{{ p.stato }}" data-ora="{{ p.ora }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
+               data-stato="{{ p.stato }}" data-ora="{{ p.ora }}" data-mc="{{ p.metricool.stato if p.metricool else '' }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
             <a class="cal-post-link" href="{{ '/divulgazione/post/' ~ p.sid ~ '/' ~ p.id if not p.vuoto else '#' }}">
               <span class="cal-post-meta" title="{{ p.rubrica }}">{% if p.ora %}<b>{{ p.ora }}</b>{% endif %}{% if p.ora and p.numero %} · {% endif %}{% if p.numero %}N°{{ p.numero }}{% endif %}{% if not p.ora and not p.numero %}{{ p.rubrica }}{% endif %}</span>
               <span class="cal-post-titolo">{{ p.titolo }}</span>
             </a>
             <span class="badge d-stato" data-stato="{{ p.stato }}">{{ {'bozza': 'Da rivedere', 'approvato': 'Pronto', 'pubblicato': 'Pubblicato', 'da_scrivere': 'Vuoto', 'da_scegliere': 'Vuoto', 'idea': 'Idea'}.get(p.stato, p.stato) }}</span>
+            {% if p.metricool and p.metricool.stato != 'pubblicato' %}<span class="badge mc-stato" data-mc-stato="{{ p.metricool.stato }}" title="{{ p.metricool.nome }}{% if p.metricool.a_parole %}: {{ p.metricool.a_parole }}{% endif %}">{{ {'programmato': 'Su Metricool', 'da_aggiornare': 'Da aggiornare', 'data_diversa': 'Data diversa', 'da_fermare': 'Da fermare', 'fermo': 'Fermo', 'errore': 'Non uscito', 'sparito': 'Non più là'}.get(p.metricool.stato) }}</span>{% endif %}
             <button type="button" class="cal-menu-btn" aria-label="Azioni sul post">⋯</button>
           </div>
           {% endfor %}
@@ -45,7 +46,7 @@
       <div class="cal-senza">
         <div class="etichetta">In queste settimane, senza giorno</div>
         {% for p in cal.senza_giorno %}
-        <div class="cal-post {{ 'vuoto' if p.vuoto }}" draggable="true" data-sid="{{ p.sid }}" data-pid="{{ p.id }}" data-stato="{{ p.stato }}" data-ora="{{ p.ora }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
+        <div class="cal-post {{ 'vuoto' if p.vuoto }}" draggable="true" data-sid="{{ p.sid }}" data-pid="{{ p.id }}" data-stato="{{ p.stato }}" data-ora="{{ p.ora }}" data-mc="{{ p.metricool.stato if p.metricool else '' }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
           <a class="cal-post-link" href="{{ '/divulgazione/post/' ~ p.sid ~ '/' ~ p.id if not p.vuoto else '#' }}"><span class="cal-post-meta">{{ p.rubrica }}</span><span class="cal-post-titolo">{{ p.titolo }}</span></a>
           <span class="badge d-stato" data-stato="{{ p.stato }}">{{ {'bozza': 'Da rivedere', 'approvato': 'Pronto', 'pubblicato': 'Pubblicato'}.get(p.stato, 'Vuoto') }}</span>
           <button type="button" class="cal-menu-btn" aria-label="Azioni sul post">⋯</button>
@@ -93,6 +94,7 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=4"></script>
-<script src="/static/calendario.js?v=1"></script>
+<script src="/static/carosello.js?v=5"></script>
+<script src="/static/metricool.js?v=1"></script>
+<script src="/static/calendario.js?v=2"></script>
 {% endblock %}

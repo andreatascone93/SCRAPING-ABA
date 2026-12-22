@@ -228,6 +228,8 @@ import bozze  # noqa: E402  (Divulgazione: bozze senza data, banco del post, rit
 app.include_router(bozze.crea_router(pagina, lambda *x, **k: lavoro(*x, **k)))
 import schede  # noqa: E402  (Divulgazione: le schede del carosello e le proposte di Claude da accettare o scartare)
 app.include_router(schede.crea_router(lambda *x, **k: lavoro(*x, **k)))
+import metricool  # noqa: E402  (Divulgazione: i post approvati e con una data vanno programmati su Metricool)
+app.include_router(metricool.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 import blog  # noqa: E402  (blog «Variabile indipendente»: gli approfondimenti dei caroselli, su Cloudflare Pages)
 app.include_router(blog.crea_router(pagina, lambda *x, **k: lavoro(*x, **k), solo_mac))
 

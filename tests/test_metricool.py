@@ -1,0 +1,399 @@
+"""Divulgazione → Metricool: collegamento, invio di un post, stato nel calendario (Metricool finto, niente rete).
+
+Si lancia con:  ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest tests.test_metricool
+"""
+from __future__ import annotations
+
+import json
+import sys
+import unittest
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from unittest import mock
+from urllib.parse import parse_qs, urlparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import test_divulgazione as td  # noqa: E402  (riuso il suo setUp: libreria, report e motore simulato)
+
+import bozze  # noqa: E402
+import divulgazione as dv  # noqa: E402
+import metricool as mc  # noqa: E402
+import sistema  # noqa: E402
+
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 200
+
+
+class Risposta:
+    def __init__(self, stato=200, dati=None, testo=None, intestazioni=None):
+        self.status_code = stato
+        self._dati = dati
+        self.text = testo if testo is not None else json.dumps(dati if dati is not None else {})
+        self.headers = {"Content-Type": "application/json", **(intestazioni or {})}
+
+    def json(self):
+        if self._dati is None:
+            return json.loads(self.text)
+        return self._dati
+
+
+class MetricoolFinto:
+    """Quel tanto di Metricool che serve: permesso, connettore, e il sito di passaggio per le immagini."""
+
+    def __init__(self):
+        self.post: dict[str, dict] = {}        # uuid -> post programmato
+        self.chiamate: list[tuple[str, dict]] = []
+        self.caricate: list[str] = []
+        self.token = "tok-1"
+        self.rifiuta_token = False
+        self.cade_appoggio = False
+        self.flusso = False                    # risponde come flusso di eventi invece che JSON
+        self.n = 0
+        self.marche = [{"id": 8858779, "label": "variabile.indipendente", "timezone": "Europe/Rome",
+                        "networksData": {"instagramData": "variabile.indipendente"}}]
+
+    # ---- requests.request (permesso e connettore)
+    def request(self, metodo, url, **kw):
+        if url.endswith("/oauth/register"):
+            return Risposta(201, {"client_id": "cli-1"})
+        if url.endswith("/oauth/token"):
+            d = kw["data"]
+            if d["grant_type"] == "authorization_code":
+                assert d["code"] == "codice-buono" and d["code_verifier"] and d["client_id"] == "cli-1"
+            else:
+                assert d["refresh_token"] == "rinnovo-1"
+                self.token = "tok-2"
+            return Risposta(200, {"access_token": self.token, "refresh_token": "rinnovo-1", "expires_in": 3600})
+        assert url == mc.MCP, url
+        if self.rifiuta_token or kw["headers"]["Authorization"] != f"Bearer {self.token}":
+            return Risposta(401, {})
+        m = kw["json"]
+        if m["method"] == "initialize":
+            return Risposta(200, {"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": mc.VERSIONE_MCP}},
+                            intestazioni={"Mcp-Session-Id": "sess-1"})
+        if m["method"] == "notifications/initialized":
+            return Risposta(202, {})
+        assert kw["headers"]["Mcp-Session-Id"] == "sess-1"
+        nome, arg = m["params"]["name"], m["params"]["arguments"]
+        self.chiamate.append((nome, arg))
+        try:
+            ris = {"content": [{"type": "text", "text": json.dumps(getattr(self, nome)(arg))}]}
+        except ValueError as e:
+            ris = {"content": [{"type": "text", "text": str(e)}], "isError": True}
+        corpo = {"jsonrpc": "2.0", "id": m["id"], "result": ris}
+        if self.flusso:
+            return Risposta(200, testo=f"event: message\ndata: {json.dumps(corpo)}\n\n",
+                            intestazioni={"Content-Type": "text/event-stream"})
+        return Risposta(200, corpo)
+
+    def get(self, url, **kw):                  # la scoperta degli indirizzi: come se non rispondesse
+        return Risposta(404, {})
+
+    def post_file(self, url, **kw):            # requests.post: il sito di passaggio
+        if self.cade_appoggio:
+            return Risposta(500, testo="giù")
+        nome = kw["files"]["fileToUpload"][0]
+        assert kw["data"]["time"] == "1h"
+        u = f"https://litter.catbox.moe/{len(self.caricate)}-{nome}"
+        self.caricate.append(u)
+        return Risposta(200, testo=u)
+
+    # ---- gli strumenti del connettore
+    def getBrandSettings(self, arg):
+        return {"data": self.marche}
+
+    def _salva(self, uuid, arg):
+        info = json.loads(arg["info"])
+        if not info["media"]:
+            raise ValueError("Instagram posts need at least one image")
+        self.n += 1
+        self.post[uuid] = {"id": 1000 + self.n, "uuid": uuid, "text": info["text"], "draft": info["draft"],
+                           "publicationDate": info["publicationDate"], "autoPublish": info["autoPublish"],
+                           "media": [f"https://static.metricool.com/planner/{uuid}-{i}.jpeg" for i, _ in enumerate(info["media"])],
+                           "providers": [{"network": "instagram", "status": "PENDING"}]}
+        return self.post[uuid]
+
+    def createScheduledPost(self, arg):
+        assert arg["blogId"] == "8858779" and arg["date"].endswith(("+01:00", "+02:00"))
+        p = self._salva(f"u{len(self.post) + 1}", arg)
+        return {"data": {"id": p["id"], "uuid": p["uuid"], "plannerUrl": "https://app.metricool.com/planner?post=1"}}
+
+    def updateScheduledPost(self, arg):
+        if arg["uuid"] not in self.post or str(self.post[arg["uuid"]]["id"]) != arg["id"]:
+            raise ValueError("Post not found")
+        p = self._salva(arg["uuid"], arg)
+        return {"data": {"id": p["id"], "uuid": p["uuid"]}}
+
+    def getScheduledPosts(self, arg):
+        da, a = arg["fromDate"][:10], arg["toDate"][:10]
+        return {"data": [p for p in self.post.values() if da <= p["publicationDate"]["dateTime"][:10] <= a]}
+
+
+@unittest.skipIf(td.TestClient is None, "serve httpx")
+class Metricool(unittest.TestCase):
+    aspetta = td.Divulgazione.aspetta
+    prepara = td.Divulgazione.prepara
+
+    def setUp(self):
+        td.Divulgazione.setUp(self)
+        self.m = MetricoolFinto()
+        self.toppe = [mock.patch.object(mc.requests, "request", self.m.request), mock.patch.object(mc.requests, "get", self.m.get),
+                      mock.patch.object(mc.requests, "post", self.m.post_file), mock.patch.object(sistema, "apri", lambda u: None)]
+        for t in self.toppe:
+            t.start()
+        mc._sessione.clear()
+        mc._ultimo_controllo = 0.0
+
+    def tearDown(self):
+        for t in self.toppe:
+            t.stop()
+        td.Divulgazione.tearDown(self)
+
+    def ok(self, r):
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def no(self, r, pezzo=""):
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertIn(pezzo, r.json()["errore"])
+        return r.json()["errore"]
+
+    def collega(self):
+        url = self.ok(self.c.post("/api/metricool/collega", json={}))["url"]
+        q = parse_qs(urlparse(url).query)
+        self.assertEqual((q["code_challenge_method"], q["client_id"], q["resource"]), (["S256"], ["cli-1"], [mc.MCP]))
+        self.assertTrue(q["redirect_uri"][0].endswith("/metricool/ritorno"))
+        return q["state"][0]
+
+    def collegato(self):
+        r = self.c.get("/metricool/ritorno", params={"code": "codice-buono", "state": self.collega()})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("Metricool è collegato", r.text)
+        self.assertTrue(mc.stato()["collegato"])
+
+    def post_in_calendario(self, giorni=3, ora="13:00"):
+        """Un post approvato, in calendario tra `giorni` giorni."""
+        s = self.prepara()
+        sid, p = s["id"], s["post"][0]
+        self.ok(self.c.post("/api/bozze/sposta", json={"settimana": sid, "post": p["id"]}))
+        self.ok(self.c.post(f"/api/divulgazione/bozze/{p['id']}", json={"stato": "approvato"}))
+        d = date.today() + timedelta(days=giorni)
+        r = self.ok(self.c.post("/api/calendario/metti", json={"post": p["id"], "data": d.isoformat(), "ora": ora}))
+        return r["settimana"], r["post"], d
+
+    def manda(self, sid, pid, n=3, ora=None):
+        r = self.c.post(f"/api/metricool/{sid}/{pid}/manda", files=[("slide", (f"slide-{i}.jpg", JPEG, "image/jpeg")) for i in range(n)],
+                        data={"ora": ora} if ora else {})
+        self.assertEqual(r.status_code, 200, r.text)
+        return self.aspetta(r.json()["lavoro"])
+
+    def scheda(self, sid, pid):
+        return dv._trova(dv.leggi(sid), pid).get("metricool")
+
+    # ------------------------------------------------------------------ collegamento
+    def test_collegamento(self):
+        self.assertFalse(mc.stato()["collegato"])
+        self.assertIn("Collega Metricool", self.c.get("/divulgazione/impostazioni").text)
+        self.collegato()
+        st = mc.stato()
+        self.assertEqual((st["instagram"], st["fuso"]), ("variabile.indipendente", "Europe/Rome"))
+        self.assertEqual(oct(mc._file().stat().st_mode & 0o777), "0o600")
+        html = self.c.get("/divulgazione/impostazioni").text
+        self.assertIn("@variabile.indipendente", html)
+        self.assertNotIn('id="mc-collega"', html)
+        # un ritorno con lo stato sbagliato non collega niente
+        self.ok(self.c.post("/api/metricool/scollega", json={}))
+        self.collega()
+        r = self.c.get("/metricool/ritorno", params={"code": "codice-buono", "state": "altro"})
+        self.assertIn("non è riuscito", r.text)
+        self.assertFalse(mc.stato()["collegato"])
+
+    def test_piu_profili_si_sceglie(self):
+        self.m.marche.append({"id": 2, "label": "altro", "timezone": "Europe/Rome", "networksData": {"instagramData": "altro.ig"}})
+        self.m.marche.append({"id": 3, "label": "senza", "timezone": "Europe/Rome", "networksData": {}})
+        self.c.get("/metricool/ritorno", params={"code": "codice-buono", "state": self.collega()})
+        st = mc.stato()
+        self.assertEqual((st["collegato"], st["da_scegliere"], len(st["marche"])), (False, True, 3))
+        self.no(self.c.post("/api/metricool/marca", json={"id": "3"}), "Instagram")
+        self.assertEqual(self.ok(self.c.post("/api/metricool/marca", json={"id": "2"}))["instagram"], "altro.ig")
+
+    def test_permesso_rinnovato_e_flusso_di_eventi(self):
+        self.collegato()
+        d = mc._leggi()
+        d["token"]["scade"] = 0                       # scaduto: lo rinnova da solo
+        mc._scrivi(d)
+        self.m.flusso = True
+        self.assertEqual(self.ok(self.c.post("/api/metricool/prova", json={}))["instagram"], "variabile.indipendente")
+        self.assertEqual(mc._leggi()["token"]["access_token"], "tok-2")
+        self.m.rifiuta_token = True                   # il permesso è stato tolto dal lato di Metricool
+        self.no(self.c.post("/api/metricool/prova", json={}), "Collega Metricool")
+
+    # ------------------------------------------------------------------ mandare
+    def test_senza_collegamento_o_fuori_posto_non_parte(self):
+        sid, pid, _ = self.post_in_calendario()
+        self.no(self.c.post(f"/api/metricool/{sid}/{pid}/prima", json={}), "non è collegato")
+        self.assertNotIn("mc-riga", self.c.get(f"/divulgazione/post/{sid}/{pid}").text)
+        self.collegato()
+        self.ok(self.c.post(f"/api/divulgazione/{sid}/{pid}", json={"stato": "bozza"}))
+        self.no(self.c.post(f"/api/metricool/{sid}/{pid}/prima", json={}), "approvalo")
+        self.ok(self.c.post("/api/calendario/togli", json={"settimana": sid, "post": pid}))
+        self.no(self.c.post(f"/api/metricool/bozze/{pid}/prima", json={}), "calendario")
+        self.assertEqual(self.m.chiamate, [("getBrandSettings", {})])
+
+    def test_manda_e_stato(self):
+        self.collegato()
+        sid, pid, d = self.post_in_calendario(ora="")
+        r = self.ok(self.c.post(f"/api/metricool/{sid}/{pid}/prima", json={}))
+        self.assertEqual((r["ora"], r["quando"], r["gia"], r["instagram"]), ("", "", False, "variabile.indipendente"))
+        self.assertIn("Manda a Metricool", self.c.get(f"/divulgazione/post/{sid}/{pid}").text)
+        # le slide si disegnano dagli stessi dati del banco: nome della rubrica (e della serie) compreso
+        atteso = bozze._per_js(bozze._per_pagina(json.loads(json.dumps(dv._trova(dv.leggi(sid), pid))), sid))
+        r = self.ok(self.c.post(f"/api/metricool/{sid}/{pid}/prima", json={}))
+        self.assertEqual(r["post"], json.loads(json.dumps(atteso)))
+        self.assertTrue(r["post"]["rubrica_nome"])
+        # senza l'ora non parte; un'immagine che non è un JPEG nemmeno
+        self.no(self.c.post(f"/api/metricool/{sid}/{pid}/manda", files=[("slide", ("a.jpg", JPEG, "image/jpeg"))]), "ora")
+        r = self.c.post(f"/api/metricool/{sid}/{pid}/manda", files=[("slide", ("a.png", b"\x89PNG....", "image/png"))], data={"ora": "13:00"})
+        self.assertEqual(self.aspetta(r.json()["lavoro"])["stato"], "errore")
+        self.assertEqual(self.m.post, {})
+        s = self.manda(sid, pid, n=3, ora="13:00")
+        self.assertEqual(s["stato"], "fatto", s)
+        self.assertIn("alle 13:00", s["risultato"]["messaggio"])
+        remoto = self.m.post["u1"]
+        p = dv._trova(dv.leggi(sid), pid)
+        self.assertEqual(remoto["publicationDate"], {"dateTime": f"{d.isoformat()}T13:00:00", "timezone": "Europe/Rome"})
+        self.assertEqual((remoto["draft"], remoto["autoPublish"], len(remoto["media"])), (False, True, 3))
+        self.assertEqual(remoto["text"], dv.testo_da_copiare(dv.arricchisci(json.loads(json.dumps(p)), sid)))
+        self.assertEqual(len(self.m.caricate), 3)
+        m = p["metricool"]
+        self.assertEqual((m["uuid"], m["quando"], m["slide"], len(m["media"])), ("u1", f"{d.isoformat()}T13:00", 3, 3))
+        self.assertEqual(mc.stato_post(p, sid)["stato"], "programmato")
+        self.assertIn("Su Metricool", self.c.get(f"/divulgazione?m={d.isoformat()[:7]}").text)
+        html = self.c.get(f"/divulgazione/post/{sid}/{pid}").text
+        self.assertIn("lo pubblica Metricool da solo", html)
+        self.assertNotIn('data-mc="manda"', html)
+        # cambio il testo: è da aggiornare, e l'aggiornamento riscrive lo stesso post (stesso uuid)
+        self.ok(self.c.post(f"/api/divulgazione/{sid}/{pid}", json={"didascalia": "Una didascalia nuova."}))
+        self.assertEqual(mc.stato_post(dv._trova(dv.leggi(sid), pid), sid)["stato"], "da_aggiornare")
+        self.assertIn("Aggiorna su Metricool", self.c.get(f"/divulgazione/post/{sid}/{pid}").text)
+        self.assertEqual(self.manda(sid, pid, n=4)["stato"], "fatto")
+        self.assertEqual(list(self.m.post), ["u1"])
+        self.assertIn("Una didascalia nuova.", self.m.post["u1"]["text"])
+        self.assertEqual(len(self.m.post["u1"]["media"]), 4)
+        self.assertEqual(mc.stato_post(dv._trova(dv.leggi(sid), pid), sid)["stato"], "programmato")
+
+    def test_passato_e_didascalia_lunga(self):
+        self.collegato()
+        sid, pid, _ = self.post_in_calendario(giorni=0, ora="00:00")
+        self.no(self.c.post(f"/api/metricool/{sid}/{pid}/manda", files=[("slide", ("a.jpg", JPEG, "image/jpeg"))]), "passati")
+        self.ok(self.c.post("/api/calendario/sposta", json={"settimana": sid, "post": pid,
+                                                            "data": (date.today() + timedelta(days=2)).isoformat()}))
+        sid = dv.settimana_di(date.today() + timedelta(days=2))
+        self.ok(self.c.post(f"/api/divulgazione/{sid}/{pid}", json={"didascalia": "x" * 2190}))
+        self.no(self.c.post(f"/api/metricool/{sid}/{pid}/prima", json={}), "2200")
+
+    def test_sito_di_passaggio_giu(self):
+        self.collegato()
+        sid, pid, _ = self.post_in_calendario()
+        self.m.cade_appoggio = True
+        with mock.patch.object(mc, "APPOGGI", (("Litterbox", mc._litterbox),)):
+            s = self.manda(sid, pid)
+        self.assertEqual(s["stato"], "errore")
+        self.assertIn("sito di passaggio", s["messaggio"])
+        self.assertIsNone(self.scheda(sid, pid))
+        self.assertEqual(self.m.post, {})
+
+    def test_rifiuto_di_metricool_con_le_sue_parole(self):
+        self.collegato()
+        sid, pid, _ = self.post_in_calendario()
+        with mock.patch.object(self.m, "createScheduledPost", mock.Mock(side_effect=ValueError("You have reached the limit of 20 scheduled posts"))):
+            s = self.manda(sid, pid)
+        self.assertEqual(s["stato"], "errore")
+        self.assertIn("limit of 20 scheduled posts", s["messaggio"])
+        self.assertIsNone(self.scheda(sid, pid))
+
+    # ------------------------------------------------------------------ dopo l'invio
+    def test_spostare_nel_calendario_sposta_anche_su_metricool(self):
+        self.collegato()
+        sid, pid, d = self.post_in_calendario()
+        self.manda(sid, pid)
+        nuova = d + timedelta(days=9)
+        r = self.ok(self.c.post("/api/calendario/sposta", json={"settimana": sid, "post": pid, "data": nuova.isoformat(), "ora": "18:30"}))
+        self.assertTrue(r["metricool"]["ok"], r)
+        self.assertEqual(self.m.post["u1"]["publicationDate"]["dateTime"], f"{nuova.isoformat()}T18:30:00")
+        self.assertEqual(len(self.m.post["u1"]["media"]), 3)             # con le immagini che Metricool aveva già
+        self.assertEqual(self.m.caricate.__len__(), 3)
+        p = dv._trova(dv.leggi(r["settimana"]), r["post"])
+        self.assertEqual(mc.stato_post(p, r["settimana"])["stato"], "programmato")
+        # se Metricool non risponde lo spostamento in Postilla vale lo stesso, e il post resta segnato
+        self.m.rifiuta_token = True
+        r2 = self.ok(self.c.post("/api/calendario/sposta", json={"settimana": r["settimana"], "post": r["post"],
+                                                                 "data": (nuova + timedelta(days=1)).isoformat()}))
+        self.assertFalse(r2["metricool"]["ok"])
+        p = dv._trova(dv.leggi(r2["settimana"]), r2["post"])
+        self.assertEqual(mc.stato_post(p, r2["settimana"])["stato"], "data_diversa")
+        self.m.rifiuta_token = False
+        mc._sessione.clear()
+        self.assertTrue(self.ok(self.c.post(f"/api/metricool/{r2['settimana']}/{r2['post']}/sposta", json={}))["ok"])
+        self.assertEqual(self.m.post["u1"]["publicationDate"]["dateTime"][:10], (nuova + timedelta(days=1)).isoformat())
+
+    def test_togliere_dal_calendario_lo_ferma(self):
+        self.collegato()
+        sid, pid, d = self.post_in_calendario()
+        self.manda(sid, pid)
+        # se non riesco a fermarlo su Metricool, il post resta in calendario
+        self.m.rifiuta_token = True
+        self.no(self.c.post("/api/calendario/togli", json={"settimana": sid, "post": pid}), "non riesco a fermarlo")
+        self.assertTrue(any(x["id"] == pid for x in dv.leggi(sid)["post"]))
+        self.m.rifiuta_token = False
+        mc._sessione.clear()
+        self.ok(self.c.post("/api/calendario/togli", json={"settimana": sid, "post": pid}))
+        self.assertTrue(self.m.post["u1"]["draft"])
+        p = dv._trova(bozze.bozze(), pid)
+        self.assertEqual(mc.stato_post(p, dv.BOZZE)["stato"], "fermo")
+        # rimesso in calendario e rimandato: torna in programma, sempre lo stesso post
+        r = self.ok(self.c.post("/api/calendario/metti", json={"post": pid, "data": d.isoformat(), "ora": "09:00"}))
+        self.assertEqual(self.manda(r["settimana"], r["post"])["stato"], "fatto")
+        self.assertEqual((list(self.m.post), self.m.post["u1"]["draft"]), (["u1"], False))
+
+    def test_tornato_da_rivedere_va_fermato(self):
+        self.collegato()
+        sid, pid, _ = self.post_in_calendario()
+        self.manda(sid, pid)
+        self.ok(self.c.post(f"/api/divulgazione/{sid}/{pid}", json={"stato": "bozza"}))
+        self.assertEqual(mc.stato_post(dv._trova(dv.leggi(sid), pid), sid)["stato"], "da_fermare")
+        self.assertIn("uscirà lo stesso", self.c.get(f"/divulgazione/post/{sid}/{pid}").text)
+        self.ok(self.c.post(f"/api/metricool/{sid}/{pid}/ferma", json={}))
+        self.assertTrue(self.m.post["u1"]["draft"])
+        # il cestino: un post in programma viene fermato prima
+        sid2, pid2 = sid, pid
+        self.ok(self.c.post(f"/api/metricool/{sid2}/{pid2}/dimentica", json={}))
+        self.assertIsNone(self.scheda(sid2, pid2))
+
+    def test_pubblicato_da_metricool(self):
+        self.collegato()
+        sid, pid, _ = self.post_in_calendario()
+        self.manda(sid, pid)
+        self.assertEqual(self.ok(self.c.post("/api/metricool/controlla", json={"forza": True}))["cambiati"], 0)
+        self.m.post["u1"]["providers"] = [{"network": "instagram", "status": "PUBLISHED", "publicUrl": "https://www.instagram.com/p/X/"}]
+        self.assertEqual(self.ok(self.c.post("/api/metricool/controlla", json={}))["cambiati"], 0)      # da poco: non richiedo
+        self.assertEqual(self.ok(self.c.post("/api/metricool/controlla", json={"forza": True}))["cambiati"], 1)
+        p = dv._trova(dv.leggi(sid), pid)
+        self.assertEqual((p["stato"], mc.stato_post(p, sid)["stato"], p["metricool"]["pubblico"]),
+                         ("pubblicato", "pubblicato", "https://www.instagram.com/p/X/"))
+        self.assertIn("Vedi su Instagram", self.c.get(f"/divulgazione/post/{sid}/{pid}").text)
+
+    def test_tolto_da_metricool_a_mano(self):
+        self.collegato()
+        sid, pid, _ = self.post_in_calendario()
+        self.manda(sid, pid)
+        self.m.post.clear()
+        self.assertEqual(self.ok(self.c.post("/api/metricool/controlla", json={"forza": True}))["cambiati"], 1)
+        self.assertEqual(mc.stato_post(dv._trova(dv.leggi(sid), pid), sid)["stato"], "sparito")
+        self.assertEqual(self.manda(sid, pid)["stato"], "fatto")           # rimandarlo ne crea uno nuovo
+        self.assertEqual(mc.stato_post(dv._trova(dv.leggi(sid), pid), sid)["stato"], "programmato")
+        self.assertEqual(len(self.m.post), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -15,7 +15,11 @@ window.Carosello.pronto.then(() => document.querySelectorAll(".cal-pronto").forE
 }));
 
 async function esegui(url, corpo, messaggio) {
-  try { await api(url, corpo); toast(messaggio, 2500); setTimeout(() => location.reload(), 400); }
+  try {
+    const r = await api(url, corpo), mc = r && r.metricool;       // se il post è su Metricool, dico com'è andata anche là
+    toast(mc ? mc.messaggio : messaggio, mc ? (mc.ok ? 4000 : 9000) : 2500);
+    setTimeout(() => location.reload(), mc ? (mc.ok ? 1500 : 4000) : 400);
+  }
   catch (e) { toast(e.message, 6000); }
 }
 const sposta = (el, data, ora) => esegui("/api/calendario/sposta",
@@ -99,6 +103,13 @@ document.addEventListener("click", e => {
     apriData("Sposta il post", { data: g ? g.dataset.data : "", ora: el.dataset.ora, vicino: b,
       tasti: [["Sposta", (d, o) => d ? sposta(el, d, o) : toast("Scegli il giorno"), "primario"]] });
   }]);
+  const mc = el.dataset.mc || "", M = window.Metricool;
+  if (D.metricool && M && stato === "approvato" && el.closest(".cal-giorno")) {
+    if (!mc || ["fermo", "errore", "sparito"].includes(mc)) voci.push([mc ? "Manda di nuovo a Metricool…" : "Manda a Metricool…", () => M.manda(el.dataset.sid, el.dataset.pid)]);
+    if (mc === "da_aggiornare") voci.push(["Aggiorna su Metricool…", () => M.manda(el.dataset.sid, el.dataset.pid)]);
+    if (mc === "data_diversa") voci.push(["Sposta anche su Metricool", () => M.sposta(el.dataset.sid, el.dataset.pid)]);
+  }
+  if (D.metricool && M && ["programmato", "da_aggiornare", "data_diversa", "da_fermare"].includes(mc)) voci.push(["Ferma su Metricool", () => M.ferma(el.dataset.sid, el.dataset.pid)]);
   if (stato === "approvato") voci.push(["Segna come pubblicato", () => esegui("/api/calendario/pubblicato", { settimana: el.dataset.sid, post: el.dataset.pid, pubblicato: true }, "Segnato come pubblicato")]);
   if (stato === "pubblicato") voci.push(["Segna come non pubblicato", () => esegui("/api/calendario/pubblicato", { settimana: el.dataset.sid, post: el.dataset.pid, pubblicato: false }, "Di nuovo da pubblicare")]);
   if (stato !== "pubblicato") voci.push([vuoto ? "Togli questo riquadro vuoto" : "Togli dal calendario (torna nelle bozze)", () => {
@@ -114,6 +125,7 @@ document.addEventListener("click", e => {
   menu.style.top = (r.bottom + window.scrollY + 4) + "px";
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { chiudiMenu(); pop.classList.add("nascosto"); } });
+if (D.metricool && window.Metricool) window.Metricool.controlla();
 // un riquadro vuoto del vecchio piano non ha un banco da aprire
 document.querySelectorAll(".cal-post.vuoto .cal-post-link").forEach(a => a.addEventListener("click", e => e.preventDefault()));
 })();

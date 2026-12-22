@@ -587,3 +587,25 @@ details.d-piano-legenda li { margin: 3px 0; }
 .b-nuovi { background: var(--menta); text-decoration: none; color: var(--inchiostro); }
 .b-con-nuovi { background: var(--menta-tenue); }
 .b-scheda[data-stato="costruzione"] .d-stato { background: #fff; border-style: dashed; }
+
+/* ---------------------------------------------------------------- Metricool (22/12/2026) */
+.mc-riga { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin: 10px 0 0; padding: 8px 12px;
+  border: var(--sottile) dashed var(--inchiostro); border-radius: 12px; background: #fff; font-size: 13.5px; }
+.mc-marchio { font-weight: 800; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--testo-2); }
+.mc-testo { flex: 1 1 260px; min-width: 0; }
+.mc-tasti { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mc-piccolo { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--testo-3); text-decoration: underline; cursor: pointer; }
+.mc-stato { border: var(--sottile) solid var(--inchiostro); background: var(--menta); color: var(--inchiostro) !important; }
+.mc-stato[data-mc-stato="da_aggiornare"], .mc-stato[data-mc-stato="data_diversa"] { background: var(--limone); }
+.mc-stato[data-mc-stato="da_fermare"], .mc-stato[data-mc-stato="errore"], .mc-stato[data-mc-stato="sparito"] { background: var(--pesca); }
+.mc-stato[data-mc-stato="fermo"] { background: #fff; border-style: dashed; }
+.mc-stato[data-mc-stato="pubblicato"] { background: var(--inchiostro); color: #fff !important; }
+.cal-post .mc-stato { font-size: 10px; padding: 0 6px; margin-top: 3px; }
+.mc-av { margin: 10px 0; }
+.mc-impostazioni { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; font-size: 14px; }
+.mc-marche { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.mc-come { font-size: 13.5px; color: var(--testo-2); }
+.mc-come summary { cursor: pointer; font-weight: 700; }
+.mc-come ul { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; }
+.mc-ritorno { max-width: 620px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.mc-dialogo .mc-ora { margin: 14px 0 4px; max-width: 180px; }

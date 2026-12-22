@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}Stile e impostazioni · Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=23">
+<link rel="stylesheet" href="/static/divulgazione.css?v=24">
 <div class="pagina divulga impostazioni-dv">
   <div class="intestazione">
     <div class="titoli">
@@ -81,6 +81,38 @@
     <button class="btn piccolo primario" type="button" id="p-modello-salva">{{ icon('spunta') }}Salva</button>
   </section>
 
+  <section class="riquadro st-blocco" id="metricool">
+    <h2>Metricool</h2>
+    <div class="muto piccolo">Metricool pubblica i post su Instagram all'ora che scegli nel calendario, anche a Mac spento. Postilla gli manda un post alla volta, solo quando premi «Manda a Metricool» su un post approvato e con una data: niente parte da solo.</div>
+    <div id="mc-impostazioni" class="mc-impostazioni">
+      {% if metricool.collegato %}
+      <div class="mc-collegato"><span class="badge mc-stato" data-mc-stato="programmato">Collegato</span> Profilo Instagram <b>@{{ metricool.instagram }}</b>{% if metricool.marca and metricool.marca != metricool.instagram %} ({{ metricool.marca }}){% endif %} · orario di {{ metricool.fuso }}</div>
+      {% if metricool.marche|length > 1 %}
+      <div class="mc-marche">Altri profili del tuo Metricool: {% for m in metricool.marche if m.nome != metricool.marca %}<button type="button" class="btn piccolo leggero" data-mc-marca="{{ m.id }}">{{ m.nome }}{% if m.instagram %} · @{{ m.instagram }}{% endif %}</button> {% endfor %}</div>
+      {% endif %}
+      <div class="mc-tasti"><button type="button" class="btn piccolo" id="mc-prova">Prova il collegamento</button>
+        <button type="button" class="btn piccolo leggero" id="mc-scollega">Scollega</button></div>
+      {% elif metricool.da_scegliere %}
+      <div>Collegato. Scegli il profilo su cui pubblicare:</div>
+      <div class="mc-marche">{% for m in metricool.marche %}<button type="button" class="btn piccolo" data-mc-marca="{{ m.id }}">{{ m.nome }}{% if m.instagram %} · @{{ m.instagram }}{% else %} · senza Instagram{% endif %}</button> {% else %}<span class="muto">Nel tuo Metricool non trovo profili: creane uno dal sito di Metricool e collegaci Instagram.</span>{% endfor %}</div>
+      <div class="mc-tasti"><button type="button" class="btn piccolo" id="mc-prova">Rileggi i profili</button> <button type="button" class="btn piccolo leggero" id="mc-scollega">Scollega</button></div>
+      {% else %}
+      <div>Non ancora collegato. «Collega Metricool» apre nel browser la pagina di Metricool: entra col tuo account e dai il permesso. Si fa una volta sola, da questo Mac.</div>
+      <div class="mc-tasti"><button type="button" class="btn piccolo primario" id="mc-collega">{{ icon('carica') }}Collega Metricool</button></div>
+      <div class="muto piccolo mc-attesa nascosto">Ho aperto il browser: dai il permesso lì, questa pagina si aggiorna da sola.</div>
+      {% endif %}
+    </div>
+    <details class="mc-come"><summary>Come funziona</summary>
+      <ul>
+        <li>Funziona anche con il piano gratuito di Metricool, che però ha un tetto ai post in programma: se lo superi, Metricool rifiuta l'invio e Postilla riporta le sue parole.</li>
+        <li>Le slide le disegna Postilla. Metricool le accetta solo da un indirizzo pubblico, quindi passano per un'ora da un sito di passaggio (Litterbox; se non risponde, tmpfiles.org), a un indirizzo che conosce solo Metricool. Poi Metricool usa le sue copie.</li>
+        <li>Se sposti nel calendario un post già mandato, Postilla lo sposta anche su Metricool. Se lo togli dal calendario o lo cestini, prima lo ferma: su Metricool diventa una bozza e non esce.</li>
+        <li>Se cambi testo o grafica dopo l'invio, il post è segnato «Cambiato dopo l'invio» finché non premi «Aggiorna su Metricool».</li>
+        <li>Quando Metricool lo pubblica, in Postilla diventa «Pubblicato» da solo.</li>
+      </ul>
+    </details>
+  </section>
+
   <section class="riquadro st-blocco">
     <h2>Slide del master</h2>
     {% if master.slide %}<div>Claude usa come riferimento <b>{{ master.slide }} slide</b> da {{ master.file }} file: per ogni post prende solo quelle vicine al tema, per definizioni e terminologia coerenti con il corso (non le cita come fonte).</div>
@@ -93,7 +125,8 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=4"></script>
+<script src="/static/carosello.js?v=5"></script>
+<script src="/static/metricool.js?v=1"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);

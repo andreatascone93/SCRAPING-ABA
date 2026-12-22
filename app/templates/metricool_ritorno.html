@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}Metricool · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/divulgazione.css?v=24">
+<div class="pagina divulga">
+  <section class="riquadro mc-ritorno">
+    <h1>{{ 'Metricool è collegato' if ok else 'Il collegamento non è riuscito' }}</h1>
+    <p>{{ esito }}</p>
+    {% if ok %}<p class="muto">Puoi chiudere questa scheda e tornare a Postilla: da adesso, nel banco di un post approvato e con una data, c'è il tasto «Manda a Metricool».</p>{% endif %}
+    <a class="btn primario" href="/divulgazione/impostazioni#metricool">{{ icon('ingranaggio') }}Vai alle impostazioni della Divulgazione</a>
+  </section>
+</div>
+{% endblock %}

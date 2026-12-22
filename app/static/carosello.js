@@ -1112,13 +1112,14 @@ function anteprima(box, p, larg = LARG_ANTEPRIMA) {
   });
 }
 
-async function immagini(p) {
-  const voci = elencoSlide(p), out = [];
+// `tipo` "image/jpeg" serve per Metricool (Instagram vuole JPEG); negli altri casi restano PNG.
+async function immagini(p, tipo = "image/png") {
+  const voci = elencoSlide(p), out = [], est = tipo === "image/jpeg" ? "jpg" : "png";
   for (let i = 0; i < voci.length; i++) {
     const cv = document.createElement("canvas");
     disegna(cv, p, voci[i], i + 1, voci.length, 1);
-    const blob = await new Promise(ok => cv.toBlob(ok, "image/png"));
-    out.push(new File([blob], `slide-${String(i + 1).padStart(2, "0")}.png`, { type: "image/png" }));
+    const blob = await new Promise(ok => cv.toBlob(ok, tipo, 0.92));
+    out.push(new File([blob], `slide-${String(i + 1).padStart(2, "0")}.${est}`, { type: tipo }));
   }
   return out;
 }
