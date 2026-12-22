@@ -1,12 +1,17 @@
 # Con te presente: i contenuti con la tua faccia
 
 Dal 22/12/2026 in Divulgazione c'è una sezione a parte, **«Con te presente»**, per i contenuti in cui ci sei tu.
-Il primo formato è il **reel parlato**: Postilla scrive lo script, tu ti riprendi mentre lo dici, lei taglia,
-monta, colora e mette sopra sottotitoli e schemi. Alla fine c'è un video verticale pronto, che resta
-correggibile in ogni sua parte. Post singolo e carosello con le tue foto arrivano con il prossimo aggiornamento:
-nella pagina ci sono già, spenti.
+I formati sono tre:
 
-Niente parte da solo e niente va su Instagram da qui: il reel finisce in una cartella del Mac.
+- il **reel parlato**: Postilla scrive lo script, tu ti riprendi mentre lo dici, lei taglia, monta, colora e
+  mette sopra sottotitoli e schemi. Alla fine c'è un video verticale pronto, che resta correggibile in ogni sua
+  parte;
+- il **carosello con le tue foto**: un carosello di Postilla in cui la copertina, e qualche scheda, hanno una tua
+  foto;
+- il **post singolo**: una sola immagine, la tua foto con il titolo sopra; il contenuto sta nella didascalia.
+
+Niente parte da solo e niente va su Instagram da qui: il reel finisce in una cartella del Mac, i post con le foto
+finiscono nelle Bozze, da dove seguono la strada di tutti gli altri post.
 
 ## Come si usa
 
@@ -14,8 +19,9 @@ Il tasto **«Con te presente»** sta in Divulgazione, accanto a «Nuovo contenut
 
 ### 1 · Che cosa e da dove
 
-Nella pagina si sceglie **che cosa** creare (Reel; Post singolo e Carosello per ora sono spenti) e **da dove
-parte**:
+Nella pagina si sceglie **che cosa** creare (Reel, Post singolo, Carosello) e **da dove parte**. I passi da 2 a 6
+qui sotto sono quelli del reel; quelli dei post con le foto sono più avanti, in «Post singolo e carosello con le
+tue foto».
 
 - **Da un contenuto pubblicato** o **da una bozza**: si sceglie il post dall'elenco. Lo script nasce dal
   carosello, e porta con sé il colore, la rubrica e le fonti del post.
@@ -125,7 +131,71 @@ pezzi cambiati.
 Dalla pagina il video si riguarda, si scarica, e sul Mac si mostra nel Finder. Se dopo l'esportazione si cambia
 qualcosa, la pagina avverte che il reel salvato è quello di prima.
 
+## Post singolo e carosello con le tue foto
+
+Un post con le foto è **un post di Postilla come gli altri**: sta nelle Bozze, si apre nel Banco, si approva, si
+mette in calendario e si manda a Metricool nello stesso modo. In più ha le tue foto, e una pagina sua per
+metterle al loro posto.
+
+### Da dove parte
+
+- **Carosello da una bozza**: è quella bozza, a cui si aggiungono le foto. Testi e schede non cambiano.
+- **Carosello da un contenuto pubblicato**: Postilla ne fa una copia nelle Bozze, così il post già uscito resta
+  com'è.
+- **Post singolo da un contenuto già scritto**: nasce un post nuovo, con il titolo e la didascalia ricavati da
+  quello; porta con sé colore, impaginazione e fonti.
+- **Da zero**: si scrive l'argomento, si sceglie la rubrica (di base il Glossario), e Claude scrive i testi. Un post
+  da zero **non ha un articolo dietro**: Claude non può citare fonti, e non ne inventa. Se servono, si aggiungono
+  dal Banco.
+
+### La pagina di lavoro
+
+A sinistra l'anteprima della slide scelta e la striscia di tutte le slide; a destra quattro passi.
+
+1. **Le foto da fare.** Claude dice quali foto servono e dove vanno: sempre la copertina, e nel carosello al più
+   due schede, quelle dove una foto aiuta davvero. Per ognuna descrive inquadratura, gesto e sfondo. Ogni voce si
+   corregge a mano, si toglie, e se ne aggiungono altre («Una foto anche in…»). **«Riscrivi la scaletta»** chiede a
+   Claude un'altra proposta («niente primo piano», «una foto alla lavagna»).
+2. **Foto fatte.** Dal Mac **«Scegli le foto»** apre il Finder; dall'iPad **«Carica le foto»**, oppure si
+   trascinano nella pagina. Postilla le raddrizza, le porta nei colori giusti e ne tiene una copia nei suoi dati:
+   gli originali non si toccano. Ogni foto va da sola nel primo posto della scaletta ancora vuoto; toccandone una
+   nel rullino la si mette nella slide che si sta guardando.
+3. **La resa.** Le stesse quattro dei reel: **Carta** (di base), **Pastello**, **Inchiostro**, **Naturale**, con
+   quanto si sente, luce e calore. Vale per tutte le foto del post, così il carosello resta uniforme.
+4. **Quando è pronto.** «Approva», le immagini da salvare o condividere (in JPEG, 1080 × 1350), la didascalia da
+   copiare.
+
+Nel **post singolo** sopra i quattro passi c'è il riquadro **«I testi»**: titolo, sottotitolo, didascalia e
+hashtag si correggono a mano, oppure si chiede a Claude di riscriverli («più corta», «un altro esempio»); «Rimetti
+quelli di prima» torna indietro di una riscrittura. I testi di un carosello si rivedono nel Banco.
+
+Sotto l'anteprima, per la slide scelta:
+
+- **Impaginazione.** **Foto piena**: la foto riempie la slide e il testo sta su un cartellino di carta, in basso o
+  in alto. **Nel riquadro**: la foto sta in una finestra con il bordo a matita e il testo sotto, sulla pagina dello
+  stile scelto. Di base la copertina è piena e le schede sono nel riquadro.
+- **Ingrandimento**, e la foto **si sposta trascinandola** nell'anteprima: serve a tenere il viso fuori dal
+  cartellino.
+
+Nel Banco del post compare il tasto **«Le tue foto»**, che riporta a questa pagina; testi, schede, disegni e fonti
+si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto del disegno.
+
+### Consigli per le foto
+
+- In copertina il titolo copre circa un terzo della slide: conviene lasciare **spazio vuoto sotto il viso** (o
+  sopra, e mettere il testo in alto).
+- Verticali o orizzontali vanno bene tutte: la slide è 4:5 e la foto viene ritagliata, con l'inquadratura che si
+  sceglie.
+- Nelle foto ci sei **solo tu**: nessun bambino, nessun utente, nessun'altra persona riconoscibile, nessun
+  documento con dati che si leggono. Postilla non lo controlla: la scaletta di Claude lo chiede, il resto è
+  attenzione di chi scatta.
+
 ## Limiti di adesso
+
+- Post con le foto: Postilla non cerca da sola dov'è il viso, l'inquadratura si sceglie a mano slide per slide.
+- Post con le foto: le HEIC dell'iPhone si aprono sul Mac (con `sips`, che c'è sempre); una foto più piccola di
+  500 punti di lato viene rifiutata, perché in una slide verrebbe sgranata. Per post al massimo 30 foto.
+- Post con le foto: la resa è una per tutto il post; luce e calore non si regolano foto per foto.
 
 - Il riconoscimento della voce sbaglia soprattutto i termini tecnici e le parole inglesi: per questo i
   sottotitoli usano la grafia dello script quando la parola detta è quella, e ogni sottotitolo si corregge a mano.
@@ -154,6 +224,17 @@ qualcosa, la pagina avverte che il reel salvato è quello di prima.
   grafiche, con la matita di `carosello.js` e gli attrezzi di `verticale.js` (`window.VerticaleAttrezzi`).
   L'anteprima e il video finito usano lo stesso codice.
 - `app/static/presenza.js` e `presenza.css`: le due pagine.
+- `app/presenza_foto.py`: i post con le foto. Non c'è un archivio a parte: sul post stanno `foto` (la resa e, per
+  ogni posto, quale foto e come è inquadrata: entra nelle immagini e nell'impronta di Metricool), `presente` (la
+  scaletta, il rullino, la risposta di Claude: dati di lavoro) e, per il post singolo, `solo_copertina`. Le foto
+  stanno una volta sola in `dati/divulgazione/presente/foto/<id>.jpg` (l'id viene dal contenuto: la stessa foto
+  portata due volte è una foto sola), già dritte, in sRGB, con il lato lungo a 2600 punti; le versioni con la
+  resa si fanno quando servono, in `foto/rese/`, con la stessa funzione che colora i video (`montaggio._resa`).
+- `app/static/carosello.js`: disegna le foto nelle slide (`copertinaFoto`, `contenutoFoto`). Le foto arrivano
+  dopo il primo disegno: la tela si ridisegna da sola quando la foto è caricata, e `Carosello.immagini` le aspetta
+  tutte prima di esportare. Banco, Bozze, calendario e Metricool usano lo stesso codice, quindi vedono le foto
+  senza saperne niente.
+- `app/static/presenza_foto.js` e `divulgazione_presente_foto.html`: la pagina di lavoro.
 - Il video finito: il browser manda le grafiche come PNG trasparenti (un fotogramma uguale al precedente non si
   rimanda), ffmpeg le sovrappone al montato; quando la scena è uno schema il video viene rimpicciolito e
   spostato nel riquadro sopra un fondo color carta, con gli stessi tempi dell'anteprima.
@@ -174,7 +255,15 @@ qualcosa, la pagina avverte che il reel salvato è quello di prima.
   `--voce --ascolto vero` i video di prova parlano con una voce sintetica e li ascolta il riconoscimento vero
   (la prima volta scarica il modello).
 
+- `tests/test_presenza_foto.py`: i post con le foto dal lato del server (foto che entrano dritte e nei colori
+  giusti, resa, scaletta, posti, Banco, Bozze, Metricool, immagini salvate), con Claude simulato.
+- `tests/foto_di_prova.py <cartella>`: tre foto finte, con una figura disegnata.
+- `tests/dal_vivo_presenza_foto.py`: la prova dal vivo dei post con le foto, nello stesso modo: dal carosello da
+  zero alle immagini pronte, poi il post singolo e le misure dell'iPad. Sul Mac una delle foto passa prima in
+  HEIC.
+
 ```
-ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest tests.test_montaggio tests.test_presenza
+ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest tests.test_montaggio tests.test_presenza tests.test_presenza_foto
 uv run --with playwright python tests/dal_vivo_presenza_pagina.py --scatti ~/Desktop/prova-con-te-presente
+uv run --with playwright python tests/dal_vivo_presenza_foto.py --scatti ~/Desktop/prova-con-te-presente-foto
 ```

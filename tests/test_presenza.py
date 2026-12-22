@@ -223,8 +223,8 @@ class Pagine(unittest.TestCase):
             self.assertIn(pezzo, r.text)
 
     def test_si_parte_da_zero_e_claude_scrive_lo_script(self):
-        self.no(self.c.post("/api/presente/crea", json={"tipo": "carosello", "origine": {"tipo": "nuovo", "argomento": "Tema"}}),
-                "Per ora da qui si prepara il reel")
+        self.no(self.c.post("/api/presente/crea", json={"tipo": "storia", "origine": {"tipo": "nuovo", "argomento": "Tema"}}),
+                "Da qui si preparano il reel, il post singolo e il carosello")      # i post con le foto: test_presenza_foto.py
         self.no(self.c.post("/api/presente/crea", json={"tipo": "reel", "origine": {"tipo": "nuovo", "argomento": "ab"}}),
                 "Scrivi l'argomento")
         self.assertEqual(presenza.elenco(), [])
