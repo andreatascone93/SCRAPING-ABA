@@ -810,7 +810,9 @@ def crea_router(pagina, lavoro, solo_mac):
         import bozze
         try:
             c = controlla_prima(sid, pid, serve_ora=False)
-            p = dv.arricchisci(json.loads(json.dumps(_post(sid, pid))), sid)
+            # gli stessi dati con cui il banco disegna le slide (nome della rubrica e della serie compresi):
+            # dai dati grezzi verrebbe la scritta di riserva al posto di «Glossario ABA · Principi del comportamento»
+            p = bozze._per_pagina(json.loads(json.dumps(_post(sid, pid))), sid)
         except NonSiPuo as e:
             return errore(e)
         return {**c, "post": bozze._per_js(p)}

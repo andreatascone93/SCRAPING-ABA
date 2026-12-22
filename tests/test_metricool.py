@@ -246,6 +246,10 @@ class Metricool(unittest.TestCase):
         r = self.ok(self.c.post(f"/api/metricool/{sid}/{pid}/prima", json={}))
         self.assertEqual((r["ora"], r["quando"], r["gia"], r["instagram"]), ("", "", False, "variabile.indipendente"))
         self.assertIn("Manda a Metricool", self.c.get(f"/divulgazione/post/{sid}/{pid}").text)
+        # le slide si disegnano dagli stessi dati del banco: nome della rubrica (e della serie) compreso
+        atteso = bozze._per_js(bozze._per_pagina(json.loads(json.dumps(dv._trova(dv.leggi(sid), pid))), sid))
+        self.assertEqual(r["post"], json.loads(json.dumps(atteso)))
+        self.assertTrue(r["post"]["rubrica_nome"])
         # senza l'ora non parte; un'immagine che non è un JPEG nemmeno
         self.no(self.c.post(f"/api/metricool/{sid}/{pid}/manda", files=[("slide", ("a.jpg", JPEG, "image/jpeg"))]), "ora")
         r = self.c.post(f"/api/metricool/{sid}/{pid}/manda", files=[("slide", ("a.png", b"\x89PNG....", "image/png"))], data={"ora": "13:00"})
