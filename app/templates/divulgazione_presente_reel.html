@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon %}
+{% block titolo %}{{ pr.titolo or 'Reel' }} · Con te presente · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="/static/divulgazione.css?v=24">
+<link rel="stylesheet" href="/static/ricava.css?v=1">
+<link rel="stylesheet" href="/static/presenza.css?v=1">
+<div class="pagina divulga banco ricava presente" id="p-pagina" style="--d-colore: var(--{{ pr.colore or 'lilla' }}); --d-tenue: var(--{{ pr.colore or 'lilla' }}-tenue)">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo"><a href="/divulgazione">Divulgazione</a> · <a href="/divulgazione/presente">Con te presente</a> · Reel</div>
+      <h1 class="k-titolo" id="p-titolo">{{ pr.titolo or 'Reel' }}</h1>
+      <div class="d-etichette">
+        <span class="badge p-tempo" id="p-tempo" data-tempo="{{ tempo }}"></span>
+        {% if pr.origine and pr.origine.tipo == 'post' %}<a class="badge b-neutro" href="/divulgazione/post/{{ pr.origine.sid }}/{{ pr.origine.pid }}" title="Il contenuto da cui parte questo reel">Dal post «{{ pr.origine.titolo or 'senza titolo' }}»</a>
+        {% else %}<span class="badge b-neutro">Da zero</span>{% endif %}
+        <span class="badge b-neutro" id="p-misura"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-azioni k-azioni">
+    <div class="k-viste" role="tablist" aria-label="I tre tempi del reel">
+      <button type="button" role="tab" data-vista="script">1 · Script</button>
+      <button type="button" role="tab" data-vista="girato">2 · Girato</button>
+      <button type="button" role="tab" data-vista="montaggio">3 · Montaggio</button>
+    </div>
+    <label class="spunta v-zone" title="Le fasce che Instagram copre con nome, didascalia e tasti; la cornice tratteggiata è il ritaglio che si vede nella griglia del profilo">
+      <input type="checkbox" id="p-zone"><span>Zone coperte da Instagram</span></label>
+    <span class="d-spazio"></span>
+    <span class="k-salvato muto piccolo" id="p-salvato" aria-live="polite"></span>
+    <a class="btn leggero" href="/divulgazione/presente">{{ icon('indietro') }}Tutti i contenuti</a>
+  </div>
+
+  <section class="v-due">
+    <aside class="v-telefono" aria-label="Anteprima del reel">
+      <div class="v-schermo">
+        <canvas id="p-tela" width="540" height="960"></canvas>
+        <button type="button" class="v-tocco" id="p-tocco" aria-label="Avvia o ferma l'anteprima"></button>
+        <div class="v-in-vista nascosto" id="p-in-vista"></div>
+      </div>
+      <div class="v-comandi">
+        <button type="button" class="btn piccolo v-play" id="p-play" aria-label="Avvia l'anteprima">{{ icon('play') }}</button>
+        <input type="range" id="p-cursore" min="0" max="1" step="0.01" value="0" aria-label="Posizione nel reel">
+        <span class="v-orologio" id="p-orologio">0:00 / 0:00</span>
+      </div>
+      <div class="v-scene-barra" id="p-scene-barra" aria-label="Le scene, una dopo l'altra: tocca per partire da lì"></div>
+      <div class="muto piccolo p-sotto-telefono" id="p-sotto-telefono"></div>
+      <video id="p-video" class="p-video-nascosto" playsinline preload="auto"></video>
+    </aside>
+
+    <main class="v-copione">
+      {# ------------------------------------------------------------ 1 · lo script #}
+      <div class="p-vista" data-vista="script">
+        <div class="riquadro v-partenza compatta p-claude">
+          <div class="v-p-chiedi">
+            <label class="d-campo v-richiesta"><span>Indicazioni per Claude <span class="muto">· facoltative</span></span>
+              <textarea id="p-richiesta" rows="2" maxlength="4000" placeholder="Per esempio: «più corto, sui trenta secondi», «apri con l'esempio della cintura», «togli lo schema e parla e basta»"></textarea></label>
+            <div class="d-scegli-tasti">
+              <button type="button" class="btn primario" id="p-chiedi">{{ icon('scintilla') }}<span id="p-chiedi-dice">Riscrivi lo script</span></button>
+              <button type="button" class="btn leggero nascosto" id="p-prima" title="Lo script che c'era prima dell'ultima riscrittura">Torna alla versione di prima</button>
+            </div>
+          </div>
+          <div class="avanzamento nascosto" id="p-chiedi-av"></div>
+          <div class="p-risposta nascosto" id="p-risposta"></div>
+        </div>
+
+        <div class="v-nota p-come">Ogni scena è quello che si vede mentre dici le sue battute. Le battute sono le frasi da dire: mentre registri puoi ripeterne una finché non ti convince e cambiare qualche parola, Postilla tiene l'ultima venuta bene.</div>
+        <div class="v-scene" id="p-scene"></div>
+        <div class="v-aggiungi">
+          <select id="p-nuova-tipo" aria-label="Tipo della scena da aggiungere">{% for k, t in dati_js.tipi.items() %}<option value="{{ k }}" {{ 'selected' if k == 'volto' }}>{{ t.nome }}</option>{% endfor %}</select>
+          <button type="button" class="btn piccolo" id="p-nuova">{{ icon('piu') }}Aggiungi una scena</button>
+          <span class="muto piccolo" id="p-nuova-cosa"></span>
+        </div>
+        <div class="p-avanti">
+          <button type="button" class="btn" id="p-gobbo" title="Lo script a caratteri grandi che scorre da solo, da leggere mentre ti riprendi">{{ icon('occhio') }}Gobbo</button>
+          <button type="button" class="btn" id="p-copia-script" title="Lo script come testo semplice, da incollare dove vuoi">{{ icon('copia') }}Copia lo script</button>
+          <span class="d-spazio"></span>
+          <button type="button" class="btn primario" id="p-registrato">{{ icon('video') }}Video registrato</button>
+        </div>
+      </div>
+
+      {# ------------------------------------------------------------ 2 · il girato #}
+      <div class="p-vista nascosto" data-vista="girato">
+        <div class="riquadro p-girato">
+          <h2>I video che hai girato</h2>
+          <p class="muto v-partenza-dice">Vanno bene uno o più video, anche con ripetizioni, pause e battute dette in un altro ordine. Postilla ascolta la voce, ritrova le battute dello script, tiene per ciascuna l'ultima venuta bene e taglia il resto.</p>
+          <div class="d-scegli-tasti">
+            <button type="button" class="btn primario nascosto" id="p-scegli">{{ icon('cartella') }}Scegli i video</button>
+            <label class="btn" id="p-carica-tasto">{{ icon('carica') }}<span id="p-carica-dice">Carica i video</span><input type="file" id="p-carica" accept="video/*,.mov,.mp4,.m4v,.mkv" multiple hidden></label>
+            <span class="muto piccolo" id="p-scegli-nota"></span>
+          </div>
+          <div class="avanzamento nascosto" id="p-carica-av"></div>
+          <div class="p-clip" id="p-clip"></div>
+          <div class="p-voce-stato" id="p-voce"></div>
+          <div class="d-scegli-tasti p-monta-riga">
+            <button type="button" class="btn primario" id="p-monta" disabled>{{ icon('scintilla') }}<span id="p-monta-dice">Monta il video</span></button>
+            <span class="muto piccolo" id="p-monta-nota"></span>
+          </div>
+          <div class="avanzamento nascosto" id="p-monta-av"></div>
+          <div class="p-esito nascosto" id="p-esito-girato"></div>
+        </div>
+      </div>
+
+      {# ------------------------------------------------------------ 3 · il montaggio #}
+      <div class="p-vista nascosto" data-vista="montaggio">
+        <div class="v-nota nascosto" id="p-senza-montato">Qui si rivede il video montato. Prima servono i video girati: vai su «2 · Girato».</div>
+        <div class="p-rimonta nascosto" id="p-rimonta">
+          <span id="p-rimonta-dice">Tagli o colore sono cambiati: l'anteprima mostra ancora il montaggio di prima.</span>
+          <button type="button" class="btn piccolo primario" id="p-rimonta-ora">{{ icon('aggiorna') }}Rimonta</button>
+        </div>
+        <div class="avanzamento nascosto" id="p-rimonta-av"></div>
+        <div class="k-viste p-pannelli" role="tablist" aria-label="Che cosa rivedere" id="p-pannelli">
+          <button type="button" role="tab" data-pannello="tagli" class="acceso">Tagli</button>
+          <button type="button" role="tab" data-pannello="grafiche">Grafiche</button>
+          <button type="button" role="tab" data-pannello="colore">Colore</button>
+          <button type="button" role="tab" data-pannello="esporta">Esporta</button>
+        </div>
+
+        <div class="p-pannello" data-pannello="tagli">
+          <p class="muto p-dice">Per ogni battuta la ripresa scelta. Se l'hai detta più volte si può passare a un'altra; «prima» e «dopo» allargano o stringono il taglio; quello che non serve si spegne.</p>
+          <div id="p-tagli"></div>
+          <details class="v-testata nascosto" id="p-avanzi"><summary>Detto ma non usato</summary><div id="p-avanzi-elenco"></div></details>
+        </div>
+
+        <div class="p-pannello nascosto" data-pannello="grafiche">
+          <div class="p-riga-opzioni">
+            <div class="d-campo">Colore
+              <div class="d-colori" id="p-colori" role="radiogroup" aria-label="Colore delle grafiche">
+                {% for c in colori %}<button type="button" class="d-colore" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
+              </div></div>
+            <label class="spunta v-spunta"><input type="checkbox" id="p-sottotitoli"><span>Sottotitoli</span></label>
+            <label class="d-campo p-fuoco" title="Quando la pagina è dello schema il volto sta in un riquadro: qui si sceglie che parte dell'inquadratura si vede">Il viso nel riquadro
+              <input type="range" id="p-fuoco" min="0.15" max="0.85" step="0.01"></label>
+            <label class="d-campo p-fuoco" title="Dove stanno titolo, parola chiave e chiusura quando sei a tutto schermo: a sinistra in alto, sopra la testa; a destra più in basso, fin sopra i sottotitoli">Titolo e parola chiave
+              <input type="range" id="p-alto" min="0" max="1" step="0.02"></label>
+          </div>
+          <p class="muto p-dice">Le stesse scene dello script, senza le battute. Le voci di uno schema compaiono quando le nomini: con ◂ e ▸ si anticipano o si ritardano.</p>
+          <div class="v-scene" id="p-grafiche"></div>
+        </div>
+
+        <div class="p-pannello nascosto" data-pannello="colore">
+          <p class="muto p-dice">La resa del video, pensata per stare accanto ai caroselli: carta calda, neri morbidi, poco colore. Dopo un cambio il video va rimontato.</p>
+          <div class="p-rese" id="p-rese"></div>
+          <div class="p-cursori">
+            <label class="d-campo">Quanto si sente <input type="range" id="p-forza" min="0" max="1" step="0.05"></label>
+            <label class="d-campo">Luce <input type="range" id="p-ev" min="-1" max="1" step="0.05"></label>
+            <label class="d-campo">Calore <input type="range" id="p-calore" min="-1" max="1" step="0.05"></label>
+          </div>
+          <label class="spunta v-spunta"><input type="checkbox" id="p-uniforma"><span>Pareggia la luce tra un video e l'altro</span></label>
+          <div class="v-blocco">
+            <div class="v-riga-titolo"><span class="etichetta">Inquadratura</span><span class="muto piccolo">che parte di ogni video entra nel formato verticale</span></div>
+            <div class="p-inquadrature" id="p-inquadrature"></div>
+          </div>
+        </div>
+
+        <div class="p-pannello nascosto" data-pannello="esporta">
+          <label class="d-campo">Didascalia <span class="muto">· fonti e hashtag del post di partenza si aggiungono da soli nel file</span>
+            <textarea id="p-didascalia" rows="5" maxlength="2200"></textarea></label>
+          <div class="v-blocco p-copertina">
+            <div class="v-riga-titolo"><span class="etichetta">Copertina</span><span class="muto piccolo" id="p-copertina-dice"></span></div>
+            <div class="k-tasti">
+              <button type="button" class="btn piccolo" id="p-copertina" title="La copertina è l'immagine ferma che si vede nella griglia del profilo">Usa questo fotogramma</button>
+              <button type="button" class="btn piccolo leggero" id="p-copertina-vai">Vai alla copertina</button>
+              <button type="button" class="btn piccolo leggero nascosto" id="p-copertina-auto">Automatica</button>
+            </div>
+          </div>
+          <div class="d-scegli-tasti">
+            <button type="button" class="btn primario" id="p-esporta" disabled>{{ icon('scarica') }}<span>Esporta il reel</span></button>
+            <button type="button" class="btn leggero nascosto" id="p-esporta-ferma">Ferma</button>
+            <span class="muto piccolo" id="p-esporta-nota"></span>
+          </div>
+          <div class="avanzamento nascosto" id="p-esporta-av"></div>
+          <div class="v-video nascosto" id="p-finito"></div>
+        </div>
+      </div>
+    </main>
+  </section>
+</div>
+
+{# il gobbo: lo script a tutto schermo, che scorre #}
+<div class="p-gobbo nascosto" id="p-gobbo-velo" role="dialog" aria-label="Gobbo">
+  <div class="p-gobbo-barra">
+    <button type="button" class="btn piccolo" id="p-gobbo-via">{{ icon('pausa') }}<span>Parti</span></button>
+    <label>Velocità <input type="range" id="p-gobbo-passo" min="10" max="120" step="2" value="38"></label>
+    <label>Grandezza <input type="range" id="p-gobbo-corpo" min="28" max="96" step="2" value="52"></label>
+    <span class="d-spazio"></span>
+    <span class="muto piccolo">Spazio: parti e ferma · Esc: chiudi</span>
+    <button type="button" class="btn piccolo leggero" id="p-gobbo-chiudi">Chiudi</button>
+  </div>
+  <div class="p-gobbo-testo" id="p-gobbo-testo"></div>
+</div>
+{% endblock %}
+{% block script %}
+<script>window.PRESENTE = {{ dati_js|tojson }};</script>
+<script src="/static/carosello.js?v=7"></script>
+<script src="/static/verticale.js?v=p1"></script>
+<script src="/static/parlato.js?v=1"></script>
+<script src="/static/presenza.js?v=1"></script>
+{% endblock %}

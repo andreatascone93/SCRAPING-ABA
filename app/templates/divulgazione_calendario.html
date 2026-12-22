@@ -10,7 +10,10 @@
       <h1>Divulgazione</h1>
       <div class="sottotitolo">I post programmati, giorno per giorno. Trascina un post su un altro giorno per spostarlo; dal menu ⋯ lo togli (torna nelle bozze){% if metricool.collegato %}, lo mandi a Metricool{% endif %} o lo segni come pubblicato.</div>
     </div>
-    <a class="btn primario" href="/divulgazione/nuovo">{{ icon('piu') }}Nuovo contenuto</a>
+    <div class="azioni-testa">
+      <a class="btn" href="/divulgazione/presente" title="Reel, post e caroselli in cui ci sei tu: script, video montato, sottotitoli e schemi">{{ icon('volto') }}Con te presente</a>
+      <a class="btn primario" href="/divulgazione/nuovo">{{ icon('piu') }}Nuovo contenuto</a>
+    </div>
   </div>
   {% include "_divulga_nav.html" %}
 
