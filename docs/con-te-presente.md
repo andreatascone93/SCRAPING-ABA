@@ -238,8 +238,8 @@ si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto
 - Il video finito: il browser manda le grafiche come PNG trasparenti (un fotogramma uguale al precedente non si
   rimanda), ffmpeg le sovrappone al montato; quando la scena è uno schema il video viene rimpicciolito e
   spostato nel riquadro sopra un fondo color carta, con gli stessi tempi dell'anteprima.
-- In `divulgazione_presente_reel.html` gli script condivisi hanno un numero di versione proprio
-  (`verticale.js?v=p1`): quando cambia `verticale.js` va alzato anche lì.
+- `verticale.js`, `carosello.js` e `ricava.css` sono condivisi con la pagina «Reel e storie»: quando uno cambia,
+  il numero di versione va alzato in tutte le pagine che lo caricano, con lo stesso numero ovunque.
 
 ## Prove
 

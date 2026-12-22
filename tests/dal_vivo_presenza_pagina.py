@@ -10,7 +10,8 @@ Avvia una seconda Postilla su una porta libera (solo le pagine, Claude simulato)
 calendario «Con te presente», lo script da zero, il gobbo, «Video registrato» con due video di prova (una figura
 disegnata che "parla", fatti sul momento da `clip_di_prova.py`), il montaggio, la revisione comando per comando,
 il reel esportato e riguardato nella pagina, la pagina alle misure dell'iPad. Per ogni passo scrive che cosa ha
-visto; alla fine gli errori comparsi nella pagina. Le schermate restano in `--scatti`.
+visto; alla fine gli errori comparsi nella pagina. Le schermate restano in `--scatti`. Nella pagina i video
+partono senza voce: dal computer non esce niente.
 
 Di serie la voce dei video è fatta di toni e le parole si leggono dal file accanto al video: si prova tutto tranne
 il riconoscimento della voce, in un paio di minuti. Con `--voce --ascolto vero` i video parlano con una voce
@@ -122,6 +123,9 @@ TELA = """sel => { const c = document.querySelector(sel), x = c.getContext("2d")
     const d = x.getImageData(0, 0, c.width, c.height).data, visti = new Set(); let somma = 0;
     for (let i = 0; i < d.length; i += 4 * 97) { visti.add(d[i] + "," + d[i + 1] + "," + d[i + 2]); somma = (somma * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1000000007; }
     return {misure: c.width + "×" + c.height, colori: visti.size, impronta: somma}; }"""
+# i video della pagina partono senza voce: dal computer non deve uscire niente (la voce si controlla nel file)
+SENZA_VOCE = """(() => { const parti = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { this.muted = true; return parti.apply(this, arguments); }; })()"""
 MUOVI = """([sel, v]) => { const el = document.querySelector(sel); el.value = String(v);
     el.dispatchEvent(new Event("input", {bubbles: true})); el.dispatchEvent(new Event("change", {bubbles: true})); }"""
 
@@ -419,6 +423,7 @@ def main() -> int:
                 page.on("pageerror", lambda e: errori.append(f"errore nella pagina: {str(e)[:300]}"))
                 page.on("console", lambda m: errori.append(f"console: {m.text[:300]}") if m.type == "error" else None)
                 page.on("dialog", lambda d: d.accept())
+                page.add_init_script(SENZA_VOCE)
                 print(f"Browser: {motore} {browser.version}; schermate in {scatti}", flush=True)
                 prove = Prove(page, base, radice, scatti, clip, ascolto_vero)
                 for nome, passo in (("Dal calendario a «Con te presente»", prove.dal_calendario), ("Lo script e il gobbo", prove.script),

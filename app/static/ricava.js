@@ -658,7 +658,7 @@ async function esportaStorie() {
   b.disabled = true;
   let files = [];
   try {
-    await manda(); await V.pronto;
+    await manda(); await V.pronto; await window.Carosello.caricaFoto(p, 20000, "copertina");       // la copertina di «Nuovo post» può avere una foto
     for (const [i, s] of storie.entries()) files.push(new File([await V.immagineStoria(s, contesto(null))], `storia-${String(i + 1).padStart(2, "0")}.png`, { type: "image/png" }));
   } catch (e) { toast(e.message, 6000); b.disabled = false; return; }
   b.disabled = false;
@@ -766,6 +766,7 @@ S.carica(D.suoni);                                    // le registrazioni si car
 V.pronto.then(() => {
   collega();
   tuttoIlReel(); disegnaStorie(); segnaPlay();
+  window.Carosello.caricaFoto(p, 20000, "copertina").then(() => ridisegni.forEach(f => f()));       // la foto della copertina arriva dopo: le storie si rifanno
   scheda(location.hash === "#storie" ? "storie" : "reel");
   if (proposta && !(reel && reel.scene.length)) mostra("proposta");
   disegna();

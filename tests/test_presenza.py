@@ -9,6 +9,7 @@ Si lancia con:  ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest tes
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -150,6 +151,19 @@ class Copione(unittest.TestCase):
         self.assertLessEqual(len(letto["nome"]), 80)
         self.assertEqual(presenza.leggi_copione("niente etichette")["copione"], {"scene": []})
         self.assertEqual(presenza.leggi_copione(None)["copione"], {"scene": []})
+
+
+class Versioni(unittest.TestCase):
+    def test_i_file_condivisi_hanno_lo_stesso_numero_in_tutte_le_pagine(self):
+        """carosello.js, verticale.js e ricava.css servono a più pagine («Reel e storie», «Con te presente», Banco…):
+        con numeri diversi, in una delle pagine il browser potrebbe tenere il file di prima."""
+        modelli = Path(presenza.__file__).parent / "templates"
+        for nome in ("carosello.js", "verticale.js", "ricava.css"):
+            visti: dict = {}
+            for f in sorted(modelli.glob("*.html")):
+                for v in re.findall(rf"/static/{re.escape(nome)}\?v=([A-Za-z0-9]+)", f.read_text(encoding="utf-8")):
+                    visti.setdefault(v, []).append(f.name)
+            self.assertEqual(len(visti), 1, f"{nome}: {visti}")
 
 
 @unittest.skipIf(td.TestClient is None, "serve httpx")
