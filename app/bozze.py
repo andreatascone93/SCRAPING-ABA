@@ -131,11 +131,25 @@ def settimane_per_programmare(n: int = SETTIMANE_PROGRAMMA) -> list[dict]:
 # Spostare i post
 # --------------------------------------------------------------------------- #
 
+def _ferma_su_metricool(sid: str, pid: str) -> None:
+    """Un post già mandato a Metricool non può lasciare il calendario restando programmato là: prima lo fermo.
+    Se non ci riesco il post resta dov'è, e lo dico: meglio che vederlo uscire a sorpresa."""
+    import metricool
+    if not metricool.serve_fermare(sid, pid):
+        return
+    try:
+        metricool.ferma(sid, pid)
+    except NonSiPuo as e:
+        raise NonSiPuo(f"Questo post è programmato su Metricool e non riesco a fermarlo ({e}) Fermalo dal sito di Metricool, "
+                       "poi dal banco del post scegli «Scollega da Metricool» e riprova.")
+
+
 def sposta_in_bozze(sid: str, pid: str, rimetti_vuoto: bool = False) -> dict:
     """Dalla settimana alle bozze. Con `rimetti_vuoto` (il vecchio piano settimanale), se il post aveva un posto nel
     piano lì torna il riquadro vuoto; dal 20/12 il piano fisso non c'è più e il giorno resta libero."""
     if not dv._valido(sid):
         raise NonSiPuo("Settimana non valida")
+    _ferma_su_metricool(sid, pid)
     with dv._blocco:
         s = dv.leggi(sid)
         if not s:
@@ -239,6 +253,16 @@ def _data(x) -> date:
         raise NonSiPuo("Scegli una data.")
 
 
+def _stato_metricool() -> dict:
+    import metricool
+    return metricool.stato()
+
+
+def _metricool(p: dict, sid: str) -> dict | None:
+    import metricool
+    return metricool.stato_post(p, sid)
+
+
 def _scheda_calendario(sid: str, p: dict) -> dict:
     dv.arricchisci(p, sid)
     vuoto = p.get("stato") in dv.VUOTI
@@ -246,6 +270,7 @@ def _scheda_calendario(sid: str, p: dict) -> dict:
             "titolo": (p.get("gancio") or p.get("argomento") or p["articolo"].get("titolo") or
                        ("Da scrivere" if vuoto else "Senza titolo"))[:110],
             "rubrica": p.get("rubrica_nome") or "", "numero": p.get("numero"), "ora": p.get("ora") or "",
+            "metricool": _metricool(p, sid),
             "data": dv.data_slot(sid, p["giorno"]).isoformat() if isinstance(p.get("giorno"), int) else ""}
 
 
@@ -730,6 +755,7 @@ def _per_pagina(p: dict, sid: str) -> dict:
     p["stato_nome"] = "In costruzione" if in_costruzione(p) else STATI_BOZZE.get(p.get("stato"), "Da scrivere")
     p["in_costruzione"] = in_costruzione(p)
     p["nuovi"] = bibliografia_nuova(p)
+    p["metricool_stato"] = _metricool(p, sid)
     if p.get("da_settimana") and dv._valido(p["da_settimana"]):
         p["da_etichetta"] = dv.etichetta_settimana(p["da_settimana"])
     if p.get("cestinato_da"):
@@ -802,7 +828,7 @@ def crea_router(pagina, lavoro):
                       approfondimento=dv._approfondimenti().get(f"{sid}/{pid}"),
                       precedente=s["post"][n - 1]["id"] if n > 0 else None,
                       successivo=s["post"][n + 1]["id"] if n + 1 < len(s["post"]) else None,
-                      versioni=list(enumerate(p.get("versioni") or []))[::-1],
+                      versioni=list(enumerate(p.get("versioni") or []))[::-1], metricool=_stato_metricool(),
                       dati_js={"sid": sid, "profilo": pref["profilo"], "post": _per_js(p), "giorni": dv.GIORNI,
                                "visivi": dv.VISIVI, "max_schede": dv.MAX_SLIDE, "catalogo": _catalogo_js(),
                                "percorsi": strutture.per_pagina(), "argomenti": _argomenti(), "layout": dv.LAYOUT})

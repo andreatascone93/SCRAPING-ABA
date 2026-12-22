@@ -1,0 +1,31 @@
+{# La riga «Metricool» nel banco del post (22/12/2026): cosa è stato mandato, e i tasti per mandare, aggiornare o fermare #}
+{% set ms = p.metricool_stato %}
+{% set pronto = sid != 'bozze' and p.stato == 'approvato' and p.giorno is not none %}
+{% if p.stato != 'idea' and (metricool.collegato or ms) %}
+<div class="mc-riga" data-mc-sid="{{ sid }}" data-mc-pid="{{ p.id }}">
+  <span class="mc-marchio">Metricool</span>
+  {% if ms %}<span class="badge mc-stato" data-mc-stato="{{ ms.stato }}">{{ ms.nome }}</span>{% endif %}
+  <span class="mc-testo">
+    {%- if not ms %}{% if pronto %}Pronto da programmare su Instagram{% if metricool.instagram %} (@{{ metricool.instagram }}){% endif %}.{% else %}Per mandarlo a Metricool va approvato e messo in calendario.{% endif %}
+    {%- elif ms.stato == 'programmato' %}Esce {{ ms.a_parole }}: lo pubblica Metricool da solo.
+    {%- elif ms.stato == 'da_aggiornare' %}Testo o grafica sono cambiati dopo l'invio: su Metricool c'è ancora la versione di prima (esce {{ ms.a_parole }}).
+    {%- elif ms.stato == 'data_diversa' %}Nel calendario la data è cambiata, su Metricool è ancora {{ ms.a_parole }}.
+    {%- elif ms.stato == 'da_fermare' %}Su Metricool è ancora in programma per {{ ms.a_parole }} e uscirà lo stesso: fermalo, oppure riapprovalo.
+    {%- elif ms.stato == 'fermo' %}Su Metricool è una bozza: non esce.
+    {%- elif ms.stato == 'pubblicato' %}Uscito {{ ms.a_parole }}.
+    {%- elif ms.stato == 'errore' %}Metricool non è riuscito a pubblicarlo{% if ms.errore %} ({{ ms.errore }}){% endif %}.
+    {%- elif ms.stato == 'sparito' %}Su Metricool questo post non c'è più.
+    {%- endif %}</span>
+  <span class="mc-tasti">
+    {% if metricool.collegato %}
+      {% if pronto and (not ms or ms.stato in ('fermo', 'errore', 'sparito')) %}<button type="button" class="btn piccolo primario" data-mc="manda">{{ icon('carica') }}{{ 'Manda di nuovo' if ms else 'Manda a Metricool' }}</button>{% endif %}
+      {% if pronto and ms and ms.stato == 'da_aggiornare' %}<button type="button" class="btn piccolo primario" data-mc="manda">{{ icon('carica') }}Aggiorna su Metricool</button>{% endif %}
+      {% if pronto and ms and ms.stato == 'data_diversa' %}<button type="button" class="btn piccolo primario" data-mc="sposta">{{ icon('calendario') }}Sposta anche su Metricool</button>{% endif %}
+      {% if ms and ms.stato in ('programmato', 'da_aggiornare', 'data_diversa', 'da_fermare') %}<button type="button" class="btn piccolo {{ 'primario' if ms.stato == 'da_fermare' else 'leggero' }}" data-mc="ferma">Ferma su Metricool</button>{% endif %}
+    {% endif %}
+    {% if ms and ms.stato == 'pubblicato' and ms.pubblico %}<a class="btn piccolo leggero" href="{{ ms.pubblico }}" target="_blank" rel="noopener">Vedi su Instagram</a>{% endif %}
+    {% if ms and ms.link and ms.stato != 'pubblicato' %}<a class="btn piccolo leggero" href="{{ ms.link }}" target="_blank" rel="noopener">Apri in Metricool</a>{% endif %}
+    {% if ms and ms.stato != 'pubblicato' %}<button type="button" class="mc-piccolo" data-mc="dimentica" title="Postilla dimentica l'invio, senza toccare niente su Metricool">Scollega da Metricool</button>{% endif %}
+  </span>
+</div>
+{% endif %}

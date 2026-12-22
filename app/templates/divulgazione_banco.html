@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}{{ p.gancio or 'Idea' }} · Banco del post · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=23">
+<link rel="stylesheet" href="/static/divulgazione.css?v=24">
 <div class="pagina divulga banco d-post" data-pid="{{ p.id }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
   <div class="intestazione">
     <div class="titoli">
@@ -49,6 +49,7 @@
     {% endif %}
     <button type="button" class="btn leggero rosso" data-azione="togli">{{ icon('cestino') }}Cestino</button>
   </div>
+  {% include "_metricool_riga.html" %}
   <div class="avanzamento nascosto d-av-post" id="k-av"></div>
   <div class="d-esporta nascosto"></div>
   <textarea class="nascosto d-da-copiare" aria-hidden="true">{{ p.da_copiare }}</textarea>
@@ -244,7 +245,8 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=4"></script>
+<script src="/static/carosello.js?v=5"></script>
 <script src="/static/bozze.js?v=4"></script>
-<script src="/static/banco.js?v=4"></script>
+<script src="/static/metricool.js?v=1"></script>
+<script src="/static/banco.js?v=5"></script>
 {% endblock %}

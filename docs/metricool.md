@@ -1,0 +1,42 @@
+# Metricool: programmare i post su Instagram
+
+Dal 22/12/2026 un post **approvato** e con **giorno e ora** nel calendario della Divulgazione si può mandare a
+Metricool, che lo pubblica su Instagram all'ora scelta (anche a Mac spento).
+
+## Come si usa
+
+1. **Una volta sola:** Divulgazione → Stile e impostazioni → Metricool → «Collega Metricool». Si apre il browser
+   sulla pagina di Metricool: si entra con il proprio account e si dà il permesso. Va fatto dal Mac.
+2. Nel banco di un post approvato e in calendario compare la riga **Metricool** con il tasto «Manda a Metricool»
+   (lo stesso nel menu ⋯ del calendario). Un riquadro riepiloga cosa esce e quando, e chiede l'ora.
+3. Da lì in poi il post porta un segno: «Su Metricool», «Cambiato dopo l'invio» (c'è «Aggiorna su Metricool»),
+   «Data diversa», «Fermo», «Pubblicato».
+
+Niente parte da solo: ogni invio passa dal tasto e dal riquadro di conferma.
+
+## Cosa fa Postilla da sola, dopo l'invio
+
+- **Sposti il post nel calendario:** lo sposta anche su Metricool (con le immagini che Metricool ha già).
+- **Lo togli dal calendario o lo cestini:** prima lo ferma. Su Metricool diventa una bozza e non esce (il
+  connettore non sa cancellare). Se non riesce a fermarlo, il post resta in calendario e Postilla lo dice.
+- **Lo rimetti «da rivedere»:** su Metricool resta in programma; la riga lo segnala in evidenza con «Ferma».
+- **Metricool lo pubblica:** in Postilla diventa «Pubblicato» (il controllo parte quando si apre il calendario,
+  al più ogni dieci minuti).
+
+## Come è fatto (`app/metricool.py`)
+
+- Postilla parla con il **connettore MCP** di Metricool (`https://ai.metricool.com/mcp`), che funziona anche con
+  il piano gratuito. L'API classica col gettone richiede il piano Advanced, quindi non la usiamo.
+- Permesso: OAuth 2.1 con PKCE, cliente pubblico registrato al volo, ritorno su
+  `http://127.0.0.1:<porta>/metricool/ritorno`. Il permesso sta in `dati/metricool.json` (solo su questo computer,
+  permessi 600) e si rinnova da solo.
+- Strumenti usati: `getBrandSettings`, `createScheduledPost`, `updateScheduledPost`, `getScheduledPosts`.
+- **Immagini.** Le slide le disegna il browser (`carosello.js`, JPEG 1080×1350) e le passa al server. Metricool
+  accetta solo indirizzi pubblici: Postilla le carica su Litterbox con scadenza di un'ora (di riserva
+  tmpfiles.org); Metricool le copia subito nel suo archivio. `metricool.APPOGGI` è l'elenco dei siti di passaggio.
+- Sul post resta `metricool`: `uuid`, `quando`, `impronta` (di testo e grafica), `media`, `link`. Lo stato che la
+  pagina mostra si calcola da lì, senza rete (`stato_post`).
+- Limiti del piano di Metricool (per esempio il tetto ai post in programma): Postilla riporta il rifiuto di
+  Metricool con le sue parole.
+
+Prove: `tests/test_metricool.py` (Metricool finto, niente rete).
