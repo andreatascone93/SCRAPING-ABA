@@ -455,7 +455,7 @@ def modelli_storie(p: dict, sid: str) -> dict:
         "scheda": [{"formato": "scheda", "lato": "fronte", "etichetta": "Schede del glossario" + numero,
                     "domanda": "Che cos'è? Un esempio?", "nota": "Il retro nella prossima storia."},
                    {"formato": "scheda", "lato": "retro", "etichetta": "Schede del glossario" + numero,
-                    "nota": f"Dal {t['rubrica']}{numero.replace(' · ', ' ')}: «{gancio}»." if gancio else ""}],
+                    "nota": f"{t['rubrica']}{numero.replace(' · ', ' ')}: «{gancio}»." if gancio else ""}],
         "postilla": [{"formato": "postilla", "etichetta": "Postilla · dalle letture", "fonte": fonti_corte(p, 1)}],
     }
     return {k: [x for x in (pulisci_storia(y) for y in v) if x] for k, v in grezzi.items()}
