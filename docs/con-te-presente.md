@@ -253,7 +253,13 @@ si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto
 - `tests/dal_vivo_presenza_pagina.py`: la prova dal vivo, in un browser vero (di serie il motore di Safari) su
   una seconda Postilla con i dati provvisori: dal calendario al reel esportato, comando per comando. Con
   `--voce --ascolto vero` i video di prova parlano con una voce sintetica e li ascolta il riconoscimento vero
-  (la prima volta scarica il modello).
+  (la prima volta scarica il modello). Quello che la seconda Postilla scrive resta in `seconda-postilla.txt`
+  accanto alle schermate; se il montaggio si ferma senza dire niente la prova se ne accorge in un paio di minuti
+  e fa scrivere lì dove sono i thread.
+- `tests/dal_vivo_ascolto.py [scarico] [--senza-xet]`: il riconoscimento della voce da solo, fuori dalla pagina:
+  che cosa c'è installato, se il modello si carica, quanto ci mette ad ascoltare una frase e che cosa capisce.
+  Con `scarico` prova la prima volta dall'inizio alla fine con il modello più piccolo (75 MB) in una cartella
+  provvisoria. Ogni errore viene scritto per intero, anche quelli che di solito passano in silenzio.
 - `tests/dal_vivo_presenza_claude.py [id del post] [--da-zero "argomento"]`: lo script chiesto a Claude vero, su
   una copia delle bozze. Lo rilegge come lo leggerà il montaggio: misure, schemi, voci nominate nelle battute.
   Costa una richiesta del piano Claude.
@@ -270,4 +276,5 @@ ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest tests.test_montaggi
 uv run --with playwright python tests/dal_vivo_presenza_pagina.py --scatti ~/Desktop/prova-con-te-presente
 uv run --with playwright python tests/dal_vivo_presenza_foto.py --scatti ~/Desktop/prova-con-te-presente-foto
 uv run python tests/dal_vivo_presenza_claude.py --salva ~/Desktop/prova-con-te-presente
+uv run python tests/dal_vivo_ascolto.py
 ```

@@ -2,7 +2,8 @@
 di quello che c'è in Postilla viene toccato, video e immagini finiscono in una cartella che poi sparisce.
 
     uv run --with playwright python tests/dal_vivo_presenza_pagina.py [--motore webkit|chromium|firefox] [--scatti cartella]
-                                    [--voce] [--ascolto vero] [--modello rapida|accurata] [--eseguibile browser]
+                                    [--voce] [--ascolto vero] [--modello rapida|accurata] [--modelli cartella]
+                                    [--attesa secondi] [--eseguibile browser]
 
 La prima volta il motore va scaricato: `uv run --with playwright python -m playwright install webkit`.
 
@@ -16,7 +17,14 @@ partono senza voce: dal computer non esce niente.
 Di serie la voce dei video è fatta di toni e le parole si leggono dal file accanto al video: si prova tutto tranne
 il riconoscimento della voce, in un paio di minuti. Con `--voce --ascolto vero` i video parlano con una voce
 sintetica (`say` sul Mac) e li ascolta il riconoscimento vero: la prima volta scarica il modello nella cartella dei
-dati di Postilla (0,5 GB «rapida», 1,6 GB «accurata»), dove poi resta per l'uso di tutti i giorni.
+dati di Postilla (0,5 GB «rapida», 1,6 GB «accurata»), dove poi resta per l'uso di tutti i giorni. `--modelli` indica
+un'altra cartella dei modelli (serve quando la prova gira da una copia del programma che non ha i suoi dati);
+`--attesa` quanti secondi aspettare il montaggio (di serie 7 minuti, 40 con l'ascolto vero, che la prima volta scarica).
+
+Quello che la seconda Postilla scrive (anche gli errori dei suoi lavori) resta in `seconda-postilla.txt` accanto alle
+schermate; se un passo non riesce le ultime righe finiscono nel resoconto. Se il montaggio si ferma senza dire
+niente, la prova non aspetta la fine del tempo: guarda se la seconda Postilla risponde ancora e le fa scrivere dove
+sono i suoi thread.
 
 Non è una prova automatica (il nome non comincia per `test`) e non fa richieste a Claude.
 """
@@ -25,11 +33,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -45,6 +55,10 @@ MISURE = {"mac": (1440, 900), "ipad-orizzontale": (1180, 820), "ipad-verticale":
 # --------------------------------------------------------------------------- #
 
 def servi(radice: Path, porta: int, modelli: str = "") -> None:
+    import faulthandler
+    faulthandler.enable()
+    if hasattr(signal, "SIGUSR1"):               # a richiesta della prova scrive dove sono i suoi thread
+        faulthandler.register(signal.SIGUSR1, all_threads=True)
     os.environ["ABA_MOTORE_SIMULATO"] = "1"
     os.environ.setdefault("ABA_SIMULATO_ATTESA", "0.3")
     import accesso
@@ -88,6 +102,31 @@ def porta_libera() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+def avvia(radice: Path, porta: int, scatti: Path, modelli: str = "") -> tuple[subprocess.Popen, Path]:
+    """La seconda Postilla. Quello che scrive finisce in un file accanto alle schermate: in un tubo che nessuno legge
+    i suoi errori andrebbero persi, e a tubo pieno si fermerebbe."""
+    registro = scatti / "seconda-postilla.txt"
+    with open(registro, "w", encoding="utf-8") as f:
+        processo = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--server", str(radice), str(porta), modelli],
+                                    stdout=f, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONUNBUFFERED": "1"})
+    return processo, registro
+
+
+def coda(registro: Path, righe: int = 260) -> str:
+    try:
+        return "\n".join(registro.read_text(encoding="utf-8", errors="replace").splitlines()[-righe:])
+    except OSError:
+        return ""
+
+
+def ferma(processo: subprocess.Popen) -> None:
+    processo.terminate()
+    try:
+        processo.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        processo.kill()
 
 
 def aspetta_server(base: str, processo: subprocess.Popen, secondi: int = 60) -> bool:
@@ -135,6 +174,8 @@ class Prove:
         self.page, self.base, self.radice, self.scatti, self.clip, self.ascolto_vero = page, base, radice, scatti, clip, ascolto_vero
         self.pid = ""
         self.esiti: list[dict] = []
+        self.processo: subprocess.Popen | None = None        # la seconda Postilla, per chiederle dove si è fermata
+        self.attesa = 2400 if ascolto_vero else 420          # con l'ascolto vero c'è anche il modello da scaricare
 
     # --- attrezzi
     def api(self, percorso: str, dati=None) -> dict:
@@ -230,6 +271,38 @@ class Prove:
         r["schermata_gobbo"] = self.scatta("3-gobbo")
         self.page.click("#p-gobbo-chiudi")
 
+    def aspetta_il_montaggio(self, secondi: int) -> str:
+        """Aspetta la vista del montaggio. Rende "" quando arriva, altrimenti che cosa è andato storto: anche un lavoro
+        che si ferma senza dirlo (nella pagina il tempo trascorso smette di avanzare)."""
+        fine, visto, da_quando = time.monotonic() + secondi, None, time.monotonic()
+        while time.monotonic() < fine:
+            if self.page.locator('.p-vista[data-vista="montaggio"]:not(.nascosto)').count():
+                return ""
+            ora = self.testo("#p-monta-av .tempo") if self.page.locator("#p-monta-av:not(.nascosto) .tempo").count() else None
+            if ora != visto:
+                visto, da_quando = ora, time.monotonic()
+            elif ora is None and time.monotonic() - da_quando > 20:
+                return "il montaggio non è partito o si è chiuso con un errore"
+            elif ora is not None and time.monotonic() - da_quando > 120:
+                return f"il lavoro si è fermato senza dire niente (il tempo nella pagina è fermo a «{ora}»)"
+            self.page.wait_for_timeout(2000)
+        return "il montaggio non arriva"
+
+    def dove_e_ferma(self) -> str:
+        """Quando il lavoro si ferma: se la seconda Postilla risponde ancora, e le fa scrivere nel suo registro dove
+        sono i suoi thread (lo fa anche se è bloccata del tutto)."""
+        try:
+            urllib.request.urlopen(self.base + "/api/lavori/nessuno", timeout=5).close()
+            risponde = True
+        except urllib.error.HTTPError:
+            risponde = True                                  # ha risposto che quel lavoro non c'è: è viva
+        except OSError:
+            risponde = False
+        if self.processo is not None and hasattr(signal, "SIGUSR1") and self.processo.poll() is None:
+            os.kill(self.processo.pid, signal.SIGUSR1)
+            time.sleep(1.5)
+        return "la seconda Postilla risponde ancora" if risponde else "la seconda Postilla non risponde più"
+
     def girato(self, r: dict, note: list[str]) -> None:
         self.page.click("#p-registrato")
         self.page.wait_for_timeout(500)
@@ -246,10 +319,13 @@ class Prove:
         r["schermata"] = self.scatta("4-girato")
         inizio = time.monotonic()
         self.page.click("#p-monta")
-        try:                                                 # con l'ascolto vero c'è anche il modello da scaricare
-            self.page.wait_for_selector('.p-vista[data-vista="montaggio"]:not(.nascosto)', timeout=2400000 if self.ascolto_vero else 420000)
-        except Exception:  # noqa: BLE001
-            r["errore"] = "il montaggio non arriva: " + (self.testo("#p-monta-av") or self.testo("#p-esito-girato"))[:260]
+        fermo = self.aspetta_il_montaggio(self.attesa)
+        if fermo:
+            r["errore"] = fermo + ": " + (self.testo("#p-monta-av") or self.testo("#p-esito-girato"))[:260]
+            r["seconda_postilla"] = self.dove_e_ferma()
+            if "risponde ancora" in r["seconda_postilla"]:
+                r["produzione"] = json.dumps({k: v for k, v in self.stato().items() if k in ("stato", "clip", "montaggio")},
+                                             ensure_ascii=False)[:1200]
             return
         r["secondi_per_montare"] = round(time.monotonic() - inizio, 1)
         self.page.wait_for_timeout(2500)
@@ -398,7 +474,7 @@ def main() -> int:
         return 2
     import clip_di_prova
     import libreria as lib
-    modelli_veri = str(lib.DB_PATH.parent / "modelli") if ascolto_vero else ""
+    modelli_veri = str(Path(opzione("--modelli") or lib.DB_PATH.parent / "modelli").expanduser()) if ascolto_vero else ""
 
     with tempfile.TemporaryDirectory() as tmp:
         radice = Path(tmp).resolve()
@@ -409,11 +485,10 @@ def main() -> int:
               f"voce {'sintetica' if voce else 'a toni'}, ascolto {'vero (modello «' + modello + '»)' if ascolto_vero else 'simulato'}.", flush=True)
         porta = porta_libera()
         base = f"http://127.0.0.1:{porta}"
-        processo = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--server", str(radice), str(porta), modelli_veri],
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        processo, registro = avvia(radice, porta, scatti, modelli_veri)
         try:
             if not aspetta_server(base, processo):
-                print("La seconda Postilla non parte:\n" + (processo.stdout.read()[-2000:] if processo.poll() is not None else ""))
+                print("La seconda Postilla non parte:\n" + coda(registro))
                 return 1
             errori: list[str] = []
             with sync_playwright() as pw:
@@ -426,6 +501,8 @@ def main() -> int:
                 page.add_init_script(SENZA_VOCE)
                 print(f"Browser: {motore} {browser.version}; schermate in {scatti}", flush=True)
                 prove = Prove(page, base, radice, scatti, clip, ascolto_vero)
+                prove.processo = processo
+                prove.attesa = int(opzione("--attesa") or prove.attesa)
                 for nome, passo in (("Dal calendario a «Con te presente»", prove.dal_calendario), ("Lo script e il gobbo", prove.script),
                                     ("«Video registrato»: i video e il montaggio", prove.girato), ("La revisione", prove.revisione),
                                     ("Il reel", prove.esporta), ("La pagina su Mac e iPad", prove.misure)):
@@ -433,15 +510,13 @@ def main() -> int:
                 browser.close()
             print("\nErrori comparsi nella pagina: " + (json.dumps(errori, ensure_ascii=False, indent=1) if errori else "nessuno"))
             riuscite = sum(1 for e in prove.esiti if e["esito"] == "ok")
+            if riuscite != len(prove.esiti):
+                print(f"\nLe ultime righe scritte dalla seconda Postilla (tutte in {registro}):\n{coda(registro)}")
             print(f"\n{riuscite} passi su {len(prove.esiti)} senza note." + ("" if riuscite == len(prove.esiti) else " Gli altri: "
                   + "; ".join(f"{e['prova']} ({e['esito']})" for e in prove.esiti if e["esito"] != "ok")))
             return 0 if riuscite == len(prove.esiti) and not errori else 1
         finally:
-            processo.terminate()
-            try:
-                processo.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                processo.kill()
+            ferma(processo)
 
 
 if __name__ == "__main__":

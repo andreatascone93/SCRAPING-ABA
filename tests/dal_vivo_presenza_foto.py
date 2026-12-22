@@ -312,11 +312,10 @@ def main() -> int:
         print(f"Foto di prova: {len(foto)} (figure disegnate), fatte in {time.monotonic() - inizio:.0f} s.", flush=True)
         porta = base_prova.porta_libera()
         base = f"http://127.0.0.1:{porta}"
-        processo = subprocess.Popen([sys.executable, str(Path(base_prova.__file__).resolve()), "--server", str(radice), str(porta), ""],
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        processo, registro = base_prova.avvia(radice, porta, scatti)
         try:
             if not base_prova.aspetta_server(base, processo):
-                print("La seconda Postilla non parte:\n" + (processo.stdout.read()[-2000:] if processo.poll() is not None else ""))
+                print("La seconda Postilla non parte:\n" + base_prova.coda(registro))
                 return 1
             errori: list[str] = []
             with sync_playwright() as pw:
@@ -336,15 +335,13 @@ def main() -> int:
                 browser.close()
             print("\nErrori comparsi nella pagina: " + (json.dumps(errori, ensure_ascii=False, indent=1) if errori else "nessuno"))
             riuscite = sum(1 for e in prove.esiti if e["esito"] == "ok")
+            if riuscite != len(prove.esiti):
+                print(f"\nLe ultime righe scritte dalla seconda Postilla (tutte in {registro}):\n{base_prova.coda(registro)}")
             print(f"\n{riuscite} passi su {len(prove.esiti)} senza note." + ("" if riuscite == len(prove.esiti) else " Gli altri: "
                   + "; ".join(f"{e['prova']} ({e['esito']})" for e in prove.esiti if e["esito"] != "ok")))
             return 0 if riuscite == len(prove.esiti) and not errori else 1
         finally:
-            processo.terminate()
-            try:
-                processo.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                processo.kill()
+            base_prova.ferma(processo)
 
 
 if __name__ == "__main__":
