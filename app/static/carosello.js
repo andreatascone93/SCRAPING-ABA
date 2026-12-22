@@ -1017,8 +1017,18 @@ function citazione(a) {
   return [chi, a.anno ? `(${a.anno})` : "", a.titolo, a.rivista].filter(Boolean).map(x => String(x).replace(/\.$/, "")).join(". ") + ".";
 }
 
+// Il cognome come si scrive in una citazione, con la sua particella minuscola: «degli Espinosa», «van Houten»
+function cognomeCitato(nome) {
+  nome = String(nome || "").trim();
+  if (nome.includes(",")) return nome.split(",")[0].trim();      // «Rossi, Mario»
+  const parti = nome.split(/\s+/).filter(Boolean);
+  let k = parti.length - 1;
+  while (k > 0 && parti[k - 1].length <= 5 && /^\p{Ll}+$/u.test(parti[k - 1])) k--;
+  return parti.slice(Math.max(k, 0)).join(" ");
+}
+
 function breve(a) {
-  const cognomi = (a.autori || []).map(x => x.trim().split(/\s+/).pop()).filter(Boolean);
+  const cognomi = (a.autori || []).map(cognomeCitato).filter(Boolean);
   const chi = cognomi.length > 2 ? cognomi[0] + " et al." : cognomi.join(" e ");
   return [chi + (a.anno ? ` (${a.anno})` : ""), a.rivista].filter(Boolean).join(", ");
 }
