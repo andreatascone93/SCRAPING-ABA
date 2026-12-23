@@ -97,7 +97,8 @@ dove sono, Postilla li legge da lì e non li copia. Dall'iPad (o trascinandoli n
 5. dà al video la resa del profilo.
 
 La prima volta scarica il riconoscimento della voce (1,6 GB quello «Accurato», 0,5 quello «Rapido»: si sceglie
-nella stessa pagina). Poi resta sul Mac.
+nella stessa pagina) e dice a che punto è. Poi resta sul Mac e si carica dal disco, senza rete. Se il montaggio
+non riesce, il motivo resta scritto sotto il tasto finché non si riprova.
 
 ### 5 · La revisione
 
@@ -219,7 +220,11 @@ si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto
   piano dei tagli (`piano`), tabella dei colori (`cubo`), ritaglio (`ritaglio`), geometria del riquadro
   (`espressione`). Con ffmpeg: `rendi_unita` (un pezzo tagliato, verticale e colorato; i pezzi già fatti non si
   rifanno), `unisci`, `comando_finale`.
-- `app/trascrizione.py`: faster-whisper (Whisper su CTranslate2), in locale. Il modello sta in `dati/modelli/`.
+- `app/trascrizione.py`: faster-whisper (Whisper su CTranslate2), in locale. Il modello sta in `dati/modelli/`:
+  lo scarica Postilla (`_scarica`, con il conto dei byte arrivati preso dalle barre della libreria, perché sul
+  disco possono comparire solo alla fine) e poi lo carica dalla sua cartella, senza passare dalla rete. L'audio
+  lo legge Postilla dal WAV fatto da ffmpeg e lo passa già pronto (`_audio`): se lo aprisse il riconoscimento
+  passerebbe da PyAV, e con la versione 19 la sua chiamata non funziona più.
 - `app/static/parlato.js`: la regia (i tempi di tutto, ricavati dalle parole dette) e il disegno delle
   grafiche, con la matita di `carosello.js` e gli attrezzi di `verticale.js` (`window.VerticaleAttrezzi`).
   L'anteprima e il video finito usano lo stesso codice.
@@ -238,14 +243,18 @@ si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto
 - Il video finito: il browser manda le grafiche come PNG trasparenti (un fotogramma uguale al precedente non si
   rimanda), ffmpeg le sovrappone al montato; quando la scena è uno schema il video viene rimpicciolito e
   spostato nel riquadro sopra un fondo color carta, con gli stessi tempi dell'anteprima.
-- In `divulgazione_presente_reel.html` gli script condivisi hanno un numero di versione proprio
-  (`verticale.js?v=p1`): quando cambia `verticale.js` va alzato anche lì.
+- `verticale.js`, `carosello.js` e `ricava.css` sono condivisi con la pagina «Reel e storie»: quando uno cambia,
+  il numero di versione va alzato in tutte le pagine che lo caricano, con lo stesso numero ovunque.
 
 ## Prove
 
 - `tests/test_montaggio.py`: il motore, senza video (parole finte con i loro tempi).
 - `tests/test_presenza.py`: script, pagine e il giro completo fino al file MP4, con Claude e l'ascolto
   simulati e ffmpeg vero.
+- `tests/test_trascrizione.py`: il riconoscimento della voce senza modello e senza rete: lo scaricamento che dice
+  a che punto è, il modello caricato dal disco, l'audio passato già pronto, gli errori detti in chiaro, un lavoro
+  interrotto che non resta «in corso»; più i pezzi veri che non hanno bisogno del modello (filtro della voce,
+  caratteristiche).
 - `tests/clip_di_prova.py <cartella> [--voce] [--breve]`: fa il girato finto delle prove, con una sagoma
   disegnata, una falsa partenza, una battuta ripetuta e una detta con altre parole. Con `--voce` parla una voce
   sintetica (`say` sul Mac): serve a provare il riconoscimento vero.
@@ -253,7 +262,13 @@ si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto
 - `tests/dal_vivo_presenza_pagina.py`: la prova dal vivo, in un browser vero (di serie il motore di Safari) su
   una seconda Postilla con i dati provvisori: dal calendario al reel esportato, comando per comando. Con
   `--voce --ascolto vero` i video di prova parlano con una voce sintetica e li ascolta il riconoscimento vero
-  (la prima volta scarica il modello).
+  (la prima volta scarica il modello). Quello che la seconda Postilla scrive resta in `seconda-postilla.txt`
+  accanto alle schermate; se il montaggio si ferma senza dire niente la prova se ne accorge in un paio di minuti
+  e fa scrivere lì dove sono i thread.
+- `tests/dal_vivo_ascolto.py [scarico] [--senza-xet]`: il riconoscimento della voce da solo, fuori dalla pagina:
+  che cosa c'è installato, se il modello si carica, quanto ci mette ad ascoltare una frase e che cosa capisce.
+  Con `scarico` prova la prima volta dall'inizio alla fine con il modello più piccolo (75 MB) in una cartella
+  provvisoria. Ogni errore viene scritto per intero, anche quelli che di solito passano in silenzio.
 - `tests/dal_vivo_presenza_claude.py [id del post] [--da-zero "argomento"]`: lo script chiesto a Claude vero, su
   una copia delle bozze. Lo rilegge come lo leggerà il montaggio: misure, schemi, voci nominate nelle battute.
   Costa una richiesta del piano Claude.
@@ -270,4 +285,5 @@ ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest tests.test_montaggi
 uv run --with playwright python tests/dal_vivo_presenza_pagina.py --scatti ~/Desktop/prova-con-te-presente
 uv run --with playwright python tests/dal_vivo_presenza_foto.py --scatti ~/Desktop/prova-con-te-presente-foto
 uv run python tests/dal_vivo_presenza_claude.py --salva ~/Desktop/prova-con-te-presente
+uv run python tests/dal_vivo_ascolto.py
 ```

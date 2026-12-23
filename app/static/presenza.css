@@ -72,6 +72,7 @@
 .p-monta-riga { margin-top: 12px; }
 .p-esito { margin-top: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.45; background: var(--d-tenue); border: var(--sottile) solid var(--inchiostro); border-radius: 12px; }
 .p-esito ul { margin: 6px 0 0; padding-left: 20px; }
+.p-esito.non-riuscito { background: var(--rosa-tenue); }
 
 /* ---------------------------------------------------------------- il montaggio */
 .p-rimonta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 9px 12px; font-size: 13.5px; font-weight: 600; background: var(--limone-tenue);

@@ -662,7 +662,7 @@ async function esportaStorie() {
   b.disabled = true;
   let files = [];
   try {
-    await manda(); await V.pronto;
+    await manda(); await V.pronto; await window.Carosello.caricaFoto(p, 20000, "copertina");       // la copertina di «Nuovo post» può avere una foto
     for (const [i, s] of storie.entries()) files.push(new File([await V.immagineStoria(s, contesto(null))], `storia-${String(i + 1).padStart(2, "0")}.png`, { type: "image/png" }));
   } catch (e) { toast(e.message, 6000); b.disabled = false; return; }
   b.disabled = false;
@@ -691,7 +691,8 @@ async function esportaStorie() {
 // Per «Manda a Metricool» (metricool.js): le storie com'è adesso la pagina, e la loro immagine in JPEG
 window.RicavaStorie = { elenco: () => storie.map((s, i) => ({ id: s.id, nome: `Storia ${i + 1} · ${nomeStoria(s)}` })),
   salva: () => manda(),
-  jpeg: async id => { await V.pronto; return V.immagineStoria(storie.find(s => s.id === id), contesto(null), "image/jpeg"); } };
+  jpeg: async id => { await V.pronto; await window.Carosello.caricaFoto(p, 20000, "copertina");      // come quando si esporta: «Nuovo post» non parte senza la foto della copertina
+    return V.immagineStoria(storie.find(s => s.id === id), contesto(null), "image/jpeg"); } };
 
 // ------------------------------------------------------------------ la pagina
 function scheda(quale) {
@@ -775,6 +776,7 @@ S.carica(D.suoni);                                    // le registrazioni si car
 V.pronto.then(() => {
   collega();
   tuttoIlReel(); disegnaStorie(); segnaPlay();
+  window.Carosello.caricaFoto(p, 20000, "copertina").then(() => ridisegni.forEach(f => f()));       // la foto della copertina arriva dopo: le storie si rifanno
   scheda(location.hash === "#storie" ? "storie" : "reel");
   if (proposta && !(reel && reel.scene.length)) mostra("proposta");
   disegna();

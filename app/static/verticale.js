@@ -952,11 +952,12 @@ function suoni(reel, o = {}) {
 // ---------------------------------------------------------------- le storie (ferme)
 const _copertine = new Map();
 function copertinaDi(p) {
-  const k = JSON.stringify([p.id, p.gancio, p.sottotitolo, p.colore, p.layout, p.simbolo, p.rubrica_nome, p.numero, p.chiusura_scura]);
+  const k = JSON.stringify([p.id, p.gancio, p.sottotitolo, p.colore, p.layout, p.simbolo, p.rubrica_nome, p.numero, p.chiusura_scura, p.foto || null]);
   if (!_copertine.has(k)) {
     if (_copertine.size > 12) _copertine.clear();
     const cv = document.createElement("canvas");
-    C.disegna(cv, p, { tipo: "copertina" }, 1, C.elencoSlide(p).length, 1);
+    const r = C.disegna(cv, p, { tipo: "copertina" }, 1, C.elencoSlide(p).length, 1);
+    if (r && r.in_arrivo) return cv;       // la foto della copertina sta ancora arrivando: questa non si tiene da parte
     _copertine.set(k, cv);
   }
   return _copertine.get(k);

@@ -1225,6 +1225,20 @@ def crea_router(pagina, lavoro, solo_mac):
         return FileResponse(f, media_type="video/mp4", filename=nome if scarica else None,
                             headers={"Cache-Control": "no-store"})
 
+    @r.get("/api/presente/{pid}/reel-copertina.jpg")
+    def api_reel_copertina(pid: str):
+        """La copertina salvata accanto al reel: la pagina la mostra al posto del video finché non lo si fa partire
+        (Safari, senza, lascia il riquadro nero)."""
+        try:
+            pr = leggi(pid)
+        except NonSiPuo as e:
+            return errore(e, 404)
+        v = (pr.get("video") or {}).get("file")
+        f = Path(v).with_name("reel-copertina.jpg") if v else None
+        if not f or not f.is_file():
+            return errore(NonSiPuo("Il reel non è ancora stato esportato."), 404)
+        return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
     @r.post("/api/presente/{pid}/apri", dependencies=[Depends(solo_mac)])
     def api_apri(pid: str):
         def f():

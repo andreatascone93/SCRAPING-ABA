@@ -9,6 +9,7 @@ Si lancia con:  ABA_MOTORE_SIMULATO=1 uv run --with httpx python -m unittest tes
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -150,6 +151,19 @@ class Copione(unittest.TestCase):
         self.assertLessEqual(len(letto["nome"]), 80)
         self.assertEqual(presenza.leggi_copione("niente etichette")["copione"], {"scene": []})
         self.assertEqual(presenza.leggi_copione(None)["copione"], {"scene": []})
+
+
+class Versioni(unittest.TestCase):
+    def test_i_file_condivisi_hanno_lo_stesso_numero_in_tutte_le_pagine(self):
+        """carosello.js, verticale.js e ricava.css servono a più pagine («Reel e storie», «Con te presente», Banco…):
+        con numeri diversi, in una delle pagine il browser potrebbe tenere il file di prima."""
+        modelli = Path(presenza.__file__).parent / "templates"
+        for nome in ("carosello.js", "verticale.js", "ricava.css"):
+            visti: dict = {}
+            for f in sorted(modelli.glob("*.html")):
+                for v in re.findall(rf"/static/{re.escape(nome)}\?v=([A-Za-z0-9]+)", f.read_text(encoding="utf-8")):
+                    visti.setdefault(v, []).append(f.name)
+            self.assertEqual(len(visti), 1, f"{nome}: {visti}")
 
 
 @unittest.skipIf(td.TestClient is None, "serve httpx")
@@ -342,6 +356,7 @@ class Pagine(unittest.TestCase):
         self.no(self.c.post(f"/api/presente/{pid}/video/inizia", json={"geometria": [], "fotogrammi": 30}), "Prima va montato")
         self.no(self.c.get(f"/api/presente/{pid}/montato.mp4"), "non è ancora stato montato", 404)
         self.no(self.c.get(f"/api/presente/{pid}/reel.mp4"), "non è ancora stato esportato", 404)
+        self.no(self.c.get(f"/api/presente/{pid}/reel-copertina.jpg"), "non è ancora stato esportato", 404)
         self.no(self.c.post(f"/api/presente/{pid}/apri"), "non è ancora stato esportato")
         self.no(self.c.post("/api/presente/video/nessuna/chiudi", json={}), "non c'è più")
         self.ok(self.c.post("/api/presente/video/nessuna/annulla"))
@@ -539,6 +554,9 @@ class Montaggio(unittest.TestCase):
         r = self.c.get(f"/api/presente/{pid}/reel.mp4")
         self.assertEqual((r.status_code, r.headers["content-type"], len(r.content)), (200, "video/mp4", video["peso"]))
         self.assertIn("attachment", self.c.get(f"/api/presente/{pid}/reel.mp4?scarica=1").headers["content-disposition"])
+        copertina = self.c.get(f"/api/presente/{pid}/reel-copertina.jpg")     # la pagina la mostra finché il video non parte
+        self.assertEqual((copertina.status_code, copertina.headers["content-type"], copertina.content[:3]),
+                         (200, "image/jpeg", b"\xff\xd8\xff"))
         self.ok(self.c.post(f"/api/presente/{pid}/apri"))
         self.assertEqual(self.aperte, [str(reel)])
 

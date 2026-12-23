@@ -331,6 +331,14 @@ def lavoro(funzione, *args, ia_info: dict | None = None, **kwargs) -> str:
                 attivita.concludi(jid, "errore", messaggio, repr(e))
             stato["dettaglio"] = repr(e)[:2000]
             stato["stato"], stato["messaggio"] = "errore", messaggio
+        except BaseException as e:  # noqa: BLE001  (un'interruzione che non passa da Exception, per esempio di una
+            # libreria: senza questo il lavoro finirebbe restando «in corso» e la pagina aspetterebbe per sempre)
+            logging.exception("Lavoro interrotto")
+            messaggio = f"Il lavoro si è interrotto prima di finire ({type(e).__name__}). Riprova."
+            if ia_info:
+                attivita.concludi(jid, "errore", messaggio, repr(e))
+            stato["dettaglio"] = repr(e)[:2000]
+            stato["stato"], stato["messaggio"] = "errore", messaggio
         finally:
             stato["fine"] = time.time()
 

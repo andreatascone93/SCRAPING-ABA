@@ -9,7 +9,8 @@ La prima volta il motore va scaricato: `uv run --with playwright python -m playw
 Avvia una seconda Postilla su una porta libera (solo le pagine, Claude simulato) e fa quello che si fa a mano: da «Con
 te presente» un carosello da zero, la scaletta delle foto, tre foto caricate (figure disegnate, fatte sul momento da
 `foto_di_prova.py`), l'inquadratura col dito, le due impaginazioni, le quattro rese, le immagini pronte, l'approvazione,
-il Banco e le Bozze, poi un post singolo e la pagina alle misure dell'iPad. Sul Mac una delle tre foto viene prima
+il Banco e le Bozze, la storia «Nuovo post» del carosello con la foto fatta arrivare tardi (non deve uscire senza, nemmeno
+quella che va a Metricool), poi un post singolo e la pagina alle misure dell'iPad. Sul Mac una delle tre foto viene prima
 passata in HEIC, il formato dell'iPhone, per provare anche quella strada. Per ogni passo scrive che cosa ha visto; alla
 fine gli errori comparsi nella pagina. Schermate e immagini esportate restano in `--scatti`.
 
@@ -43,6 +44,34 @@ IMMAGINI = """async () => { const files = await window.Carosello.immagini(window
       for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
       out.push([f.name, f.type, btoa(s)]); }
     return out; }"""
+# Le foto arrivano con ritardo (come dall'iPad con la rete lenta): si rimanda il momento in cui l'immagine prende il suo indirizzo
+FOTO_TARDI = """(() => { const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+  Object.defineProperty(HTMLImageElement.prototype, "src", { configurable: true, enumerable: true, get() { return d.get.call(this); },
+    set(v) { if (!String(v).includes("/api/fotopost/foto/")) return d.set.call(this, v);
+             window.__fotoChieste = (window.__fotoChieste || 0) + 1;
+             setTimeout(() => { window.__fotoArrivata = performance.now(); d.set.call(this, v); }, %d); } }); })()"""
+# La storia che «Manda a Metricool» prende dalla pagina, chiesta prima che la foto arrivi e poi di nuovo quando c'è
+STORIA_PER_METRICOOL = """async () => {
+  const colori = () => { const c = [...document.querySelectorAll(".v-st-canvas")].pop(), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, v = new Set();
+    for (let i = 0; i < d.length; i += 4 * 53) v.add((d[i] >> 3) + "," + (d[i + 1] >> 3) + "," + (d[i + 2] >> 3)); return v.size; };
+  const S = window.RicavaStorie, id = S.elenco().pop().id, prima = colori(), gia = window.__fotoArrivata != null;
+  const t = performance.now(), subito = (await S.jpeg(id)).size, attesa = Math.round(performance.now() - t);
+  await window.Carosello.caricaFoto(window.DIVULGA.post, 20000, "copertina"); await new Promise(ok => setTimeout(ok, 800));
+  const dopo = (await S.jpeg(id)).size; await S.salva();
+  return { foto_chieste: window.__fotoChieste || 0, foto_gia_arrivata: gia, colori_prima: prima, colori_dopo: colori(), subito, dopo, attesa_ms: attesa }; }"""
+# Lo stesso per i file di «Immagini delle storie»
+STORIA_ESPORTATA = """async () => {
+  const box = document.querySelector("#v-st-esporta-box");
+  const peso = async () => { document.querySelector("#v-st-esporta").click();
+    for (let i = 0; i < 400 && !box.querySelector("img"); i++) await new Promise(ok => setTimeout(ok, 100));
+    const img = [...box.querySelectorAll("img")].pop();
+    if (!img) throw new Error("le immagini delle storie non arrivano");
+    const b = await (await fetch(img.src)).blob();
+    [...box.querySelectorAll("button")].find(x => x.textContent.trim() === "Chiudi").click();
+    return b.size; };
+  const gia = window.__fotoArrivata != null, t = performance.now(), subito = await peso(), attesa = Math.round(performance.now() - t);
+  await window.Carosello.caricaFoto(window.DIVULGA.post, 20000, "copertina"); await new Promise(ok => setTimeout(ok, 800));
+  return { foto_gia_arrivata: gia, subito, dopo: await peso(), attesa_ms: attesa }; }"""
 SALVATO = """() => document.querySelector("#f-salvato").textContent === "Salvato" """
 FOTO_ARRIVATA = """() => document.querySelector("#f-attesa").classList.contains("nascosto")"""
 
@@ -251,6 +280,39 @@ class Prove:
         if not any("Carosello" in x for x in r["in_lavorazione"]):
             note.append("il carosello non è tra i contenuti in lavorazione di «Con te presente»")
 
+    def storia(self, r: dict, note: list[str]) -> None:
+        """La storia «Nuovo post» disegna la copertina del carosello. Se la foto arriva tardi la storia non deve uscire senza:
+        né nella pagina, né nei file esportati, né in quella che «Manda a Metricool» prende dalla pagina (che finirebbe su Instagram)."""
+        pagina = self.page.context.browser.new_page(viewport={"width": 1440, "height": 900})       # una pagina a sé: il ritardo vale solo qui
+        errori: list[str] = []
+        pagina.on("pageerror", lambda e: errori.append(str(e)[:200]))
+        pagina.add_init_script(FOTO_TARDI % 6000)
+        try:
+            pagina.goto(f"{self.base}/divulgazione/post/{self.sid}/{self.pid}/reel#storie", wait_until="domcontentloaded")
+            pagina.wait_for_selector("#v-st-nuove button", timeout=30000)
+            pagina.locator("#v-st-nuove button", has_text="Nuovo post").click()
+            pagina.wait_for_selector(".v-st-canvas", timeout=15000)
+            r["per_metricool"] = pagina.evaluate(STORIA_PER_METRICOOL)
+            pagina.reload(wait_until="domcontentloaded")
+            pagina.wait_for_selector("#v-st-esporta:not([disabled])", timeout=30000)
+            r["esportata"] = pagina.evaluate(STORIA_ESPORTATA)
+            pagina.screenshot(path=str(self.scatti / "8b-la-storia-con-la-foto.png"))
+            r["schermata"] = "8b-la-storia-con-la-foto.png"
+        finally:
+            pagina.close()
+        m, e = r["per_metricool"], r["esportata"]
+        if not m["foto_chieste"]:
+            note.append("la pagina delle storie non ha chiesto la foto della copertina")
+        if m["foto_gia_arrivata"] or e["foto_gia_arrivata"]:
+            note.append("la prova è arrivata dopo la foto: così non dice niente, va rifatta")
+        if m["colori_dopo"] <= m["colori_prima"]:
+            note.append("nella pagina la storia non si ridisegna quando la foto della copertina arriva")
+        for cosa, v in (("la storia che va a Metricool", m), ("la storia esportata", e)):
+            if abs(v["subito"] - v["dopo"]) > 0.01 * v["dopo"]:
+                note.append(f"{cosa} esce senza la foto della copertina, se la foto arriva tardi")
+        if errori:
+            note.append("errori nella pagina delle storie: " + "; ".join(errori[:3]))
+
     def singolo(self, r: dict, note: list[str]) -> None:
         self.page.goto(f"{self.base}/divulgazione/presente", wait_until="networkidle")
         self.page.click('#p-tipo [data-tipo="singolo"]')
@@ -262,13 +324,13 @@ class Prove:
         self.page.set_input_files("#f-carica", [str(self.foto[0])])
         self.page.wait_for_function("""() => document.querySelectorAll(".f-foto.usata").length === 1""", timeout=120000)
         self.aspetta_foto()
-        self.page.fill("#f-gancio", "Negativo vuol dire tolto, non cattivo")
+        self.page.fill("#f-gancio", "Tolto, non cattivo: che cosa vuol dire «negativo»")
         self.aspetta_salvato()
         self.page.wait_for_timeout(500)
         s = self.stato()
         r.update(titolo=s["post"]["gancio"], didascalia=(s["post"].get("didascalia") or "")[:120], immagini=self.immagini("singolo"),
                  slide_nella_striscia=self.page.locator("#f-striscia button").count())
-        if s["post"]["gancio"] != "Negativo vuol dire tolto, non cattivo":
+        if s["post"]["gancio"] != "Tolto, non cattivo: che cosa vuol dire «negativo»":
             note.append("il titolo corretto a mano non resta")
         if len(r["immagini"]) != 1:
             note.append("il post singolo non dà una sola immagine")
@@ -312,11 +374,10 @@ def main() -> int:
         print(f"Foto di prova: {len(foto)} (figure disegnate), fatte in {time.monotonic() - inizio:.0f} s.", flush=True)
         porta = base_prova.porta_libera()
         base = f"http://127.0.0.1:{porta}"
-        processo = subprocess.Popen([sys.executable, str(Path(base_prova.__file__).resolve()), "--server", str(radice), str(porta), ""],
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        processo, registro = base_prova.avvia(radice, porta, scatti)
         try:
             if not base_prova.aspetta_server(base, processo):
-                print("La seconda Postilla non parte:\n" + (processo.stdout.read()[-2000:] if processo.poll() is not None else ""))
+                print("La seconda Postilla non parte:\n" + base_prova.coda(registro))
                 return 1
             errori: list[str] = []
             with sync_playwright() as pw:
@@ -331,20 +392,19 @@ def main() -> int:
                 for nome, passo in (("Un carosello da zero: la scaletta delle foto", prove.carosello), ("Le foto fatte", prove.foto_fatte),
                                     ("Inquadratura e impaginazione", prove.inquadratura), ("La resa", prove.resa),
                                     ("Le immagini pronte e l'approvazione", prove.pronto), ("Il Banco e le Bozze", prove.banco_e_bozze),
+                                    ("La storia «Nuovo post» con la foto che arriva tardi", prove.storia),
                                     ("Il post singolo", prove.singolo), ("La pagina su Mac e iPad", prove.misure)):
                     prove.fai(nome, passo)
                 browser.close()
             print("\nErrori comparsi nella pagina: " + (json.dumps(errori, ensure_ascii=False, indent=1) if errori else "nessuno"))
             riuscite = sum(1 for e in prove.esiti if e["esito"] == "ok")
+            if riuscite != len(prove.esiti):
+                print(f"\nLe ultime righe scritte dalla seconda Postilla (tutte in {registro}):\n{base_prova.coda(registro)}")
             print(f"\n{riuscite} passi su {len(prove.esiti)} senza note." + ("" if riuscite == len(prove.esiti) else " Gli altri: "
                   + "; ".join(f"{e['prova']} ({e['esito']})" for e in prove.esiti if e["esito"] != "ok")))
             return 0 if riuscite == len(prove.esiti) and not errori else 1
         finally:
-            processo.terminate()
-            try:
-                processo.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                processo.kill()
+            base_prova.ferma(processo)
 
 
 if __name__ == "__main__":
