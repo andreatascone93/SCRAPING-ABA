@@ -443,6 +443,19 @@ class Prove:
                                           ("yuv420p(tv, bt709", "i colori non sono dichiarati (tv, bt709)")) if pezzo not in riga]
         if not any("Audio:" in x for x in r["nel_file"]):
             note.append("nel reel manca la voce")
+        # il riquadro del reel pronto, prima del «play»: la copertina, non un rettangolo nero (com'era nel motore di Safari)
+        r["immagine_ferma"] = self.page.evaluate("""async () => {
+            const v = document.querySelector("#p-finito video"), dove = v && v.getAttribute("poster");
+            if (!dove) return {manca: true};
+            const r = await fetch(dove), dati = new Uint8Array(await r.arrayBuffer());
+            const img = await new Promise(fatto => { const i = new Image(); i.onload = () => fatto(i.naturalWidth + "×" + i.naturalHeight);
+                                                     i.onerror = () => fatto(""); i.src = dove; });
+            return {stato: r.status, tipo: r.headers.get("content-type") || "", kB: Math.round(dati.length / 1000), misure: img}; }""")
+        ferma = r["immagine_ferma"]
+        if ferma.get("manca") or ferma.get("stato") != 200 or not ferma.get("misure"):
+            note.append("il reel pronto non ha la copertina come immagine ferma")
+        elif ferma["misure"] != "1080×1920":
+            note.append(f"la copertina del reel pronto non è 1080×1920: {ferma['misure']}")
         copia = self.scatti / "reel-di-prova.mp4"
         copia.write_bytes(file.read_bytes())
         r["copia_da_guardare"] = str(copia)

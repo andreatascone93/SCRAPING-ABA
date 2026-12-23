@@ -687,7 +687,8 @@ async function esportaStorie() {
 // Per «Manda a Metricool» (metricool.js): le storie com'è adesso la pagina, e la loro immagine in JPEG
 window.RicavaStorie = { elenco: () => storie.map((s, i) => ({ id: s.id, nome: `Storia ${i + 1} · ${nomeStoria(s)}` })),
   salva: () => manda(),
-  jpeg: async id => { await V.pronto; return V.immagineStoria(storie.find(s => s.id === id), contesto(null), "image/jpeg"); } };
+  jpeg: async id => { await V.pronto; await window.Carosello.caricaFoto(p, 20000, "copertina");      // come quando si esporta: «Nuovo post» non parte senza la foto della copertina
+    return V.immagineStoria(storie.find(s => s.id === id), contesto(null), "image/jpeg"); } };
 
 // ------------------------------------------------------------------ la pagina
 function scheda(quale) {
