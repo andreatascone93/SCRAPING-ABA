@@ -396,13 +396,27 @@ def _tmpfiles(nome: str, b: bytes) -> str:
     return url.replace("http://", "https://").replace("tmpfiles.org/", "tmpfiles.org/dl/", 1)
 
 
-APPOGGI = (("Litterbox", _litterbox), ("tmpfiles.org", _tmpfiles))
+def _tmpfiles_diretto(url: str) -> str:
+    """L'indirizzo /dl/<codice>/ di tmpfiles.org rimanda a un altro, firmato, che è il file vero: Metricool rifiuta i
+    rimandi, quindi gli va dato quello. Dura pochi minuti: si chiede per ultimo, appena prima di programmare."""
+    r = requests.get(url, timeout=ATTESA, stream=True, allow_redirects=True)
+    try:
+        finale, tipo = str(r.url or ""), str(r.headers.get("Content-Type") or "")
+        if r.status_code != 200 or not finale.startswith("https://") or tipo.startswith("text/"):
+            raise ValueError(f"{r.status_code} {tipo} {finale[:120]}")
+        return finale
+    finally:
+        r.close()
+
+
+# nome, come si carica un file, come si ricava (alla fine) l'indirizzo diretto da dare a Metricool
+APPOGGI = (("Litterbox", _litterbox, None), ("tmpfiles.org", _tmpfiles, _tmpfiles_diretto))
 
 
 def appoggia(immagini: list[bytes], avanzamento=None, nomi: list[str] | None = None, cosa: str = "la slide") -> list[str]:
     """Mette i file su un sito di passaggio e dà i loro indirizzi, nell'ordine. Tutti sullo stesso sito."""
     ultimo = None
-    for nome_sito, carica in APPOGGI:
+    for nome_sito, carica, diretto in APPOGGI:
         urls = []
         try:
             for i, b in enumerate(immagini, 1):
@@ -410,7 +424,7 @@ def appoggia(immagini: list[bytes], avanzamento=None, nomi: list[str] | None = N
                     avanzamento(0.1 + 0.6 * (i - 1) / len(immagini),
                                 f"Carico {cosa} {i} di {len(immagini)}…" if len(immagini) > 1 else f"Carico {cosa}…")
                 urls.append(carica(nomi[i - 1] if nomi else f"slide-{i:02d}.jpg", b))
-            return urls
+            return [diretto(u) for u in urls] if diretto else urls
         except (requests.RequestException, ValueError) as e:
             ultimo = e
             registro().warning("Appoggio dei file su %s non riuscito: %r", nome_sito, e)
