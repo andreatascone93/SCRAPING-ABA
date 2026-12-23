@@ -19,6 +19,7 @@ import test_divulgazione as td  # noqa: E402  (riuso il suo setUp: libreria, rep
 import bozze  # noqa: E402
 import divulgazione as dv  # noqa: E402
 import metricool as mc  # noqa: E402
+import ricava  # noqa: E402
 import sistema  # noqa: E402
 
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 200
@@ -109,6 +110,8 @@ class MetricoolFinto:
         self.n += 1
         self.post[uuid] = {"id": 1000 + self.n, "uuid": uuid, "text": info["text"], "draft": info["draft"],
                            "publicationDate": info["publicationDate"], "autoPublish": info["autoPublish"],
+                           "tipo": info["instagramData"]["type"], "videoThumbnailUrl": info.get("videoThumbnailUrl", ""),
+                           "origine": list(info["media"]),
                            "media": [f"https://static.metricool.com/planner/{uuid}-{i}.jpeg" for i, _ in enumerate(info["media"])],
                            "providers": [{"network": "instagram", "status": "PENDING"}]}
         return self.post[uuid]
@@ -393,6 +396,121 @@ class Metricool(unittest.TestCase):
         self.assertEqual(self.manda(sid, pid)["stato"], "fatto")           # rimandarlo ne crea uno nuovo
         self.assertEqual(mc.stato_post(dv._trova(dv.leggi(sid), pid), sid)["stato"], "programmato")
         self.assertEqual(len(self.m.post), 1)
+
+
+    # ------------------------------------------------------------------ reel e storie
+    def con_reel_e_storie(self, sid, pid, video=True, storie=2):
+        """Mette sul post un reel esportato (video e copertina nella sua cartella) e qualche storia."""
+        cartella = ricava.cartella_post(sid, pid)
+        cartella.mkdir(parents=True, exist_ok=True)
+        if video:
+            (cartella / "reel.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"0" * 500)
+            (cartella / "reel-copertina.jpg").write_bytes(JPEG)
+
+        def cambia(p):
+            p["reel"] = {"scene": [{"tipo": "titolo", "testo": "Prova"}]}
+            if video:
+                p["reel_video"] = {"cartella": str(cartella), "durata": 21.0, "copione": ricava.impronta(p["reel"])}
+            p["storie"] = [{"id": f"st{i}", "formato": "richiamo", "testo": f"Storia {i}"} for i in range(1, storie + 1)]
+        mc._segna(sid, pid, cambia)
+
+    def altri(self, sid, pid):
+        return self.ok(self.c.get(f"/api/metricool/{sid}/{pid}/altri"))
+
+    def manda_storie(self, sid, pid, ids, giorno, ora="18:00", da_solo="1"):
+        return self.c.post(f"/api/metricool/{sid}/{pid}/storie/manda", data={"id": ids, "giorno": giorno, "ora": ora, "da_solo": da_solo},
+                           files=[("storia", (f"{i}.jpg", JPEG, "image/jpeg")) for i in ids])
+
+    def test_reel(self):
+        self.collegato()
+        sid, pid, d = self.post_in_calendario()
+        dopo = (d + timedelta(days=2)).isoformat()
+        self.con_reel_e_storie(sid, pid, video=False)
+        pagina = self.c.get(f"/divulgazione/post/{sid}/{pid}/reel").text
+        self.assertIn('id="mc-ricava"', pagina)
+        self.assertIn("metricool.js", pagina)
+        a = self.altri(sid, pid)
+        self.assertEqual((a["collegato"], a["approvato"], a["reel"]["video"], a["reel"]["stato"]), (True, True, False, None))
+        # senza video, senza giorno o nel passato non parte
+        r = self.ok(self.c.post(f"/api/metricool/{sid}/{pid}/reel/manda", json={"giorno": dopo, "ora": "18:30"}))
+        self.assertIn("esporta il video", json.dumps(self.aspetta(r["lavoro"]), ensure_ascii=False))
+        self.no(self.c.post(f"/api/metricool/{sid}/{pid}/reel/manda", json={"ora": "18:30"}), "giorno")
+        self.no(self.c.post(f"/api/metricool/{sid}/{pid}/reel/manda", json={"giorno": "2020-01-01", "ora": "18:30"}), "passati")
+        self.assertEqual(self.m.post, {})
+        self.con_reel_e_storie(sid, pid)
+        r = self.ok(self.c.post(f"/api/metricool/{sid}/{pid}/reel/manda", json={"giorno": dopo, "ora": "18:30"}))
+        s = self.aspetta(r["lavoro"])
+        self.assertEqual(s["stato"], "fatto", s)
+        remoto = self.m.post["u1"]
+        self.assertEqual((remoto["tipo"], remoto["autoPublish"], remoto["draft"]), ("REEL", True, False))
+        self.assertEqual(remoto["publicationDate"]["dateTime"], f"{dopo}T18:30:00")
+        self.assertTrue(remoto["origine"][0].endswith("reel.mp4") and remoto["videoThumbnailUrl"].endswith("reel-copertina.jpg"))
+        p = dv._trova(dv.leggi(sid), pid)
+        self.assertEqual(remoto["text"], dv.testo_da_copiare(dv.arricchisci(json.loads(json.dumps(p)), sid)))
+        self.assertEqual(p["stato"], "approvato")
+        self.assertIsNone(p.get("metricool"))          # il carosello resta una cosa a sé
+        self.assertEqual(self.altri(sid, pid)["reel"]["stato"]["stato"], "programmato")
+        # video esportato di nuovo dopo l'invio: lo dice, e rimandarlo riscrive lo stesso post
+        mc._segna(sid, pid, lambda q: q["reel_video"].update({"copione": "altro"}))
+        self.assertEqual(self.altri(sid, pid)["reel"]["stato"]["stato"], "superato")
+        r = self.ok(self.c.post(f"/api/metricool/{sid}/{pid}/reel/manda", json={"giorno": dopo, "ora": "19:00"}))
+        self.assertEqual(self.aspetta(r["lavoro"])["stato"], "fatto")
+        self.assertEqual((list(self.m.post), self.m.post["u1"]["publicationDate"]["dateTime"][11:16]), (["u1"], "19:00"))
+        # fermato: là è una bozza, sempre un reel
+        self.ok(self.c.post(f"/api/metricool/{sid}/{pid}/altro/ferma", json={"cosa": "reel"}))
+        self.assertEqual((self.m.post["u1"]["draft"], self.m.post["u1"]["tipo"]), (True, "REEL"))
+        self.assertEqual(self.altri(sid, pid)["reel"]["stato"]["stato"], "fermo")
+
+    def test_reel_di_un_post_non_approvato(self):
+        self.collegato()
+        s = self.prepara()
+        sid, pid = s["id"], s["post"][0]["id"]
+        self.con_reel_e_storie(sid, pid)
+        domani = (date.today() + timedelta(days=1)).isoformat()
+        self.no(self.c.post(f"/api/metricool/{sid}/{pid}/reel/manda", json={"giorno": domani, "ora": "18:30"}), "approva")
+        self.no(self.manda_storie(sid, pid, ["st1"], domani), "approva")
+        self.assertEqual(self.m.post, {})
+
+    def test_storie(self):
+        self.collegato()
+        sid, pid, d = self.post_in_calendario()
+        self.con_reel_e_storie(sid, pid, video=False, storie=3)
+        g = (d + timedelta(days=1)).isoformat()
+        r = self.manda_storie(sid, pid, ["st1", "inventata"], g)
+        self.assertIn("non c'è più", json.dumps(self.aspetta(self.ok(r)["lavoro"]), ensure_ascii=False))
+        r = self.c.post(f"/api/metricool/{sid}/{pid}/storie/manda", data={"id": ["st1"], "giorno": g, "ora": "18:00"},
+                        files=[("storia", ("a.png", b"\x89PNG....", "image/png"))])
+        self.assertEqual(self.aspetta(self.ok(r)["lavoro"])["stato"], "errore")
+        self.assertEqual(self.m.post, {})
+        s = self.aspetta(self.ok(self.manda_storie(sid, pid, ["st1", "st3"], g))["lavoro"])
+        self.assertEqual(s["stato"], "fatto", s)
+        self.assertIn("2 storie programmate", s["risultato"]["messaggio"])
+        self.assertEqual([(x["tipo"], x["text"], x["autoPublish"], x["publicationDate"]["dateTime"][11:16], len(x["media"]))
+                          for x in self.m.post.values()], [("STORY", "", True, "18:00", 1), ("STORY", "", True, "18:01", 1)])
+        a = self.altri(sid, pid)["storie"]
+        self.assertEqual((a["st1"]["stato"], a["st2"], a["st3"]["stato"]), ("programmato", None, "programmato"))
+        # la storia cambiata dopo l'invio si vede; una sola, con la notifica sul telefono
+        mc._segna(sid, pid, lambda q: q["storie"][0].update({"testo": "Cambiata"}))
+        self.assertEqual(self.altri(sid, pid)["storie"]["st1"]["stato"], "superato")
+        s = self.aspetta(self.ok(self.manda_storie(sid, pid, ["st2"], g, ora="20:00", da_solo="0"))["lavoro"])
+        self.assertIn("notifica", s["risultato"]["messaggio"])
+        self.assertEqual((self.m.post["u3"]["autoPublish"], self.altri(sid, pid)["storie"]["st2"]["da_solo"]), (False, False))
+        # uscita su Instagram: lo vede il controllo, senza cambiare lo stato del post
+        self.m.post["u2"]["providers"] = [{"network": "instagram", "status": "PUBLISHED", "publicUrl": "https://instagram.com/stories/x"}]
+        self.assertEqual(self.ok(self.c.post("/api/metricool/controlla", json={"forza": True}))["cambiati"], 1)
+        self.assertEqual(self.altri(sid, pid)["storie"]["st3"]["stato"], "pubblicato")
+        self.assertEqual(dv._trova(dv.leggi(sid), pid)["stato"], "approvato")
+
+    def test_togliere_il_post_ferma_anche_reel_e_storie(self):
+        self.collegato()
+        sid, pid, d = self.post_in_calendario()
+        self.con_reel_e_storie(sid, pid)
+        g = (d + timedelta(days=1)).isoformat()
+        self.aspetta(self.ok(self.c.post(f"/api/metricool/{sid}/{pid}/reel/manda", json={"giorno": g, "ora": "18:30"}))["lavoro"])
+        self.aspetta(self.ok(self.manda_storie(sid, pid, ["st1"], g))["lavoro"])
+        self.assertEqual([x["draft"] for x in self.m.post.values()], [False, False])
+        self.ok(self.c.post("/api/calendario/togli", json={"settimana": sid, "post": pid}))
+        self.assertEqual([x["draft"] for x in self.m.post.values()], [True, True])
 
 
 if __name__ == "__main__":

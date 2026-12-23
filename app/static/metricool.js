@@ -94,6 +94,120 @@ document.addEventListener("click", e => {
   else if (b.dataset.mc === "dimentica") dimentica(sid, pid, b);
 });
 
+// ------------------------------------------------------------------ reel e storie (pagina «Reel e storie»)
+// Hanno una data loro, scelta qui: il reel parte dal video già esportato, le storie le disegna la pagina.
+function quando(titolo, testo, r, extra = "") {
+  return new Promise(ok => {
+    const domani = new Date(Date.now() + 864e5).toISOString().slice(0, 10), oggi = new Date().toISOString().slice(0, 10);
+    const d = riquadro(`<form method="dialog">
+      <h3>${esc(titolo)}</h3>
+      <p>${testo}</p>
+      ${extra}
+      <div class="mc-quando">
+        <div class="campo"><label for="mc-giorno">Giorno</label><input type="date" id="mc-giorno" min="${oggi}" value="${esc(r.giorno_post && r.giorno_post >= oggi ? r.giorno_post : domani)}" required></div>
+        <div class="campo"><label for="mc-ora">Ora di uscita</label><input type="time" id="mc-ora" step="300" value="${esc(r.ora_post || "")}" required></div>
+      </div>
+      <p class="muto piccolo">Per arrivare a Metricool i file passano da un sito di passaggio, dove restano un'ora a un indirizzo che conosce solo Metricool. Poi Metricool usa le sue copie.</p>
+      <div class="piede-dialogo">
+        <button class="btn leggero" value="annulla" type="submit" formnovalidate>Annulla</button>
+        <button class="btn primario" value="ok" type="submit">Programma</button></div></form>`);
+    d.addEventListener("close", () => ok(d.returnValue === "ok" ? { giorno: d.querySelector("#mc-giorno").value, ora: d.querySelector("#mc-ora").value,
+      scelte: [...d.querySelectorAll('[name="mc-storia"]:checked')].map(x => x.value), daSolo: !d.querySelector("#mc-da-solo") || d.querySelector("#mc-da-solo").checked } : null));
+  });
+}
+
+function ricava() {
+  const box = document.getElementById("mc-ricava");
+  if (!box) return;
+  const sid = box.dataset.mcSid, pid = box.dataset.mcPid, base = `/api/metricool/${sid}/${pid}`;
+  const av = () => { let b = document.getElementById("mc-av"); if (!b) { b = document.createElement("div"); b.id = "mc-av"; b.className = "avanzamento nascosto mc-av"; box.after(b); } return b; };
+  const segno = st => st ? `<span class="badge mc-stato" data-mc-stato="${esc(st.stato === "superato" ? "da_aggiornare" : st.stato)}">${esc(st.nome)}</span>` : "";
+  const tasto = (azione, testo, classe = "", altro = "") => `<button type="button" class="btn piccolo ${classe}" data-mc-r="${azione}" ${altro}>${esc(testo)}</button>`;
+  const dopo = st => (st.link && st.stato !== "pubblicato" ? `<a class="btn piccolo leggero" href="${esc(st.link)}" target="_blank" rel="noopener">Apri in Metricool</a>` : "")
+    + (st.stato === "pubblicato" && st.pubblico ? `<a class="btn piccolo leggero" href="${esc(st.pubblico)}" target="_blank" rel="noopener">Vedi su Instagram</a>` : "");
+  let R = null;
+
+  async function carica() {
+    try { R = await api(base + "/altri", undefined, "GET"); } catch (e) { return; }
+    box.classList.toggle("nascosto", !R.collegato);
+    if (!R.collegato) return;
+    const st = R.reel.stato, vivo = st && ["programmato", "superato"].includes(st.stato);
+    let reel;
+    if (!R.approvato) reel = `<span class="mc-testo">Per mandare reel e storie a Metricool il post va prima approvato.</span>`;
+    else if (!R.reel.video && !st) reel = `<span class="mc-testo">Reel: quando il video è esportato, da qui si manda a Metricool.</span>`;
+    else reel = `<b>Reel</b>${segno(st)}<span class="mc-testo">${
+        !st ? (R.reel.vecchio ? "Il video salvato è di un copione precedente: conviene esportarlo di nuovo prima di mandarlo." : "Il video è pronto.")
+        : st.stato === "programmato" ? `Esce ${esc(st.a_parole)}: lo pubblica Metricool da solo.`
+        : st.stato === "superato" ? `Il video è stato esportato di nuovo dopo l'invio: su Metricool c'è quello di prima (esce ${esc(st.a_parole)}).`
+        : st.stato === "pubblicato" ? `Uscito ${esc(st.a_parole)}.`
+        : st.stato === "fermo" ? "Su Metricool è una bozza: non esce."
+        : st.stato === "errore" ? `Metricool non è riuscito a pubblicarlo${st.errore ? ` (${esc(st.errore)})` : ""}.` : "Su Metricool non c'è più."}</span>
+      <span class="mc-tasti">${R.reel.video && (!st || st.stato !== "programmato") && (!st || st.stato !== "pubblicato") ? tasto("reel", !st ? "Manda il reel a Metricool" : st.stato === "superato" ? "Aggiorna su Metricool" : "Manda di nuovo", "primario") : ""}
+        ${vivo ? tasto("ferma", "Ferma su Metricool", "leggero", `data-cosa="reel"`) : ""}${st ? dopo(st) : ""}
+        ${st && st.stato !== "pubblicato" ? `<button type="button" class="mc-piccolo" data-mc-r="dimentica" data-cosa="reel">Scollega da Metricool</button>` : ""}</span>`;
+    const nomi = window.RicavaStorie ? window.RicavaStorie.elenco() : [];
+    const mandate = nomi.filter(n => R.storie[n.id]);
+    const storie = !R.approvato ? "" : `<div class="mc-ricava-riga"><b>Storie</b><span class="mc-testo">${
+        !nomi.length ? "Quando ci sono delle storie, da qui si mandano a Metricool." : mandate.length ? "" : `${nomi.length} ${nomi.length === 1 ? "storia pronta" : "storie pronte"}.`}
+        ${mandate.map(n => { const s = R.storie[n.id], viva = ["programmato", "superato"].includes(s.stato);
+          return `<span class="mc-storia">${esc(n.nome)} ${segno(s)} <span class="muto">${esc(s.a_parole)}${s.da_solo ? "" : " · con notifica"}</span>${viva ? ` <button type="button" class="mc-piccolo" data-mc-r="ferma" data-cosa="storia:${esc(n.id)}">ferma</button>` : ""}</span>`; }).join("")}</span>
+      <span class="mc-tasti">${nomi.length ? tasto("storie", "Manda le storie a Metricool…", mandate.length ? "" : "primario") : ""}</span></div>`;
+    box.innerHTML = `<span class="mc-marchio">Metricool</span><div class="mc-ricava-righe"><div class="mc-ricava-riga">${reel}</div>${storie}</div>`;
+  }
+
+  async function segui(l) {
+    const esito = await seguiLavoro(l.lavoro, av(), { suggerimento: "Ci vuole circa un minuto." });
+    toast((esito && esito.messaggio) || "Programmato su Metricool", 6000);
+  }
+  async function mandaReel(b) {
+    const q = await quando("Mando il reel a Metricool", `<b>${esc(R.titolo || "Reel")}</b><br>Il video${R.reel.durata ? ` di ${Math.round(R.reel.durata)} secondi` : ""}, con la copertina e la didascalia del post, su Instagram${R.instagram ? ` <b>@${esc(R.instagram)}</b>` : ""}. Lo pubblica Metricool da solo, anche a Mac spento.`, R);
+    if (!q) return;
+    b.disabled = true;
+    try { await segui(await api(base + "/reel/manda", { giorno: q.giorno, ora: q.ora })); } catch (e) { toast(e.message, 9000); }
+    carica();
+  }
+  async function mandaStorie(b) {
+    const S = window.RicavaStorie, nomi = S.elenco();
+    const elenco = `<div class="mc-scelte">${nomi.map(n => { const s = R.storie[n.id], gia = s && ["programmato", "pubblicato"].includes(s.stato);
+      return `<label class="spunta"><input type="checkbox" name="mc-storia" value="${esc(n.id)}" ${gia ? "" : "checked"}><span>${esc(n.nome)}${s ? ` <span class="muto piccolo">(${esc(s.nome.toLowerCase())})</span>` : ""}</span></label>`; }).join("")}</div>
+      <label class="spunta"><input type="checkbox" id="mc-da-solo" checked><span>Le pubblica Metricool da solo <span class="muto piccolo">(senza la spunta ti manda una notifica sul telefono e le pubblichi tu: serve per aggiungere sondaggi o link)</span></span></label>`;
+    const q = await quando("Mando le storie a Metricool", `Ogni storia scelta esce su Instagram${R.instagram ? ` <b>@${esc(R.instagram)}</b>` : ""} come una storia a sé, a un minuto l'una dall'altra a partire dall'ora scelta. Al massimo 6 per volta.`, R, elenco);
+    if (!q) return;
+    const scelte = q.scelte, daSolo = q.daSolo;
+    if (!scelte.length) return toast("Nessuna storia scelta");
+    b.disabled = true;
+    try {
+      await S.salva();
+      const fd = new FormData();
+      for (const id of scelte) { fd.append("id", id); fd.append("storia", new File([await S.jpeg(id)], `storia-${id}.jpg`, { type: "image/jpeg" })); }
+      fd.append("giorno", q.giorno); fd.append("ora", q.ora); fd.append("da_solo", daSolo ? "1" : "0");
+      await segui(await api(base + "/storie/manda", fd));
+    } catch (e) { toast(e.message, 9000); }
+    carica();
+  }
+  box.addEventListener("click", async e => {
+    const b = e.target.closest("[data-mc-r]");
+    if (!b || !R) return;
+    const a = b.dataset.mcR, cosa = b.dataset.cosa;
+    if (a === "reel") return mandaReel(b);
+    if (a === "storie") return mandaStorie(b);
+    if (a === "ferma" && !confirm("Lo fermo su Metricool? Là diventa una bozza e non esce.")) return;
+    if (a === "dimentica" && !confirm("Postilla dimentica l'invio, senza toccare niente su Metricool. Se là è ancora in programma, uscirà lo stesso. Procedo?")) return;
+    b.disabled = true;
+    try { const r = await api(`${base}/altro/${a}`, { cosa }); if (r && r.messaggio) toast(r.messaggio, 4000); } catch (er) { toast(er.message, 8000); }
+    carica();
+  });
+  // lo stato si rilegge quando la pagina cambia qualcosa che conta: video esportato, storie aggiunte o tolte
+  let giro = null;
+  new MutationObserver(() => { clearTimeout(giro); giro = setTimeout(carica, 600); })
+    .observe(document.querySelector("#v-video") || box, { childList: true });
+  const elenco = document.querySelector("#v-st-elenco");
+  if (elenco) new MutationObserver(() => { clearTimeout(giro); giro = setTimeout(carica, 600); }).observe(elenco, { childList: true });
+  carica();
+  api("/api/metricool/controlla", {}).then(r => { if (r && r.cambiati) carica(); }).catch(() => {});
+}
+ricava();
+
 // La parte «Metricool» delle impostazioni della Divulgazione
 function impostazioni() {
   const box = document.getElementById("mc-impostazioni");

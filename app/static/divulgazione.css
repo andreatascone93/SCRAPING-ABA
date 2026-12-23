@@ -609,3 +609,15 @@ details.d-piano-legenda li { margin: 3px 0; }
 .mc-come ul { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; }
 .mc-ritorno { max-width: 620px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .mc-dialogo .mc-ora { margin: 14px 0 4px; max-width: 180px; }
+.mc-ricava { display: flex; align-items: flex-start; gap: 8px 12px; margin: 10px 0 14px; padding: 10px 12px;
+  border: var(--sottile) dashed var(--inchiostro); border-radius: 12px; background: #fff; font-size: 13.5px; }
+.mc-ricava.nascosto { display: none; }
+.mc-ricava .mc-marchio { padding-top: 4px; }
+.mc-ricava-righe { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.mc-ricava-riga { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+.mc-storia { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-right: 12px; }
+.mc-quando { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 4px; max-width: 380px; }
+.mc-scelte { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.mc-dialogo .spunta { font-size: 14px; }
+.mc-quando input[type=date] { width: 100%; padding: 10px 12px; border: var(--spesso) solid var(--inchiostro); border-radius: 11px;
+  background: #fff; color: var(--inchiostro); box-shadow: var(--ombra-piccola); font: inherit; }

@@ -47,6 +47,9 @@ PREDEFINITI = {"authorization_endpoint": "https://app.metricool.com/oauth/author
 PERMESSI = "mcp:read mcp:write"
 VERSIONE_MCP = "2025-06-18"
 ATTESA = 60                      # secondi per ogni chiamata a Metricool
+ATTESA_FILE = 300                # secondi per caricare un file sul sito di passaggio (un reel pesa qualche MB)
+MAX_VIDEO = 95 * 1024 * 1024     # tmpfiles.org, il sito di riserva, si ferma a 100 MB
+MAX_STORIE_INSIEME = 6
 MAX_IMMAGINI = 20                # il limite di Instagram per un carosello
 MAX_JPEG = 8 * 1024 * 1024
 MAX_TESTO = 2200                 # il limite di Instagram per la didascalia
@@ -372,9 +375,13 @@ def _marca() -> dict:
 # Le immagini: un indirizzo pubblico per il tempo che serve a Metricool per copiarle
 # --------------------------------------------------------------------------- #
 
+def _tipo_file(nome: str) -> str:
+    return "video/mp4" if nome.endswith(".mp4") else "image/jpeg"
+
+
 def _litterbox(nome: str, b: bytes) -> str:
-    r = requests.post("https://litterbox.catbox.moe/resources/internals/api.php", timeout=ATTESA,
-                      data={"reqtype": "fileupload", "time": "1h"}, files={"fileToUpload": (nome, b, "image/jpeg")})
+    r = requests.post("https://litterbox.catbox.moe/resources/internals/api.php", timeout=ATTESA_FILE,
+                      data={"reqtype": "fileupload", "time": "1h"}, files={"fileToUpload": (nome, b, _tipo_file(nome))})
     url = (r.text or "").strip()
     if r.status_code != 200 or not url.startswith("https://"):
         raise ValueError(f"{r.status_code} {url[:120]}")
@@ -382,7 +389,7 @@ def _litterbox(nome: str, b: bytes) -> str:
 
 
 def _tmpfiles(nome: str, b: bytes) -> str:
-    r = requests.post("https://tmpfiles.org/api/v1/upload", timeout=ATTESA, files={"file": (nome, b, "image/jpeg")})
+    r = requests.post("https://tmpfiles.org/api/v1/upload", timeout=ATTESA_FILE, files={"file": (nome, b, _tipo_file(nome))})
     url = str(((r.json() or {}).get("data") or {}).get("url") or "")
     if r.status_code != 200 or "tmpfiles.org/" not in url:
         raise ValueError(f"{r.status_code} {url[:120]}")
@@ -392,21 +399,22 @@ def _tmpfiles(nome: str, b: bytes) -> str:
 APPOGGI = (("Litterbox", _litterbox), ("tmpfiles.org", _tmpfiles))
 
 
-def appoggia(immagini: list[bytes], avanzamento=None) -> list[str]:
-    """Mette le slide su un sito di passaggio e dà i loro indirizzi, nell'ordine. Tutte sullo stesso sito."""
+def appoggia(immagini: list[bytes], avanzamento=None, nomi: list[str] | None = None, cosa: str = "la slide") -> list[str]:
+    """Mette i file su un sito di passaggio e dà i loro indirizzi, nell'ordine. Tutti sullo stesso sito."""
     ultimo = None
     for nome_sito, carica in APPOGGI:
         urls = []
         try:
             for i, b in enumerate(immagini, 1):
                 if avanzamento:
-                    avanzamento(0.1 + 0.6 * (i - 1) / len(immagini), f"Carico la slide {i} di {len(immagini)}…")
-                urls.append(carica(f"slide-{i:02d}.jpg", b))
+                    avanzamento(0.1 + 0.6 * (i - 1) / len(immagini),
+                                f"Carico {cosa} {i} di {len(immagini)}…" if len(immagini) > 1 else f"Carico {cosa}…")
+                urls.append(carica(nomi[i - 1] if nomi else f"slide-{i:02d}.jpg", b))
             return urls
         except (requests.RequestException, ValueError) as e:
             ultimo = e
-            registro().warning("Appoggio delle immagini su %s non riuscito: %r", nome_sito, e)
-    raise NonSiPuo("Non riesco a caricare le immagini sul sito di passaggio (serve per darle a Metricool). "
+            registro().warning("Appoggio dei file su %s non riuscito: %r", nome_sito, e)
+    raise NonSiPuo("Non riesco a caricare i file sul sito di passaggio (serve per darli a Metricool). "
                    "Controlla la connessione e riprova tra poco.") from ultimo
 
 
@@ -468,11 +476,17 @@ def _istante(quando: str, marca: dict) -> datetime:
     return datetime.fromisoformat(quando).replace(tzinfo=_fuso(marca))
 
 
-def _info(testo: str, media: list[str], quando: str, marca: dict, bozza: bool = False) -> str:
-    return json.dumps({"autoPublish": True, "descendants": [], "draft": bozza, "firstCommentText": "", "hasNotReadNotes": False,
-                       "media": media, "mediaAltText": [], "providers": [{"network": "instagram"}],
-                       "publicationDate": {"dateTime": quando + ":00", "timezone": marca.get("fuso") or "Europe/Rome"},
-                       "shortener": False, "text": testo, "instagramData": {"type": "POST"}}, ensure_ascii=False)
+def _info(testo: str, media: list[str], quando: str, marca: dict, bozza: bool = False, tipo: str = "POST",
+          copertina: str = "", da_solo: bool = True) -> str:
+    d = {"autoPublish": da_solo, "descendants": [], "draft": bozza, "firstCommentText": "", "hasNotReadNotes": False,
+         "media": media, "mediaAltText": [], "providers": [{"network": "instagram"}],
+         "publicationDate": {"dateTime": quando + ":00", "timezone": marca.get("fuso") or "Europe/Rome"},
+         "shortener": False, "text": testo, "instagramData": {"type": tipo}}
+    if tipo == "REEL":
+        d["instagramData"]["showReelOnFeed"] = True
+        if copertina:
+            d["videoThumbnailUrl"] = copertina
+    return json.dumps(d, ensure_ascii=False)
 
 
 def _trova_dentro(x, chiave: str):
@@ -683,7 +697,7 @@ def dimentica(sid: str, pid: str) -> None:
     _segna(sid, pid, lambda x: x.pop("metricool", None))
 
 
-def serve_fermare(sid: str, pid: str) -> bool:
+def _post_da_fermare(sid: str, pid: str) -> bool:
     try:
         st = stato_post(_post(sid, pid), sid)
     except NonSiPuo:
@@ -691,51 +705,269 @@ def serve_fermare(sid: str, pid: str) -> bool:
     return bool(st) and st["stato"] in ("programmato", "da_aggiornare", "data_diversa", "da_fermare", "errore")
 
 
-def _segna_pubblicato(sid: str, pid: str, remoto: dict) -> None:
+def serve_fermare(sid: str, pid: str) -> bool:
+    """C'è qualcosa di questo post (carosello, reel, storie) ancora in programma su Metricool?"""
+    return _post_da_fermare(sid, pid) or bool(_altri_da_fermare(sid, pid))
+
+
+def _segna_pubblicato(sid: str, pid: str, remoto: dict, cosa: str = "post") -> None:
     pubblico = next((str(x.get("publicUrl") or "") for x in remoto.get("providers") or [] if x.get("publicUrl")), "")
 
     def cambia(p):
-        p["metricool"].update({"pubblicato": True, "pubblico": pubblico})
-        p["metricool"].pop("errore", None)
-        if p.get("stato") == "approvato":
+        sc = _scheda(p, cosa)
+        sc.update({"pubblicato": True, "pubblico": pubblico})
+        sc.pop("errore", None)
+        if cosa == "post" and p.get("stato") == "approvato":
             p["stato"], p["pubblicato_il"] = "pubblicato", dv._ora()
     _segna(sid, pid, cambia)
 
 
 def controlla(forza: bool = False) -> dict:
-    """Chiede a Metricool com'è andata con i post mandati: quelli usciti diventano «Pubblicato» anche in Postilla."""
+    """Chiede a Metricool com'è andata con i post, i reel e le storie mandati: quelli usciti diventano «Pubblicato»
+    anche in Postilla."""
     global _ultimo_controllo
     if not stato()["collegato"] or (not forza and time.time() - _ultimo_controllo < OGNI_QUANTO_CONTROLLO):
         return {"cambiati": 0}
     aperti = []
     for sid in dv._file_con_post():
         for p in (dv.leggi(sid) or {}).get("post") or []:
-            m = p.get("metricool")
-            if isinstance(m, dict) and m.get("uuid") and not m.get("pubblicato") and not m.get("fermato") and m.get("quando"):
-                aperti.append((sid, p["id"], m))
+            for cosa, m in [("post", p.get("metricool"))] + list((p.get(ALTRI) or {}).items()):
+                if isinstance(m, dict) and m.get("uuid") and not m.get("pubblicato") and not m.get("fermato") and m.get("quando"):
+                    aperti.append((sid, p["id"], cosa, m))
     _ultimo_controllo = time.time()
     if not aperti:
         return {"cambiati": 0}
-    giorni = [date.fromisoformat(m["quando"][:10]) for _, _, m in aperti]
+    giorni = [date.fromisoformat(m["quando"][:10]) for *_, m in aperti]
     remoti = {str(x.get("uuid")): x for x in programmati(min(giorni) - timedelta(days=1), max(giorni) + timedelta(days=1))}
     cambiati = 0
     adesso = datetime.now()
-    for sid, pid, m in aperti:
+    for sid, pid, cosa, m in aperti:
         x = remoti.get(m["uuid"])
         if x and _uscito(x):
-            _segna_pubblicato(sid, pid, x)
+            _segna_pubblicato(sid, pid, x, cosa)
             cambiati += 1
         elif x:
             guasto = next((str(pr.get("detailedStatus") or pr.get("status") or "") for pr in x.get("providers") or []
                            if str(pr.get("status") or "").upper() in ("ERROR", "FAILED")), "")
             if guasto != (m.get("errore") or "") or m.get("sparito"):
-                _segna(sid, pid, lambda q, g=guasto: (q["metricool"].update({"errore": g}) if g else q["metricool"].pop("errore", None),
-                                                    q["metricool"].pop("sparito", None)))
+                def cambia(q, g=guasto, c=cosa):
+                    sc = _scheda(q, c)
+                    sc.pop("sparito", None)
+                    if g:
+                        sc["errore"] = g
+                    else:
+                        sc.pop("errore", None)
+                _segna(sid, pid, cambia)
                 cambiati += 1
         elif not m.get("sparito") and datetime.fromisoformat(m["quando"]) > adesso:
-            _segna(sid, pid, lambda q: q["metricool"].update({"sparito": True}))
+            _segna(sid, pid, lambda q, c=cosa: _scheda(q, c).update({"sparito": True}))
             cambiati += 1
     return {"cambiati": cambiati}
+
+
+# --------------------------------------------------------------------------- #
+# Reel e storie ricavati dal post (ricava.py): hanno una data loro, scelta al momento dell'invio
+# --------------------------------------------------------------------------- #
+
+ALTRI = "metricool_altri"        # sul post: {"reel": scheda, "storia:<id>": scheda}
+NOMI_ALTRI = {"programmato": "Su Metricool", "fermo": "Fermo su Metricool", "pubblicato": "Pubblicato da Metricool",
+              "errore": "Metricool non l'ha pubblicato", "sparito": "Non più su Metricool", "superato": "Cambiato dopo l'invio"}
+
+
+def _scheda(p: dict, cosa: str) -> dict:
+    """La scheda di un invio sul post: quella del carosello («post») o di un reel o una storia."""
+    return p["metricool"] if cosa == "post" else p[ALTRI][cosa]
+
+
+def stato_altro(m: dict | None, superato: bool = False) -> dict | None:
+    if not isinstance(m, dict) or not m.get("uuid"):
+        return None
+    k = ("pubblicato" if m.get("pubblicato") else "fermo" if m.get("fermato") else "sparito" if m.get("sparito") else
+         "errore" if m.get("errore") else "superato" if superato else "programmato")
+    return {"stato": k, "nome": NOMI_ALTRI[k], "quando": m.get("quando") or "", "link": m.get("link") or "",
+            "a_parole": _a_parole(m["quando"]) if m.get("quando") else "", "pubblico": m.get("pubblico") or "",
+            "errore": m.get("errore") or "", "da_solo": m.get("da_solo", True)}
+
+
+def stato_altri(sid: str, pid: str) -> dict:
+    """Per la pagina «Reel e storie»: cosa si può mandare e cosa è già stato mandato."""
+    import ricava
+    p = _post(sid, pid)
+    st = stato()
+    altri = p.get(ALTRI) or {}
+    video = ricava.file_video(p)
+    copione = (p.get("reel_video") or {}).get("copione") if video else None
+    m = altri.get("reel")
+    giorno = ""
+    if dv._valido(sid) and isinstance(p.get("giorno"), int):
+        giorno = dv.data_slot(sid, p["giorno"]).isoformat()
+    return {"collegato": st["collegato"], "instagram": st["instagram"], "approvato": p.get("stato") in ("approvato", "pubblicato"),
+            "giorno_post": giorno, "ora_post": p.get("ora") or "", "titolo": p.get("gancio") or "",
+            "reel": {"video": bool(video), "durata": (p.get("reel_video") or {}).get("durata") if video else None,
+                     "vecchio": bool(video) and copione != ricava.impronta(p.get("reel")),
+                     "stato": stato_altro(m, bool(m) and bool(video) and m.get("copione") != copione)},
+            "storie": {x["id"]: stato_altro(altri.get(f"storia:{x['id']}"), bool(altri.get(f"storia:{x['id']}")) and
+                                            altri[f"storia:{x['id']}"].get("impronta") != _impronta_di(x))
+                       for x in p.get("storie") or []}}
+
+
+def _impronta_di(x) -> str:
+    return hashlib.sha1(json.dumps(x, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
+
+
+def _prima_altri(sid: str, pid: str, giorno: str, ora: str) -> tuple[dict, dict, str]:
+    """Le condizioni comuni a reel e storie: collegato, post approvato, giorno e ora nel futuro."""
+    import bozze
+    marca = _marca()
+    p = _post(sid, pid)
+    if p.get("stato") not in ("approvato", "pubblicato"):
+        raise NonSiPuo("Prima approva il post da cui viene: a Metricool va solo quello che hai approvato.")
+    try:
+        g = date.fromisoformat(str(giorno)[:10])
+    except ValueError:
+        raise NonSiPuo("Scegli il giorno.")
+    o = bozze._ora_valida(ora)
+    if not o:
+        raise NonSiPuo("Scegli l'ora di uscita.")
+    q = f"{g.isoformat()}T{o}"
+    if _istante(q, marca) < datetime.now(_fuso(marca)) + timedelta(minutes=MARGINE_MINUTI):
+        raise NonSiPuo("Il giorno e l'ora scelti sono già passati (o quasi).")
+    return marca, p, q
+
+
+def _crea_o_aggiorna(vecchio: dict | None, quando: str, marca: dict, info: str, testo: str) -> tuple[dict, str]:
+    """Programma su Metricool, riscrivendo l'invio di prima se là c'è ancora. Dà il post remoto e il suo indirizzo."""
+    risposta = None
+    if vecchio and vecchio.get("uuid") and not vecchio.get("pubblicato") and vecchio.get("quando"):
+        remoto = _cerca(vecchio["quando"], marca, uuid=vecchio["uuid"])
+        if remoto and not _uscito(remoto):
+            risposta = chiama("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]),
+                                                      "blogId": marca["id"], "info": info})
+    if risposta is None:
+        risposta = chiama("createScheduledPost", {"date": _istante(quando, marca).isoformat(timespec="seconds"),
+                                                  "blogId": marca["id"], "info": info})
+    trovato = _trova_dentro(risposta, "uuid") or {}
+    if not trovato.get("uuid"):                 # la risposta non dice quale post è: lo ritrovo per ora e testo
+        try:
+            trovato = _cerca(quando, marca, testo=testo) or {}
+        except NonSiPuo:
+            trovato = {}
+    if not trovato.get("uuid"):
+        registro().warning("Metricool: invio accettato ma non ritrovato. Risposta: %s", str(risposta)[:400])
+        raise NonSiPuo("Metricool ha accettato l'invio ma non lo ritrovo nel suo calendario: controlla su Metricool prima di rimandarlo.")
+    return trovato, str((_trova_dentro(risposta, "plannerUrl") or {}).get("plannerUrl") or "")
+
+
+def manda_reel(sid: str, pid: str, giorno: str, ora: str, avanzamento=None) -> dict:
+    """Programma su Metricool il reel esportato (il video sta nella cartella Divulgazione del post)."""
+    import ricava
+    av = avanzamento or (lambda *_: None)
+    av(0.03, "Controllo il reel…")
+    marca, p, q = _prima_altri(sid, pid, giorno, ora)
+    video = ricava.file_video(p)
+    if not video:
+        raise NonSiPuo("Prima esporta il video del reel («Esporta il video»).")
+    if video.stat().st_size > MAX_VIDEO:
+        raise NonSiPuo("Il video pesa più di 95 MB: è troppo per mandarlo da qui.")
+    testo = dv.testo_da_copiare(dv.arricchisci(json.loads(json.dumps(p)), sid))
+    if len(testo) > MAX_TESTO:
+        raise NonSiPuo(f"La didascalia con fonte e hashtag è di {len(testo)} caratteri: Instagram ne accetta {MAX_TESTO}. Accorciala.")
+    file, nomi = [video.read_bytes()], ["reel.mp4"]
+    copertina = video.parent / "reel-copertina.jpg"
+    if copertina.is_file() and copertina.read_bytes()[:3] == b"\xff\xd8\xff":
+        file.append(copertina.read_bytes())
+        nomi.append("reel-copertina.jpg")
+    urls = appoggia(file, av, nomi, "il video" if len(file) == 1 else "video e copertina,")
+    av(0.75, "Lo programmo su Metricool…")
+    info = _info(testo, urls[:1], q, marca, tipo="REEL", copertina=urls[1] if len(urls) > 1 else "")
+    remoto, link = _crea_o_aggiorna((p.get(ALTRI) or {}).get("reel"), q, marca, info, testo)
+    scheda = {"uuid": str(remoto["uuid"]), "id": str(remoto.get("id") or ""), "quando": q, "tipo": "REEL", "link": link,
+              "copione": (p.get("reel_video") or {}).get("copione"), "inviato": datetime.now().isoformat(timespec="seconds")}
+    _segna(sid, pid, lambda x: x.setdefault(ALTRI, {}).__setitem__("reel", scheda))
+    registro().info("Metricool: reel di %s/%s programmato per %s", sid, pid, q)
+    return {"messaggio": f"Reel programmato su Instagram per {_a_parole(q)}", "quando": q, "link": link}
+
+
+def manda_storie(sid: str, pid: str, immagini: list[bytes], ids: list[str], giorno: str, ora: str, da_solo: bool = True,
+                 avanzamento=None) -> dict:
+    """Programma su Metricool le storie scelte: una storia di Instagram per immagine, a un minuto l'una dall'altra.
+    Con `da_solo` falso Metricool manda la notifica sul telefono e la storia si pubblica a mano."""
+    av = avanzamento or (lambda *_: None)
+    av(0.03, "Controllo le storie…")
+    marca, p, q = _prima_altri(sid, pid, giorno, ora)
+    storie = {x["id"]: x for x in p.get("storie") or []}
+    if not immagini or len(immagini) != len(ids) or len(ids) > MAX_STORIE_INSIEME or len(set(ids)) != len(ids):
+        raise NonSiPuo(f"Scegli da 1 a {MAX_STORIE_INSIEME} storie.")
+    if any(i not in storie for i in ids):
+        raise NonSiPuo("Una delle storie scelte non c'è più: ricarica la pagina.")
+    for b in immagini:
+        if not b.startswith(b"\xff\xd8\xff") or len(b) > MAX_JPEG:
+            raise NonSiPuo("Immagine non valida")
+    urls = appoggia(immagini, av, [f"storia-{i:02d}.jpg" for i in range(1, len(ids) + 1)], "la storia")
+    base = datetime.fromisoformat(q)
+    fatte = 0
+    for n, (sid_storia, url) in enumerate(zip(ids, urls)):
+        av(0.72 + 0.25 * n / len(ids), f"Programmo la storia {n + 1} di {len(ids)}…")
+        qn = (base + timedelta(minutes=n)).isoformat(timespec="minutes")
+        chiave = f"storia:{sid_storia}"
+        try:
+            remoto, link = _crea_o_aggiorna((_post(sid, pid).get(ALTRI) or {}).get(chiave), qn, marca,
+                                            _info("", [url], qn, marca, tipo="STORY", da_solo=da_solo), "")
+        except NonSiPuo as e:
+            if fatte:
+                raise NonSiPuo(f"Programmate {fatte} storie su {len(ids)}, poi Metricool si è fermato. {e}")
+            raise
+        scheda = {"uuid": str(remoto["uuid"]), "id": str(remoto.get("id") or ""), "quando": qn, "tipo": "STORY", "link": link,
+                  "da_solo": da_solo, "impronta": _impronta_di(storie[sid_storia]), "inviato": datetime.now().isoformat(timespec="seconds")}
+        _segna(sid, pid, lambda x, c=chiave, sc=scheda: x.setdefault(ALTRI, {}).__setitem__(c, sc))
+        fatte += 1
+    registro().info("Metricool: %d storie di %s/%s programmate dalle %s", fatte, sid, pid, q)
+    come = "" if da_solo else " Metricool ti manda la notifica sul telefono per pubblicarle."
+    return {"messaggio": (f"{fatte} storie programmate" if fatte > 1 else "Storia programmata") + f" per {_a_parole(q)}.{come}",
+            "quando": q}
+
+
+def ferma_altro(sid: str, pid: str, cosa: str) -> dict:
+    """Ferma su Metricool un reel o una storia già mandati: là diventano una bozza e non escono."""
+    marca = _marca()
+    m = (_post(sid, pid).get(ALTRI) or {}).get(cosa)
+    if not m or not m.get("uuid") or m.get("fermato") or m.get("pubblicato"):
+        return {"messaggio": "Niente da fermare"}
+    remoto = _cerca(m["quando"], marca, uuid=m["uuid"])
+    if not remoto:
+        _segna(sid, pid, lambda x: _scheda(x, cosa).update({"sparito": True}))
+        return {"messaggio": "Su Metricool non c'era più"}
+    if _uscito(remoto):
+        _segna_pubblicato(sid, pid, remoto, cosa)
+        raise NonSiPuo("Metricool lo ha già pubblicato.")
+    media = [u for u in remoto.get("media") or [] if isinstance(u, str)]
+    chiama("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]), "blogId": marca["id"],
+                                   "info": _info(remoto.get("text") or "", media, m["quando"], marca, bozza=True,
+                                                 tipo=m.get("tipo") or "POST", copertina=str(remoto.get("videoThumbnailUrl") or ""),
+                                                 da_solo=m.get("da_solo", True))})
+    _segna(sid, pid, lambda x: _scheda(x, cosa).update({"fermato": True}))
+    return {"messaggio": "Fermato: su Metricool ora è una bozza e non esce"}
+
+
+def dimentica_altro(sid: str, pid: str, cosa: str) -> None:
+    _segna(sid, pid, lambda x: (x.get(ALTRI) or {}).pop(cosa, None))
+
+
+def _altri_da_fermare(sid: str, pid: str) -> list[str]:
+    try:
+        altri = _post(sid, pid).get(ALTRI) or {}
+    except NonSiPuo:
+        return []
+    return [c for c, m in altri.items() if isinstance(m, dict) and m.get("uuid") and not m.get("fermato")
+            and not m.get("pubblicato") and not m.get("sparito")]
+
+
+def ferma_tutto(sid: str, pid: str) -> None:
+    """Prima che un post lasci il calendario o vada nel cestino: ferma il carosello, il reel e le storie mandati."""
+    if _post_da_fermare(sid, pid):
+        ferma(sid, pid)
+    for cosa in _altri_da_fermare(sid, pid):
+        ferma_altro(sid, pid, cosa)
 
 
 # --------------------------------------------------------------------------- #
@@ -844,6 +1076,49 @@ def crea_router(pagina, lavoro, solo_mac):
         if e and not e["ok"]:
             return errore(NonSiPuo(e["messaggio"]))
         return e or {"ok": True, "messaggio": "Già allineato"}
+
+    @r.get("/api/metricool/{sid}/{pid}/altri")
+    def api_altri(sid: str, pid: str):
+        try:
+            return stato_altri(sid, pid)
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/metricool/{sid}/{pid}/reel/manda")
+    async def api_manda_reel(sid: str, pid: str, request: Request):
+        d = await corpo(request)
+        try:
+            _prima_altri(sid, pid, str(d.get("giorno") or ""), str(d.get("ora") or ""))
+        except NonSiPuo as e:
+            return errore(e)
+        return {"lavoro": lavoro(manda_reel, sid, pid, str(d["giorno"]), str(d["ora"]))}
+
+    @r.post("/api/metricool/{sid}/{pid}/storie/manda")
+    async def api_manda_storie(sid: str, pid: str, request: Request):
+        modulo = await request.form()
+        immagini = [await f.read() for f in modulo.getlist("storia") if hasattr(f, "read")]
+        ids = [str(x) for x in modulo.getlist("id")]
+        giorno, ora = str(modulo.get("giorno") or ""), str(modulo.get("ora") or "")
+        try:
+            _prima_altri(sid, pid, giorno, ora)
+        except NonSiPuo as e:
+            return errore(e)
+        return {"lavoro": lavoro(manda_storie, sid, pid, immagini, ids, giorno, ora, str(modulo.get("da_solo") or "1") != "0")}
+
+    @r.post("/api/metricool/{sid}/{pid}/altro/ferma")
+    async def api_ferma_altro(sid: str, pid: str, request: Request):
+        try:
+            return ferma_altro(sid, pid, str((await corpo(request)).get("cosa") or ""))
+        except NonSiPuo as e:
+            return errore(e)
+
+    @r.post("/api/metricool/{sid}/{pid}/altro/dimentica")
+    async def api_dimentica_altro(sid: str, pid: str, request: Request):
+        try:
+            dimentica_altro(sid, pid, str((await corpo(request)).get("cosa") or ""))
+        except NonSiPuo as e:
+            return errore(e)
+        return {"ok": True}
 
     @r.post("/api/metricool/{sid}/{pid}/dimentica")
     def api_dimentica(sid: str, pid: str):

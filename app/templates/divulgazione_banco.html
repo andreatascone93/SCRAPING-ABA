@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}{{ p.gancio or 'Idea' }} · Banco del post · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=24">
+<link rel="stylesheet" href="/static/divulgazione.css?v=26">
 <div class="pagina divulga banco d-post" data-pid="{{ p.id }}" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
   <div class="intestazione">
     <div class="titoli">
@@ -250,6 +250,6 @@
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
 <script src="/static/carosello.js?v=8"></script>
 <script src="/static/bozze.js?v=4"></script>
-<script src="/static/metricool.js?v=1"></script>
+<script src="/static/metricool.js?v=2"></script>
 <script src="/static/banco.js?v=6"></script>
 {% endblock %}

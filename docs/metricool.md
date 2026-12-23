@@ -40,3 +40,15 @@ Niente parte da solo: ogni invio passa dal tasto e dal riquadro di conferma.
   Metricool con le sue parole.
 
 Prove: `tests/test_metricool.py` (Metricool finto, niente rete).
+
+## Reel e storie
+
+Nella pagina «Reel e storie» di un post (Banco del post → «Ricava reel» / «Ricava storie») c'è una riga «Metricool», visibile quando Metricool è collegato.
+
+- **Reel**: dopo «Esporta il video», «Manda il reel a Metricool» chiede giorno e ora e programma il video come reel di Instagram, con la copertina e la didascalia del post. Lo pubblica Metricool da solo. Se il video viene esportato di nuovo dopo l'invio, la riga lo dice e «Aggiorna su Metricool» sostituisce quello di prima.
+- **Storie**: «Manda le storie a Metricool…» fa scegliere quali storie (al massimo 6 per volta), giorno e ora. Ogni immagine diventa una storia a sé, a un minuto l'una dall'altra. Con la spunta «Le pubblica Metricool da solo» escono senza altro; senza, Metricool manda la notifica sul telefono e si pubblicano a mano (serve per sondaggi, link e adesivi, che Metricool non mette).
+- Reel e storie hanno una data loro, scelta al momento dell'invio: spostare il carosello nel calendario non li sposta. Si mandano solo da un post approvato.
+- «Ferma» li trasforma in bozze su Metricool. Togliere il post dal calendario o cestinarlo ferma anche il suo reel e le sue storie.
+- Ogni reel e ogni storia conta come un post nel tetto dei 20 in programma del piano Free (da verificare sul conto: Metricool non lo dice in modo chiaro per le storie).
+- Mai provato dal vivo: se un profilo Creator pubblica le storie da solo. Se non esce, usare la notifica.
+
