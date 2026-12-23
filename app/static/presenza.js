@@ -551,7 +551,7 @@ function disegnaEsporta() {
   if (v && box.dataset.fatto !== v.quando + v.vecchio) {
     box.dataset.fatto = v.quando + v.vecchio;
     box.innerHTML = `<div><b>Reel pronto</b> · ${durata(v.durata)} · ${virgola((v.peso || 0) / 1e6)} MB${v.vecchio ? ` · <span class="v-avviso">è di un montaggio precedente: va esportato di nuovo</span>` : ""}</div>
-      <div class="v-guarda"><video controls playsinline preload="metadata" src="/api/presente/${pr.id}/reel.mp4?v=${encodeURIComponent(v.quando)}"></video></div>
+      <div class="v-guarda"><video controls playsinline preload="metadata" poster="/api/presente/${pr.id}/reel-copertina.jpg?v=${encodeURIComponent(v.quando)}" src="/api/presente/${pr.id}/reel.mp4?v=${encodeURIComponent(v.quando)}"></video></div>
       <div class="muto piccolo">Nella cartella «${esc(v.cartella)}», con la copertina e la didascalia da incollare.</div>
       <div class="k-tasti">${window.__sulMac !== false ? `<button type="button" class="btn piccolo" data-apri>Mostra nel Finder</button>` : ""}
         <a class="btn piccolo" href="/api/presente/${pr.id}/reel.mp4?scarica=1" download>Scarica il video</a>

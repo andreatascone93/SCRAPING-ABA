@@ -356,6 +356,7 @@ class Pagine(unittest.TestCase):
         self.no(self.c.post(f"/api/presente/{pid}/video/inizia", json={"geometria": [], "fotogrammi": 30}), "Prima va montato")
         self.no(self.c.get(f"/api/presente/{pid}/montato.mp4"), "non è ancora stato montato", 404)
         self.no(self.c.get(f"/api/presente/{pid}/reel.mp4"), "non è ancora stato esportato", 404)
+        self.no(self.c.get(f"/api/presente/{pid}/reel-copertina.jpg"), "non è ancora stato esportato", 404)
         self.no(self.c.post(f"/api/presente/{pid}/apri"), "non è ancora stato esportato")
         self.no(self.c.post("/api/presente/video/nessuna/chiudi", json={}), "non c'è più")
         self.ok(self.c.post("/api/presente/video/nessuna/annulla"))
@@ -553,6 +554,9 @@ class Montaggio(unittest.TestCase):
         r = self.c.get(f"/api/presente/{pid}/reel.mp4")
         self.assertEqual((r.status_code, r.headers["content-type"], len(r.content)), (200, "video/mp4", video["peso"]))
         self.assertIn("attachment", self.c.get(f"/api/presente/{pid}/reel.mp4?scarica=1").headers["content-disposition"])
+        copertina = self.c.get(f"/api/presente/{pid}/reel-copertina.jpg")     # la pagina la mostra finché il video non parte
+        self.assertEqual((copertina.status_code, copertina.headers["content-type"], copertina.content[:3]),
+                         (200, "image/jpeg", b"\xff\xd8\xff"))
         self.ok(self.c.post(f"/api/presente/{pid}/apri"))
         self.assertEqual(self.aperte, [str(reel)])
 
