@@ -262,13 +262,13 @@ class Prove:
         self.page.set_input_files("#f-carica", [str(self.foto[0])])
         self.page.wait_for_function("""() => document.querySelectorAll(".f-foto.usata").length === 1""", timeout=120000)
         self.aspetta_foto()
-        self.page.fill("#f-gancio", "Negativo vuol dire tolto, non cattivo")
+        self.page.fill("#f-gancio", "Tolto, non cattivo: che cosa vuol dire «negativo»")
         self.aspetta_salvato()
         self.page.wait_for_timeout(500)
         s = self.stato()
         r.update(titolo=s["post"]["gancio"], didascalia=(s["post"].get("didascalia") or "")[:120], immagini=self.immagini("singolo"),
                  slide_nella_striscia=self.page.locator("#f-striscia button").count())
-        if s["post"]["gancio"] != "Negativo vuol dire tolto, non cattivo":
+        if s["post"]["gancio"] != "Tolto, non cattivo: che cosa vuol dire «negativo»":
             note.append("il titolo corretto a mano non resta")
         if len(r["immagini"]) != 1:
             note.append("il post singolo non dà una sola immagine")
