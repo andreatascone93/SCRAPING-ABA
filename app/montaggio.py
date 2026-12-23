@@ -43,7 +43,7 @@ RESE = ("carta", "pastello", "inchiostro", "naturale")
 CARTA = (1.0, 0.992, 0.973)                  # #fffdf8
 INCHIOSTRO = (0.090, 0.082, 0.110)           # #17151c
 PASTELLI = {"lilla": "#cdbcff", "menta": "#a6e8c8", "pesca": "#ffc9a6", "limone": "#ffe57f", "cielo": "#a9d4ff",
-            "rosa": "#ffb3c8"}
+            "rosa": "#ffb3c8", "corallo": "#ff9d96"}
 LATO_CUBO = 33
 VERSIONE = 1                 # cambia quando cambia il modo di rendere i pezzi: i pezzi già fatti non valgono più
 

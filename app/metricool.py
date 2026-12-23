@@ -57,7 +57,8 @@ MARGINE_MINUTI = 3               # non si programma un post che dovrebbe uscire 
 OGNI_QUANTO_CONTROLLO = 600      # secondi tra due controlli dei post pubblicati
 # Quello che finisce nelle slide e nella didascalia: se cambia dopo l'invio, il post su Metricool è vecchio.
 CAMPI_IMPRONTA = ("gancio", "sottotitolo", "slide", "in_pratica", "didascalia", "hashtag", "colore", "layout", "numero",
-                  "rubrica", "serie", "chiusura_scura", "simbolo", "simbolo_pratica", "visivo", "tipo", "articolo", "articoli")
+                  "rubrica", "serie", "chiusura_scura", "simbolo", "simbolo_pratica", "visivo", "tipo", "articolo", "articoli",
+                  "disegno", "fondo_pieno")
 NOMI_STATO = {"programmato": "Su Metricool", "da_aggiornare": "Cambiato dopo l'invio", "data_diversa": "Data diversa su Metricool",
               "da_fermare": "Ancora programmato su Metricool", "fermo": "Fermo su Metricool", "pubblicato": "Pubblicato da Metricool",
               "errore": "Metricool non l'ha pubblicato", "sparito": "Non più su Metricool"}
