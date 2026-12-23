@@ -341,6 +341,17 @@ function curve(c, linee, spessore = 5) {
   c.lineWidth = spessore; c.strokeStyle = INK;
   linee.forEach(([x0, y0, xc, yc, x1, y1]) => { c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(xc, yc, x1, y1); c.stroke(); });
 }
+// Una mano col guanto: polsino, pollice e palmo (non un cerchio); «dito» alza l'indice
+function guanto(c, x, y, gradi, tinta, { dito = false, verso = 1 } = {}) {
+  c.save(); c.translate(x, y); c.rotate(gradi * Math.PI / 180); c.scale(verso, 1);
+  const fondo = matita(c, tinta);
+  if (dito) arto(c, [[3, -44], [3, -84]], 13, fondo);
+  sagoma(c, () => c.ellipse(-21, -24, 9, 15, -.7, 0, 7), fondo, 5);
+  sagoma(c, () => { c.moveTo(-18, -6); c.bezierCurveTo(-26, -40, -15, -58, 0, -58); c.bezierCurveTo(15, -58, 26, -40, 18, -6); c.closePath(); }, fondo, 5);
+  if (dito) curve(c, [[-8, -40, -2, -34, 8, -38], [-9, -28, -1, -22, 9, -26]], 3.5);     // le altre dita, piegate
+  sagoma(c, () => tracciatoIn(c, -21, -10, 42, 18, 8), "#fffdf8", 5);
+  c.restore();
+}
 function babboInFuga(c) {
   const rosso = matita(c, "corallo"), bianco = "#fffdf8";
   // il suolo, a onde, e la fretta
@@ -380,7 +391,7 @@ function babboInFuga(c) {
   c.save(); c.translate(532, 330); c.rotate(-.12);
   sagoma(c, () => tracciatoIn(c, -22, -22, 44, 44, 10), COLORI.limone[0], 5);
   c.restore();
-  sagoma(c, () => c.arc(380, 170, 23, 0, 7), matita(c, "menta"), 5);          // il guanto sul sacco
+  guanto(c, 398, 174, -78, "menta");                                          // la mano che stringe il sacco
   // la testa: barba a nuvola, faccia, baffi
   sagoma(c, () => {
     c.moveTo(494, 128); c.bezierCurveTo(476, 176, 500, 236, 548, 236); c.bezierCurveTo(596, 236, 620, 176, 602, 128); c.closePath();
@@ -396,28 +407,25 @@ function babboInFuga(c) {
   sagoma(c, () => c.arc(549, 148, 11, 0, 7), COLORI.corallo[0], 4);            // il naso
   // il cappello, floscio, con la punta che resta indietro
   sagoma(c, () => {
-    c.moveTo(500, 92); c.bezierCurveTo(498, 34, 540, 10, 500, 18); c.bezierCurveTo(456, 26, 432, 52, 436, 84);
-    c.bezierCurveTo(462, 58, 500, 58, 524, 60); c.bezierCurveTo(566, 30, 596, 60, 600, 88); c.closePath();
+    c.moveTo(606, 92); c.bezierCurveTo(608, 44, 574, 16, 532, 18); c.bezierCurveTo(482, 20, 442, 44, 432, 88);
+    c.bezierCurveTo(440, 98, 454, 96, 460, 86); c.bezierCurveTo(470, 68, 484, 64, 494, 72); c.lineTo(492, 96); c.closePath();
   }, rosso, 6);
-  sagoma(c, () => c.arc(434, 92, 19, 0, 7), bianco, 5);
+  sagoma(c, () => c.arc(440, 96, 19, 0, 7), bianco, 5);
   c.save(); c.translate(550, 88); c.rotate(-.05);
   sagoma(c, () => tracciatoIn(c, -60, -16, 120, 32, 16), bianco, 6);
   c.restore();
   // il braccio davanti, col dito sulle labbra
-  arto(c, [[548, 250], [618, 256], [610, 204]], 30, rosso);
-  sagoma(c, () => c.arc(608, 194, 22, 0, 7), matita(c, "menta"), 5);
-  curve(c, [[604, 176, 598, 164, 590, 156]], 10);
+  arto(c, [[548, 252], [622, 264], [610, 222]], 30, rosso);
+  guanto(c, 608, 216, -34, "menta", { dito: true });
   // «shh» e la goccia di sudore
   font(c, 800, 48, F_TIT); c.fillStyle = INK; c.textBaseline = "alphabetic";
   c.save(); c.translate(650, 150); c.rotate(-.12); c.fillText("shh…", 0, 0); c.restore();
   sagoma(c, () => { c.moveTo(630, 60); c.bezierCurveTo(646, 84, 642, 98, 630, 98); c.bezierCurveTo(618, 98, 614, 84, 630, 60); c.closePath(); }, COLORI.cielo[0], 4);
-  // la casa da cui scappa: tetto tondo, finestra accesa, fumo dal camino
-  sagoma(c, () => tracciatoIn(c, 824, 262, 22, 46, 6), bianco, 5);
-  sagoma(c, () => tracciatoIn(c, 762, 312, 100, 136, 14), bianco, 6);
-  sagoma(c, () => { c.moveTo(744, 320); c.quadraticCurveTo(812, 236, 880, 320); c.quadraticCurveTo(812, 304, 744, 320); c.closePath(); }, matita(c, "lilla"), 6);
-  sagoma(c, () => { c.moveTo(790, 392); c.lineTo(790, 364); c.quadraticCurveTo(812, 336, 834, 364); c.lineTo(834, 392); c.closePath(); }, matita(c, "limone"), 5);
-  curve(c, [[812, 350, 812, 370, 812, 392], [790, 372, 812, 372, 834, 372]], 4);
-  curve(c, [[836, 250, 852, 236, 838, 222], [838, 222, 824, 206, 842, 192]], 4);
+  // la casa da cui scappa: una finestra accesa in lontananza
+  sagoma(c, () => c.rect(764, 300, 96, 146), bianco, 6);
+  sagoma(c, () => { c.moveTo(748, 304); c.lineTo(812, 250); c.lineTo(876, 304); c.closePath(); }, matita(c, "lilla"), 6);
+  sagoma(c, () => c.rect(790, 330, 44, 44), matita(c, "limone"), 5);
+  trattini(c, [[812, 330, 812, 374], [790, 352, 834, 352]], 4);
 }
 function tracciatoIn(c, x, y, w, h, r) {
   c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
