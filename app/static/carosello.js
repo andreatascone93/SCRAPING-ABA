@@ -242,7 +242,7 @@ function copertina(c, p, col, tot) {
     const conSimbolo = !!p.simbolo && l !== "grafico";
     const g = adatta(c, p.gancio, { peso: 800, fam: F_TIT, max: l === "margini" ? 104 : 118, min: 62, larg: W - x0 - 90 - (conSimbolo ? 150 : 0),
       alt: l === "grafico" ? 330 : vig ? 340 : 600, interlinea: 1.06 });
-    let y = l === "grafico" ? 220 : 250;
+    let y = l === "grafico" ? 220 : vig ? 205 : 250;       // con la vignetta il titolo sale, per darle più spazio
     if (l === "quadretti") rettMosso(c, x0 - 30, y - 34, W - x0 - 30, g.r.length * g.px * 1.06 + 68, { fondo: "#fff", bordo: 7 });
     evidenzia(c, g, x0, y, 1.06, evid, true);
     if (conSimbolo) icona(c, p.simbolo, W - 160, y + 60, 64);
@@ -335,94 +335,132 @@ function trattini(c, linee, spessore = 5) {
   c.lineWidth = spessore; c.strokeStyle = INK;
   linee.forEach(([x0, y0, x1, y1]) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); });
 }
-// Babbo Natale che se la fila in punta di piedi, col sacco in spalla, guardandosi alle spalle.
-// Tutto a curve: niente spigoli (Andrea, 23/12: «una versione stilizzata meno poligonale»).
+// Una linea curva (o più) a inchiostro
 function curve(c, linee, spessore = 5) {
   c.lineWidth = spessore; c.strokeStyle = INK;
   linee.forEach(([x0, y0, xc, yc, x1, y1]) => { c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(xc, yc, x1, y1); c.stroke(); });
 }
-// Una mano col guanto: polsino, pollice e palmo (non un cerchio); «dito» alza l'indice
-function guanto(c, x, y, gradi, tinta, { dito = false, verso = 1 } = {}) {
-  c.save(); c.translate(x, y); c.rotate(gradi * Math.PI / 180); c.scale(verso, 1);
-  const fondo = matita(c, tinta);
-  if (dito) arto(c, [[3, -44], [3, -84]], 13, fondo);
-  sagoma(c, () => c.ellipse(-21, -24, 9, 15, -.7, 0, 7), fondo, 5);
-  sagoma(c, () => { c.moveTo(-18, -6); c.bezierCurveTo(-26, -40, -15, -58, 0, -58); c.bezierCurveTo(15, -58, 26, -40, 18, -6); c.closePath(); }, fondo, 5);
-  if (dito) curve(c, [[-8, -40, -2, -34, 8, -38], [-9, -28, -1, -22, 9, -26]], 3.5);     // le altre dita, piegate
-  sagoma(c, () => tracciatoIn(c, -21, -10, 42, 18, 8), "#fffdf8", 5);
-  c.restore();
+// Un tracciato costruito dentro uno spostamento e una rotazione, ma dipinto fuori: così il tratteggio ha sempre
+// la stessa direzione e il contorno lo stesso spessore, comunque sia girato il pezzo.
+const posa = (c, x, y, rad, f, k = 1) => () => { c.save(); c.translate(x, y); c.rotate(rad); c.scale(k, k); f(); c.restore(); };
+// Più forme fuse in una sagoma sola (un guanto col suo dito, un fumetto con la sua coda): prima tutti i contorni,
+// poi tutti i riempimenti, così dentro non restano segni.
+function unione(c, forme, fondo, spessore = 5) {
+  c.lineWidth = spessore * 2; c.strokeStyle = INK;
+  forme.forEach(f => { c.beginPath(); f(); c.stroke(); });
+  c.fillStyle = fondo;
+  forme.forEach(f => { c.beginPath(); f(); c.fill(); });
 }
+// Uno stivale visto di lato, col risvolto di pelliccia: la caviglia è in (x, y), la punta guarda a destra
+function stivale(c, x, y, gradi, k = 1) {
+  const a = gradi * Math.PI / 180;
+  sagoma(c, posa(c, x, y, a, () => {
+    c.moveTo(-17, -12); c.lineTo(17, -12); c.lineTo(18, 10); c.bezierCurveTo(36, 10, 60, 16, 62, 32);
+    c.bezierCurveTo(63, 41, 58, 44, 50, 44); c.lineTo(-15, 44); c.bezierCurveTo(-21, 44, -23, 40, -22, 34); c.closePath();
+  }, k), INK, 5);
+  sagoma(c, posa(c, x, y, a, () => tracciatoIn(c, -23, -24, 46, 19, 9), k), "#fffdf8", 5);
+}
+// Una mano col guanto: palmo, pollice e polsino in una sagoma sola; «dito» alza l'indice.
+// Il polso è in (x, y) e la mano punta in su; «lato» dice da che parte sta il pollice.
+function guanto(c, x, y, gradi, tinta, { dito = false, lato = 1 } = {}) {
+  const dentro = f => posa(c, x, y, gradi * Math.PI / 180, f);
+  const forme = [dentro(() => tracciatoIn(c, -20, -46, 40, 44, 18)), dentro(() => c.ellipse(20 * lato, -20, 9, 14, .35 * lato, 0, 7))];
+  if (dito) forme.push(dentro(() => tracciatoIn(c, -9 - 7 * lato, -92, 17, 62, 8.5)));
+  unione(c, forme, matita(c, tinta), 5);
+  sagoma(c, dentro(() => tracciatoIn(c, -22, -8, 44, 18, 9)), "#fffdf8", 5);
+}
+// Babbo Natale che se la fila in punta di piedi: di profilo, ricurvo, il sacco dei regali in spalla, la casa
+// alle spalle e l'indice sul naso («shh» in un fumetto). Rifatto il 23/12 su indicazioni di Andrea: mani e
+// stivali veri, il sacco che sia un sacco (legato in cima, con gli angoli in fondo) e non una palla.
 function babboInFuga(c) {
-  const rosso = matita(c, "corallo"), bianco = "#fffdf8";
+  const rosso = matita(c, "corallo"), juta = matita(c, "pesca"), bianco = "#fffdf8";
   // il suolo, a onde
   c.setLineDash([16, 16]); c.lineWidth = 5; c.strokeStyle = INK;
-  c.beginPath(); c.moveTo(30, 448);
-  for (let x = 30; x < 870; x += 120) c.quadraticCurveTo(x + 30, 440, x + 60, 448), c.quadraticCurveTo(x + 90, 456, x + 120, 448);
+  c.beginPath(); c.moveTo(30, 450);
+  for (let x = 30; x < 870; x += 120) c.quadraticCurveTo(x + 30, 443, x + 60, 450), c.quadraticCurveTo(x + 90, 457, x + 120, 450);
   c.stroke(); c.setLineDash([]);
   // la casa che si lascia alle spalle: una finestra accesa
-  sagoma(c, () => c.rect(56, 300, 96, 146), bianco, 6);
-  sagoma(c, () => { c.moveTo(40, 304); c.lineTo(104, 250); c.lineTo(168, 304); c.closePath(); }, matita(c, "lilla"), 6);
-  sagoma(c, () => c.rect(82, 330, 44, 44), matita(c, "limone"), 5);
-  trattini(c, [[104, 330, 104, 374], [82, 352, 126, 352]], 4);
-  // la fretta, e il regalo perso per strada
-  curve(c, [[196, 250, 232, 240, 270, 250], [184, 304, 226, 292, 272, 304], [206, 356, 240, 346, 276, 356]], 6);
-  pacchetto(c, 262, 408, 58, -24, "lilla");
-  // il sacco in spalla, con i regali che spuntano in cima
-  pacchetto(c, 352, 104, 78, -14, "menta");
-  pacchetto(c, 436, 96, 70, 12, "cielo", "rosa");
-  sagoma(c, () => {
-    c.moveTo(486, 156); c.bezierCurveTo(430, 84, 296, 100, 288, 206); c.bezierCurveTo(280, 300, 366, 336, 440, 312);
-    c.bezierCurveTo(508, 290, 524, 212, 486, 156); c.closePath();
-  }, matita(c, "pesca"), 7);
-  curve(c, [[344, 176, 334, 214, 350, 250], [404, 160, 398, 188, 410, 214], [432, 252, 420, 276, 396, 286]], 4);
-  // le gambe: quella dietro in punta di piedi, quella davanti alzata
-  arto(c, [[486, 378], [474, 410], [440, 426]], 32, rosso);
-  arto(c, [[548, 380], [608, 382], [618, 420]], 32, rosso);
-  sagoma(c, () => { c.moveTo(452, 416); c.bezierCurveTo(452, 446, 404, 454, 388, 442); c.bezierCurveTo(384, 426, 416, 410, 452, 416); c.closePath(); }, INK, 0);
-  sagoma(c, () => { c.moveTo(602, 410); c.bezierCurveTo(604, 442, 652, 450, 668, 436); c.bezierCurveTo(672, 420, 638, 404, 602, 410); c.closePath(); }, INK, 0);
-  curve(c, [[364, 438, 356, 448, 364, 460], [348, 432, 338, 446, 348, 462]], 4);
-  // il corpo a pera, piegato in avanti, con la cintura
-  c.save(); c.translate(522, 296); c.rotate(.36);
-  const corpo = () => {
-    c.moveTo(-58, -70); c.bezierCurveTo(-68, -140, 66, -140, 80, -66); c.bezierCurveTo(104, 12, 96, 96, 12, 100);
-    c.bezierCurveTo(-76, 104, -90, 12, -58, -70); c.closePath();
+  sagoma(c, () => c.rect(52, 302, 96, 146), bianco, 6);
+  sagoma(c, () => { c.moveTo(36, 306); c.lineTo(100, 252); c.lineTo(164, 306); c.closePath(); }, matita(c, "lilla"), 6);
+  sagoma(c, () => c.rect(78, 332, 44, 44), matita(c, "limone"), 5);
+  trattini(c, [[100, 332, 100, 376], [78, 354, 122, 354]], 4);
+  // il regalo perso per strada
+  pacchetto(c, 246, 416, 54, -20, "lilla");
+
+  // le gambe: quella dietro in punta di piedi, quella davanti alzata nel passo felpato
+  arto(c, [[532, 300], [506, 352], [500, 382]], 32, rosso);
+  stivale(c, 498, 390, 34, .85);
+  arto(c, [[588, 316], [662, 330], [664, 370]], 32, rosso);
+  stivale(c, 664, 380, 18, .85);
+
+  c.save(); c.translate(0, -24);          // dal busto in su: più in alto, per lasciare spazio alle gambe
+  // il sacco: i regali che spuntano, la bocca arricciata sopra il legaccio, il corpo con gli angoli in fondo
+  const nelSacco = f => posa(c, 424, 216, .22, f);
+  pacchetto(c, 430, 72, 58, 2, "menta");
+  pacchetto(c, 484, 80, 52, 22, "cielo", "rosa");
+  sagoma(c, nelSacco(() => {
+    c.moveTo(-38, -84); c.bezierCurveTo(-46, -100, -60, -116, -62, -132); c.bezierCurveTo(-46, -124, -38, -138, -24, -129);
+    c.bezierCurveTo(-14, -140, -4, -127, 6, -135); c.bezierCurveTo(18, -142, 26, -127, 38, -133);
+    c.bezierCurveTo(46, -138, 56, -129, 62, -132); c.bezierCurveTo(60, -116, 46, -100, 38, -84); c.closePath();
+  }), juta, 6);
+  sagoma(c, nelSacco(() => {
+    c.moveTo(-38, -86); c.bezierCurveTo(-62, -58, -94, -22, -96, 36); c.bezierCurveTo(-97, 70, -106, 100, -104, 128);
+    c.bezierCurveTo(-84, 120, -60, 132, -30, 129); c.bezierCurveTo(0, 126, 30, 135, 60, 129);
+    c.bezierCurveTo(80, 124, 92, 122, 104, 128); c.bezierCurveTo(106, 100, 97, 70, 96, 36);
+    c.bezierCurveTo(94, -22, 62, -58, 38, -86); c.closePath();
+  }), juta, 7);
+  c.beginPath(); nelSacco(() => { c.moveTo(-40, -86); c.quadraticCurveTo(0, -76, 40, -86); })();
+  c.lineWidth = 15; c.strokeStyle = INK; c.stroke(); c.lineWidth = 6; c.strokeStyle = COLORI.limone[0]; c.stroke();
+  c.beginPath(); nelSacco(() => {
+    c.moveTo(-20, -66); c.quadraticCurveTo(-30, -44, -26, -22); c.moveTo(2, -64); c.quadraticCurveTo(0, -44, 6, -28);
+    c.moveTo(24, -66); c.quadraticCurveTo(36, -50, 38, -32); c.moveTo(-84, 96); c.quadraticCurveTo(-70, 104, -62, 118);
+  })(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke();
+  sagoma(c, posa(c, 372, 250, .34, () => tracciatoIn(c, -22, -19, 44, 38, 7)), matita(c, "limone"), 4);
+  c.beginPath(); posa(c, 372, 250, .34, () => { [[-22, -8, -30, -8], [-22, 8, -30, 8], [22, -8, 30, -8], [22, 8, 30, 8], [-8, -19, -8, -27], [8, 19, 8, 27]].forEach(([x0, y0, x1, y1]) => { c.moveTo(x0, y0); c.lineTo(x1, y1); }); })();
+  c.lineWidth = 3.5; c.stroke();
+
+  // il cappotto, piegato in avanti, con la cintura e l'orlo di pelliccia
+  const cappotto = () => {
+    c.moveTo(592, 196); c.bezierCurveTo(530, 204, 476, 256, 474, 312); c.lineTo(630, 364);
+    c.bezierCurveTo(678, 332, 682, 262, 646, 218); c.bezierCurveTo(632, 204, 612, 196, 592, 196); c.closePath();
   };
-  sagoma(c, corpo, rosso, 7);
-  c.save(); c.beginPath(); corpo(); c.clip();
-  c.beginPath(); c.moveTo(-110, 38); c.quadraticCurveTo(0, 66, 116, 22); c.lineWidth = 30; c.strokeStyle = INK; c.stroke();
+  sagoma(c, cappotto, rosso, 7);
+  c.save(); c.beginPath(); cappotto(); c.clip();
+  c.beginPath(); c.moveTo(452, 251); c.lineTo(694, 333); c.lineWidth = 24; c.strokeStyle = INK; c.stroke();
   c.restore();
-  c.save(); c.translate(34, 44); c.rotate(-.16);
-  sagoma(c, () => tracciatoIn(c, -22, -22, 44, 44, 10), COLORI.limone[0], 5);
-  c.restore();
-  c.restore();
-  // il braccio che tiene il sacco sulla spalla
-  arto(c, [[540, 236], [512, 196], [484, 176]], 30, rosso);
-  guanto(c, 492, 180, -70, "menta");
-  // la testa di profilo, protesa in avanti: barba, faccia, naso, baffo
+  sagoma(c, posa(c, 636, 314, .33, () => tracciatoIn(c, -17, -19, 34, 38, 8)), COLORI.limone[0], 5);
+  sagoma(c, posa(c, 552, 338, .322, () => tracciatoIn(c, -84, -16, 168, 32, 16)), bianco, 6);
+  // la corda del sacco, che passa sopra la spalla
+  c.beginPath(); c.moveTo(482, 138); c.quadraticCurveTo(566, 126, 616, 192);
+  c.lineWidth = 13; c.strokeStyle = INK; c.stroke(); c.lineWidth = 5; c.strokeStyle = COLORI.limone[0]; c.stroke();
+  // il braccio, che sale verso il viso
+  arto(c, [[604, 242], [700, 318], [737, 246]], 29, rosso);
+  // la testa di profilo, protesa in avanti: faccia, barba, baffo, naso, occhio
+  c.save(); c.translate(6, -6);
+  sagoma(c, () => c.arc(648, 146, 52, 0, 7), COLORI.pesca[1], 6);
   sagoma(c, () => {
-    c.moveTo(580, 206); c.bezierCurveTo(566, 262, 606, 300, 648, 284); c.bezierCurveTo(680, 270, 676, 226, 664, 204); c.closePath();
+    c.moveTo(598, 136); c.bezierCurveTo(588, 184, 606, 230, 650, 232); c.bezierCurveTo(690, 234, 714, 210, 706, 176);
+    c.bezierCurveTo(690, 184, 668, 182, 652, 174); c.bezierCurveTo(630, 166, 612, 152, 598, 136); c.closePath();
   }, bianco, 6);
-  sagoma(c, () => c.arc(618, 190, 48, 0, 7), COLORI.pesca[1], 6);
-  sagoma(c, () => c.arc(668, 192, 13, 0, 7), COLORI.corallo[0], 5);
-  sagoma(c, () => c.ellipse(636, 174, 11, 14, 0, 0, 7), "#fff", 4);
-  c.fillStyle = INK; c.beginPath(); c.arc(641, 175, 5.5, 0, 7); c.fill();
-  curve(c, [[622, 152, 636, 144, 650, 154]], 5);
-  sagoma(c, () => c.ellipse(646, 220, 30, 15, .3, 0, 7), bianco, 5);
+  sagoma(c, () => c.ellipse(680, 180, 27, 12, .22, 0, 7), bianco, 5);
+  sagoma(c, () => c.arc(704, 160, 13, 0, 7), COLORI.corallo[0], 5);
+  sagoma(c, () => c.ellipse(676, 134, 9, 11, 0, 0, 7), "#fff", 4);
+  c.fillStyle = INK; c.beginPath(); c.arc(680, 135, 5, 0, 7); c.fill();
   // il cappello, con la punta che ricade dietro
   sagoma(c, () => {
-    c.moveTo(672, 152); c.bezierCurveTo(674, 104, 640, 78, 598, 80); c.bezierCurveTo(548, 82, 512, 106, 504, 150);
-    c.bezierCurveTo(512, 160, 526, 158, 532, 148); c.bezierCurveTo(540, 130, 554, 126, 562, 134); c.lineTo(560, 158); c.closePath();
+    c.moveTo(702, 108); c.bezierCurveTo(704, 60, 670, 34, 628, 36); c.bezierCurveTo(578, 38, 542, 62, 534, 106);
+    c.bezierCurveTo(542, 116, 556, 114, 562, 104); c.bezierCurveTo(570, 86, 584, 82, 592, 90); c.lineTo(590, 114); c.closePath();
   }, rosso, 6);
-  sagoma(c, () => c.arc(512, 158, 19, 0, 7), bianco, 5);
-  c.save(); c.translate(618, 150); c.rotate(.02);
-  sagoma(c, () => tracciatoIn(c, -60, -16, 120, 32, 16), bianco, 6);
+  sagoma(c, () => c.arc(542, 114, 19, 0, 7), bianco, 5);
+  sagoma(c, posa(c, 648, 106, .02, () => tracciatoIn(c, -62, -16, 124, 32, 16)), bianco, 6);
   c.restore();
-  // il braccio davanti: l'indice sul naso, «shh»
-  arto(c, [[560, 262], [650, 322], [690, 262]], 30, rosso);
-  guanto(c, 690, 262, -8, "menta", { dito: true, verso: -1 });
-  font(c, 800, 48, F_TIT); c.fillStyle = INK; c.textBaseline = "alphabetic";
-  c.save(); c.translate(724, 170); c.rotate(-.12); c.fillText("shh…", 0, 0); c.restore();
-  sagoma(c, () => { c.moveTo(700, 84); c.bezierCurveTo(716, 108, 712, 122, 700, 122); c.bezierCurveTo(688, 122, 684, 108, 700, 84); c.closePath(); }, COLORI.cielo[0], 4);
+  // l'indice sul naso
+  guanto(c, 737, 242, -3, "menta", { dito: true, lato: 1 });
+  // «shh», in un fumetto
+  unione(c, [() => c.ellipse(812, 84, 72, 42, 0, 0, 7), () => { c.moveTo(772, 108); c.lineTo(756, 150); c.lineTo(802, 120); c.closePath(); }], bianco, 5);
+  font(c, 800, 42, F_TIT); c.fillStyle = INK; c.textBaseline = "alphabetic"; c.textAlign = "center";
+  c.fillText("shh…", 812, 98); c.textAlign = "left";
+  c.restore();
 }
 function tracciatoIn(c, x, y, w, h, r) {
   c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
