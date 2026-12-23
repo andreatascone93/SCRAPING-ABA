@@ -303,16 +303,27 @@ class BarraVera(unittest.TestCase):
             return n
 
         self.assertEqual(hf_thread_map(pezzo, [100] * 6, desc="Fetching 6 files", max_workers=3, tqdm_class=Barra), [100] * 6)
+        mille = 1000 / 1e9                                   # un «modello» da mille byte, in GB
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(trascrizione._a_che_punto(barre, Path(tmp), 1.6), (600.0, 1000.0))
+            self.assertEqual(trascrizione._a_che_punto(barre, Path(tmp), mille), (600.0, 1000.0))
             scritti.update(1000)
             xet._set_aggregate_rate_postfix(scritti)
             xet._finish_transfer_bar(arrivati)
             arrivati.set_description_str("Download complete")
             scritti.set_description("Reconstruction complete")
-            self.assertEqual(trascrizione._a_che_punto(barre, Path(tmp), 1.6), (1000.0, 1000.0))
+            self.assertEqual(trascrizione._a_che_punto(barre, Path(tmp), mille), (1000.0, 1000.0))
             self.assertEqual(trascrizione._a_che_punto([], Path(tmp), 1.6), (0.0, 1.6e9))
         self.assertEqual(len(barre), 2)                      # quella dei file non conta i byte
+
+    def test_il_totale_ancora_incompleto_non_fa_saltare_la_barra_in_fondo(self):
+        """La libreria aggiunge i file al totale man mano che li scopre. Con i file piccoli già arrivati e il modello
+        non ancora contato il conto non deve dire «quasi finito»: vale il peso che si conosce."""
+        from types import SimpleNamespace as Finta
+        piccoli = [Finta(n=3_500_000, total=3_500_000, scritti=False), Finta(n=3_500_000, total=3_500_000, scritti=True)]
+        tutto = [Finta(n=400_000_000, total=1_618_000_000, scritti=False), Finta(n=0, total=1_618_000_000, scritti=True)]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(trascrizione._a_che_punto(piccoli, Path(tmp), 1.6), (3_500_000.0, 1.6e9))
+            self.assertEqual(trascrizione._a_che_punto(tutto, Path(tmp), 1.6), (400_000_000.0, 1_618_000_000.0))
 
 
 @unittest.skipIf(td.TestClient is None, "serve httpx")

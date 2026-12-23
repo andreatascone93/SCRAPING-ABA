@@ -109,8 +109,12 @@ def _barra_che_conta(barre: list):
 
 
 def _a_che_punto(barre: list, cartella: Path, peso: float) -> tuple[float, float]:
-    """Byte fatti e byte attesi: il più avanti tra quelli arrivati, quelli scritti e il peso della cartella."""
-    atteso = max((float(b.total or 0) for b in barre if b.scritti), default=0) or peso * 1e9
+    """Byte fatti e byte attesi: il più avanti tra quelli arrivati, quelli scritti e il peso della cartella.
+    Il totale della libreria cresce man mano che scopre i file (prima i piccoli, poi il modello): finché è lontano
+    dal peso che si conosce vale quello, altrimenti la barra salterebbe in fondo per poi tornare indietro."""
+    noto = peso * 1e9
+    totale = max((float(b.total or 0) for b in barre if b.scritti), default=0)
+    atteso = totale if totale >= .9 * noto else noto
     fatto = max([float(b.n or 0) for b in barre] + [float(_peso_cartella(cartella))])
     return min(fatto, atteso), atteso
 
