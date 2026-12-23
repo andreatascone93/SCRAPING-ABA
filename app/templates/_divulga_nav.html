@@ -1,8 +1,16 @@
-{# Le schede della Divulgazione (20/12/2026): calendario, bozze, nuovo contenuto, con te presente (22/12), impostazioni #}
+{# Le schede della Divulgazione (20/12/2026): calendario, bozze, nuovo contenuto, con te presente (22/12), reel (23/12), impostazioni #}
+{# Con sei schede, quando la riga è stretta (iPad) restano le sole parole; più stretta ancora, meno margine. La regola sta
+   qui con le schede, così vale in tutte le pagine che le includono senza toccare i loro fogli di stile. #}
+<style>
+.dv-schede { container-type: inline-size; }
+@container (max-width: 930px) { .dv-schede a > .ico { display: none; } }
+@container (max-width: 790px) { .dv-schede a { padding-left: 10px; padding-right: 10px; } }
+</style>
 <nav class="dv-schede" aria-label="Divulgazione">
   <a href="/divulgazione" class="{{ 'acceso' if scheda == 'calendario' }}">{{ icon('calendario') }}Calendario</a>
   <a href="/divulgazione/bozze" class="{{ 'acceso' if scheda == 'bozze' }}">{{ icon('cartella') }}Bozze{% if n_bozze %} <span class="dv-conta">{{ n_bozze }}</span>{% endif %}</a>
   <a href="/divulgazione/nuovo" class="{{ 'acceso' if scheda == 'nuovo' }}">{{ icon('piu') }}Nuovo contenuto</a>
   <a href="/divulgazione/presente" class="{{ 'acceso' if scheda == 'presente' }}">{{ icon('volto') }}Con te presente</a>
+  <a href="/divulgazione/reel" class="{{ 'acceso' if scheda == 'reel' }}">{{ icon('play') }}Reel</a>
   <a href="/divulgazione/impostazioni" class="{{ 'acceso' if scheda == 'impostazioni' }}">{{ icon('ingranaggio') }}Stile e impostazioni</a>
 </nav>

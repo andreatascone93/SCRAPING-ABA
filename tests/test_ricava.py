@@ -689,5 +689,195 @@ class Pagina(unittest.TestCase):
         self.assertEqual(ricava.ESPORTAZIONI, {})
 
 
+class Raccolta(unittest.TestCase):
+    """La pagina «Reel» (/divulgazione/reel): tutti i reel in un posto solo, quelli dei post e quelli con te presente."""
+    aspetta, prepara = td.Divulgazione.aspetta, td.Divulgazione.prepara
+    setUp, tearDown, ok, copione = Pagina.setUp, Pagina.tearDown, Pagina.ok, Pagina.copione
+
+    def salva_reel(self, pid, n=3, sid=None, **altro):
+        return self.ok(self.c.post(f"/api/ricava/{sid or self.sid}/{pid}/reel/salva", json={"reel": self.copione(n, **altro)}))["reel"]
+
+    def video_finto(self, pid, il="2099-01-01T00:00:00"):
+        """Un video «già esportato» senza passare da ffmpeg: il file nella cartella del post e la sua scheda sul post."""
+        dest = ricava.cartella_post(self.sid, pid)
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "reel.mp4").write_bytes(b"\0" * 2000)
+        with dv._blocco:
+            s = dv.leggi(self.sid)
+            p = dv._trova(s, pid)
+            p["reel_video"] = {"file": "reel.mp4", "il": il, "durata": 38.3, "peso": 2000, "copione": ricava.impronta(p.get("reel")),
+                               "cartella": str(dest), "suoni": True}
+            dv._scrivi(s)
+        return dest
+
+    def pagina(self):
+        r = self.c.get("/divulgazione/reel")
+        self.assertEqual(r.status_code, 200, r.text[:300])
+        return r.text
+
+    def test_senza_reel_la_pagina_dice_da_dove_nascono(self):
+        self.assertEqual(ricava.raccolta(), [])                     # i tre post della settimana non hanno ancora un reel
+        testo = self.pagina()
+        for pezzo in ("Ancora nessun reel", "Ricava reel", 'href="/divulgazione/bozze"', 'href="/divulgazione/presente"',
+                      '<a href="/divulgazione/reel" class="acceso">'):
+            self.assertTrue(pezzo in testo, pezzo)
+        self.assertNotIn('id="rc-griglia"', testo)
+        # la scheda «Reel» sta in tutte le pagine di Divulgazione, e si accende solo nella sua
+        for indirizzo in ("/divulgazione", "/divulgazione/bozze", "/divulgazione/nuovo", "/divulgazione/presente", "/divulgazione/impostazioni"):
+            altra = self.c.get(indirizzo).text
+            self.assertIn('<a href="/divulgazione/reel" class="">', altra, indirizzo)
+
+    def test_i_reel_dei_post_con_e_senza_video(self):
+        uno, due, tre = [p["id"] for p in dv.leggi(self.sid)["post"]]
+        self.salva_reel(uno, 4)
+        self.salva_reel(due, 3)
+        self.ok(self.c.post(f"/api/ricava/{self.sid}/{uno}/storie/salva", json={"storie": [{"formato": "nuovo", "testo": "Uno"}]}))
+        self.ok(self.c.post(f"/api/ricava/{self.sid}/{tre}/storie/salva", json={"storie": [{"formato": "nuovo", "testo": "Solo storie"}]}))
+        dest = self.video_finto(due)
+        voci = ricava.raccolta()
+        self.assertEqual([x["pid"] for x in voci], [due, uno])       # il più recente prima; un post con le sole storie non è un reel
+        a, b = voci
+        self.assertEqual((a["tipo"], a["sid"], a["dove"]), ("post", self.sid, f"Settimana {dv.etichetta_settimana(self.sid)}"))
+        self.assertEqual(a["video"], {"il": "2099-01-01T00:00:00", "durata": 38.3, "peso": 2000, "suoni": True, "superato": False})
+        self.assertEqual((a["guarda"], a["link"]), (f"/api/ricava/{self.sid}/{due}/reel/video", f"/divulgazione/post/{self.sid}/{due}/reel"))
+        self.assertEqual((b["video"], b["guarda"], b["storie"], tipi(b["reel"])), (None, "", 1, ["apertura", "testo", "testo", "chiusura"]))
+        sul_post = dv._trova(dv.leggi(self.sid), uno)
+        self.assertEqual((b["titolo"], b["colore"], b["testata"]), (sul_post["gancio"], sul_post["colore"], ricava.testata(sul_post)))
+        self.assertEqual({"scrittura", "pagina", "suoni"} - set(b["reel"]), set())     # al motore serve anche come si scrive e se suona
+        self.assertNotIn(str(dv.cartella_immagini()), json.dumps(voci))               # dove stanno i file sul disco al browser non serve
+        testo = self.pagina()
+        self.assertEqual(testo.count('class="rc-voce"'), 2)
+        for pezzo in ("Video pronto", "Da esportare", "Con il video <span>1</span>", "Ancora senza video <span>1</span>", 'data-video="1"',
+                      'data-video="0"', "4 scene · 1 storia", f'href="/divulgazione/post/{self.sid}/{uno}/reel"', "window.RACCOLTA = ",
+                      "/static/raccolta.js?v=", "/static/verticale.js?v=", "/static/suoni.js?v=", "tasto-01.wav"):
+            self.assertTrue(pezzo in testo, pezzo)
+        self.assertNotIn("Video da rifare", testo)
+        # il copione corretto dopo l'esportazione: il video c'è ancora, ma è di prima
+        reel = dv._trova(dv.leggi(self.sid), due)["reel"]
+        reel["scene"][0]["titolo"] = "Cambiata dopo l'esportazione?"
+        self.ok(self.c.post(f"/api/ricava/{self.sid}/{due}/reel/salva", json={"reel": reel}))
+        self.assertTrue(ricava.raccolta()[0]["video"]["superato"])
+        self.assertIn("Video da rifare", self.pagina())
+        # tolto il copione resta il video: si guarda ancora, con la sua prima immagine al posto della copertina disegnata
+        self.ok(self.c.post(f"/api/ricava/{self.sid}/{due}/reel/togli"))
+        a = ricava.raccolta()[0]
+        self.assertEqual((a["pid"], a["reel"], a["video"]["superato"]), (due, None, True))
+        self.assertIn(f'<video src="/api/ricava/{self.sid}/{due}/reel/video#t=0.1"', self.pagina())
+        # tolto a mano anche il file, di quel reel non resta niente da mostrare
+        (dest / "reel.mp4").unlink()
+        self.assertEqual([(x["pid"], x["video"]) for x in ricava.raccolta()], [(uno, None)])
+
+    def test_bozze_e_post_senza_testo(self):
+        import bozze
+        tutte = bozze.bozze()["post"]
+        self.assertEqual(tutte, [])
+        uno = dv.leggi(self.sid)["post"][0]["id"]
+        self.salva_reel(uno)
+        self.ok(self.c.post("/api/bozze/sposta", json={"settimana": self.sid, "post": uno}))
+        voci = ricava.raccolta()
+        self.assertEqual([(x["sid"], x["dove"]) for x in voci], [(dv.BOZZE, "Bozze")])
+        self.assertIn(f'href="/divulgazione/post/bozze/{voci[0]["pid"]}/reel"', self.pagina())
+        # un post rimasto senza testo non si può più riaprire nella pagina del reel: qui non compare
+        with dv._blocco:
+            s = dv.leggi(dv.BOZZE)
+            s["post"][0].update(gancio="", slide=[])
+            dv._scrivi(s)
+        self.assertEqual(ricava.raccolta(), [])
+
+    def test_i_reel_con_te_presente(self):
+        import presenza
+        pid = self.ok(self.c.post("/api/presente/crea", json={"tipo": "reel", "scrivi": False,
+                                                              "origine": {"tipo": "nuovo", "argomento": "Rinforzo negativo e punizione"}}))["id"]
+        (voce,) = ricava.raccolta()
+        self.assertEqual((voce["tipo"], voce["id"], voce["tempo"], voce["video"], voce["guarda"], voce["link"]),
+                         ("presente", pid, "script", None, "", f"/divulgazione/presente/{pid}"))
+        testo = self.pagina()
+        for pezzo in ("Con te presente", f'href="/divulgazione/presente/{pid}"', 'data-stato="script"', "Ancora senza video <span>1</span>"):
+            self.assertTrue(pezzo in testo, pezzo)
+        self.assertNotIn("data-guarda", testo)                       # senza video e senza copione da far girare non c'è niente da guardare
+        # con il video esportato si guarda da qui; se il montaggio cambia dopo, il video è da rifare
+        file = self.radice / "reel.mp4"
+        file.write_bytes(b"\0" * 3000)
+        pr = presenza.leggi(pid)
+        pr["montaggio"] = {"base": {"impronta": "aaa"}}
+        pr["video"] = {"file": str(file), "durata": 21.4, "quando": "2026-12-23T01:00:00", "peso": 3000, "montato": "aaa"}
+        presenza._scrivi(pr)
+        voce = ricava.raccolta()[0]
+        self.assertEqual((voce["tempo"], voce["guarda"]), ("pronto", f"/api/presente/{pid}/reel.mp4"))
+        self.assertEqual(voce["video"], {"il": "2026-12-23T01:00:00", "durata": 21.4, "peso": 3000, "suoni": True, "superato": False})
+        testo = self.pagina()
+        for pezzo in ("Video pronto", f'<video src="/api/presente/{pid}/reel.mp4#t=0.1"', "21,4 s", "data-guarda", "Con il video <span>1</span>"):
+            self.assertTrue(pezzo in testo, pezzo)
+        pr = presenza.leggi(pid)
+        pr["montaggio"]["base"]["impronta"] = "bbb"
+        presenza._scrivi(pr)
+        self.assertTrue(ricava.raccolta()[0]["video"]["superato"])
+        self.assertIn("Video da rifare", self.pagina())
+        # i reel dei post e quelli con te presente stanno insieme, i più recenti prima
+        uno = dv.leggi(self.sid)["post"][0]["id"]
+        self.salva_reel(uno)
+        self.video_finto(uno)
+        self.assertEqual([x["tipo"] for x in ricava.raccolta()], ["post", "presente"])
+
+    def test_il_reel_mandato_a_metricool_lo_dice(self):
+        import metricool
+        uno = dv.leggi(self.sid)["post"][0]["id"]
+        self.salva_reel(uno)
+        self.video_finto(uno)
+        self.assertIsNone(ricava.raccolta()[0]["metricool"])
+        self.assertNotIn("data-mc=", self.pagina())
+
+        def sul_post(f):
+            with dv._blocco:
+                s = dv.leggi(self.sid)
+                f(dv._trova(s, uno))
+                dv._scrivi(s)
+        sul_post(lambda p: p.update({metricool.ALTRI: {"reel": {"uuid": "u-1", "id": "7", "quando": "2099-01-02T13:00", "tipo": "REEL",
+                                                               "copione": p["reel_video"]["copione"]}}}))
+        self.assertEqual(ricava.raccolta()[0]["metricool"],
+                         {"stato": "programmato", "nome": "Su Metricool", "quando": metricool._a_parole("2099-01-02T13:00")})
+        testo = self.pagina()
+        for pezzo in ('data-mc="programmato"', "Su Metricool", f'title="{metricool._a_parole("2099-01-02T13:00")}"'):
+            self.assertTrue(pezzo in testo, pezzo)
+        # il video esportato di nuovo dopo l'invio: là c'è ancora quello di prima
+        sul_post(lambda p: p["reel_video"].update(copione="un altro copione"))
+        self.assertEqual(ricava.raccolta()[0]["metricool"]["stato"], "superato")
+        sul_post(lambda p: p[metricool.ALTRI]["reel"].update(pubblicato=True))
+        self.assertEqual(ricava.raccolta()[0]["metricool"]["nome"], "Pubblicato da Metricool")
+        self.assertIn('data-mc="pubblicato"', self.pagina())
+        # una scheda rovinata non fa cadere la pagina
+        sul_post(lambda p: p.update({metricool.ALTRI: "rotto"}))
+        self.assertIsNone(ricava.raccolta()[0]["metricool"])
+        sul_post(lambda p: p.update({metricool.ALTRI: {"reel": "rotto"}}))
+        self.assertIsNone(ricava.raccolta()[0]["metricool"])
+        self.assertEqual(self.c.get("/divulgazione/reel").status_code, 200)
+
+    def test_i_file_della_pagina_portano_l_impronta_del_contenuto(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ricava, "CARTELLA_STATICI", Path(d)), mock.patch.dict(ricava._impronte, clear=True):
+            self.assertEqual(ricava.statico("prova.js"), "/static/prova.js")            # un file che non c'è resta senza versione
+            (Path(d) / "prova.js").write_text("uno", encoding="utf-8")
+            a = ricava.statico("prova.js")
+            self.assertEqual(a, "/static/prova.js?v=" + hashlib.sha1(b"uno").hexdigest()[:10])
+            self.assertEqual(ricava.statico("prova.js"), a)
+            (Path(d) / "prova.js").write_text("due e più lungo", encoding="utf-8")
+            self.assertNotEqual(ricava.statico("prova.js"), a)                           # cambia il file, cambia l'indirizzo
+        # nella pagina nessun numero di versione scritto a mano per i file che ha in comune con le altre pagine
+        modello = (Path(ricava.__file__).resolve().parent / "templates" / "divulgazione_reel.html").read_text(encoding="utf-8")
+        self.assertNotRegex(modello, r"/static/[\w.-]+\?v=")
+        self.assertEqual(sorted(re.findall(r"statico\('([\w.]+)'\)", modello)),
+                         ["carosello.js", "divulgazione.css", "raccolta.css", "raccolta.js", "suoni.js", "verticale.js"])
+
+    def test_la_copertina_si_sceglie_come_nella_pagina_del_reel(self):
+        """La regola che sceglie la copertina sta in due file (la pagina del reel e la raccolta): deve restare la stessa,
+        altrimenti la raccolta mostrerebbe una copertina diversa da quella che finisce accanto al video."""
+        def regola(nome: str) -> str:
+            testo = (ricava.CARTELLA_STATICI / nome).read_text(encoding="utf-8")
+            m = re.search(r"^function copertinaDi\(r\) \{\n(.*?)^\}", testo, re.S | re.M)
+            self.assertIsNotNone(m, f"in {nome} non trovo la regola della copertina")
+            return m.group(1)
+        self.assertEqual(regola("ricava.js"), regola("raccolta.js"))
+        self.assertIn("tutto", regola("raccolta.js"))                 # la regola c'è davvero, non due funzioni vuote
+
+
 if __name__ == "__main__":
     unittest.main()

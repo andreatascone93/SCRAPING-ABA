@@ -363,14 +363,18 @@ function aggiornaTempi() {
   $("#v-copertina-auto").classList.toggle("nascosto", reel.copertina == null);
   disegna();
 }
-// La copertina: se non è scelta, il momento della prima scena in cui il titolo è scritto e, se c'è, prima del conto
+// La copertina: se non è scelta, un momento fermo della prima scena, senza niente che si sta scrivendo. Se è
+// un'apertura: il titolo scritto e il testo sotto finito (la matita resta sul foglio per 0,22 s dopo l'ultima
+// lettera, e nella copertina copriva una parola), prima che parta il conto. Se il reel comincia con un'altra scena:
+// quando è scritta tutta. La stessa regola è in raccolta.js: le due vanno cambiate insieme
 function copertinaDi(r) {
   const tm = V.tempi(r), q = tm.scene[0];
   if (r.copertina != null) return Math.min(r.copertina, Math.max(0, tm.durata - .05));
   if (!q) return 0;
   const m = q.m, tutto = Math.max(0, q.d - m.uscita - .05);
-  if (m.titolo) { const c = Math.max(m.titolo.vis + 1.2, m.testo ? m.testo.vis + .05 : 0); return Math.min(m.conto ? Math.min(c, m.conto.t0 - .02) : c, tutto); }
-  return tutto;
+  if (r.scene[0].tipo !== "apertura" || !m.titolo) return tutto;
+  const c = Math.max(m.titolo.vis + 1.2, m.testo ? m.testo.vis + .9 : 0);
+  return Math.min(m.conto ? Math.min(c, m.conto.t0 - .02) : c, tutto);
 }
 function tuttoIlReel() { aggiornaPartenza(); disegnaProposta(); disegnaScene(); aggiornaTestata(); aggiornaVideo(); }
 function aggiornaTestata() {
