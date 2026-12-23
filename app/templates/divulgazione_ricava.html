@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}Reel e storie · {{ p.gancio or 'Post' }} · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=24">
+<link rel="stylesheet" href="/static/divulgazione.css?v=26">
 <link rel="stylesheet" href="/static/ricava.css?v=2">
 <div class="pagina divulga banco ricava" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
   <div class="intestazione">
@@ -31,6 +31,7 @@
     <a class="btn leggero" href="/divulgazione/post/{{ sid }}/{{ p.id }}">{{ icon('indietro') }}Banco del post</a>
   </div>
   <div class="avanzamento nascosto d-av-post" id="v-av"></div>
+  <div class="mc-ricava nascosto" id="mc-ricava" data-mc-sid="{{ sid }}" data-mc-pid="{{ p.id }}"></div>
 
   {# ------------------------------------------------------------ il reel #}
   <section id="v-reel" class="v-due">
@@ -152,5 +153,6 @@
 <script src="/static/carosello.js?v=8"></script>
 <script src="/static/verticale.js?v=3"></script>
 <script src="/static/suoni.js?v=1"></script>
-<script src="/static/ricava.js?v=4"></script>
+<script src="/static/ricava.js?v=5"></script>
+<script src="/static/metricool.js?v=2"></script>
 {% endblock %}

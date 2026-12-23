@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}Stile e impostazioni · Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=24">
+<link rel="stylesheet" href="/static/divulgazione.css?v=26">
 <div class="pagina divulga impostazioni-dv">
   <div class="intestazione">
     <div class="titoli">
@@ -126,7 +126,7 @@
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
 <script src="/static/carosello.js?v=8"></script>
-<script src="/static/metricool.js?v=1"></script>
+<script src="/static/metricool.js?v=2"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);

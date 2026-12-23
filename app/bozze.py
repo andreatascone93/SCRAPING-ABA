@@ -138,7 +138,7 @@ def _ferma_su_metricool(sid: str, pid: str) -> None:
     if not metricool.serve_fermare(sid, pid):
         return
     try:
-        metricool.ferma(sid, pid)
+        metricool.ferma_tutto(sid, pid)          # il carosello, e anche il reel e le storie ricavati da lui
     except NonSiPuo as e:
         raise NonSiPuo(f"Questo post è programmato su Metricool e non riesco a fermarlo ({e}) Fermalo dal sito di Metricool, "
                        "poi dal banco del post scegli «Scollega da Metricool» e riprova.")
