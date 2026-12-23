@@ -1,8 +1,9 @@
 // Divulgazione · Reel: tutti i reel in un posto solo (pagina divulgazione_reel.html; i dati li prepara ricava.raccolta()).
 // Le copertine dei reel ricavati dai post le disegna il motore dei reel (verticale.js) dal copione: sono sempre
-// quelle di adesso, anche quando il video non è ancora stato esportato. «Guarda» apre il video esportato; se non
-// c'è, fa girare il reel dal copione con i suoi suoni (suoni.js). Qui non si corregge niente: per correggere un
-// reel si apre la sua pagina.
+// quelle di adesso, anche quando il video non è ancora stato esportato. Dove un copione non c'è (un reel con te
+// presente, o un reel rimasto con il solo video) la pagina mette la copertina salvata accanto al video. «Guarda»
+// apre il video esportato; se non c'è, fa girare il reel dal copione con i suoi suoni (suoni.js). Qui non si
+// corregge niente: per correggere un reel si apre la sua pagina.
 (() => {
 const D = window.RACCOLTA, V = window.Verticale, S = window.Suoni;
 if (!D) return;
@@ -122,6 +123,8 @@ function guarda(x) {
   if (!haVideo && !haCopione) { location.href = x.link; return; }
   if (aperto) aperto.spegni();
   const src = haVideo ? `${x.guarda}?v=${encodeURIComponent(x.video.il || "")}` : "";
+  // la copertina salvata accanto al video tiene il riquadro finché il video non parte (Safari, senza, lo lascia vuoto)
+  const ferma = haVideo && x.copertina ? `${x.copertina}?v=${encodeURIComponent(x.video.il || "")}` : null;
   const schermo = h("div", { class: "rc-g-schermo" }), comandi = h("div", { class: "rc-g-comandi" });
   let giro = null, modo = "";
   const fermaTutto = () => {
@@ -137,10 +140,11 @@ function guarda(x) {
     fermaTutto();
     modo = quale;
     if (quale === "video") {
-      const v = h("video", { src, controls: true, playsinline: true, loop: true });
+      const v = h("video", { src, poster: ferma, controls: true, playsinline: true, loop: true });
       schermo.replaceChildren(v);
       comandi.replaceChildren();
-      // con l'audio parte dentro questo tocco; se il browser non vuole, parte muto e l'audio si riaccende dai comandi
+      // con l'audio parte dentro questo tocco; se il browser non vuole, parte muto e l'audio si riaccende dai comandi.
+      // Parte da play(), non dall'attributo autoplay: è da play() che le prove dal vivo lo zittiscono
       v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
     } else {
       const cv = h("canvas", { width: 540, height: 960 }), tocco = h("button", { type: "button", class: "rc-g-tocco" });
@@ -206,6 +210,11 @@ if (griglia) {
     if (el && voci[+el.dataset.i]) guarda(voci[+el.dataset.i]);
   });
   $$("#rc-filtri button").forEach(b => b.addEventListener("click", () => filtra(b.dataset.filtro)));
+  // una copertina salvata che non arriva (il file tolto a mano mentre la pagina è aperta) si toglie: sotto resta la carta
+  $$("img.rc-copertina", griglia).forEach(im => {
+    const via = () => im.remove();
+    if (im.complete && !im.naturalWidth) via(); else im.addEventListener("error", via, { once: true });
+  });
   if (V) V.pronto.then(copertine);
   // le registrazioni dei suoni servono solo dove un reel può girare dal copione
   if (S && voci.some(x => dalCopione(x) && (!x.video || x.video.superato))) S.carica(D.suoni);

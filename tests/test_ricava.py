@@ -689,6 +689,9 @@ class Pagina(unittest.TestCase):
         self.assertEqual(ricava.ESPORTAZIONI, {})
 
 
+JPEG_FINTO = b"\xff\xd8\xff\xe0" + b"\0" * 60 + b"\xff\xd9"      # quanto basta perché sia «un file JPEG» da servire
+
+
 class Raccolta(unittest.TestCase):
     """La pagina «Reel» (/divulgazione/reel): tutti i reel in un posto solo, quelli dei post e quelli con te presente."""
     aspetta, prepara = td.Divulgazione.aspetta, td.Divulgazione.prepara
@@ -740,6 +743,7 @@ class Raccolta(unittest.TestCase):
         self.assertEqual((a["tipo"], a["sid"], a["dove"]), ("post", self.sid, f"Settimana {dv.etichetta_settimana(self.sid)}"))
         self.assertEqual(a["video"], {"il": "2099-01-01T00:00:00", "durata": 38.3, "peso": 2000, "suoni": True, "superato": False})
         self.assertEqual((a["guarda"], a["link"]), (f"/api/ricava/{self.sid}/{due}/reel/video", f"/divulgazione/post/{self.sid}/{due}/reel"))
+        self.assertEqual(a["copertina"], "")                         # questo video finto non ha una copertina salvata accanto
         self.assertEqual((b["video"], b["guarda"], b["storie"], tipi(b["reel"])), (None, "", 1, ["apertura", "testo", "testo", "chiusura"]))
         sul_post = dv._trova(dv.leggi(self.sid), uno)
         self.assertEqual((b["titolo"], b["colore"], b["testata"]), (sul_post["gancio"], sul_post["colore"], ricava.testata(sul_post)))
@@ -758,14 +762,30 @@ class Raccolta(unittest.TestCase):
         self.ok(self.c.post(f"/api/ricava/{self.sid}/{due}/reel/salva", json={"reel": reel}))
         self.assertTrue(ricava.raccolta()[0]["video"]["superato"])
         self.assertIn("Video da rifare", self.pagina())
-        # tolto il copione resta il video: si guarda ancora, con la sua prima immagine al posto della copertina disegnata
+        # tolto il copione resta il video: si guarda ancora. Senza una copertina salvata accanto, al posto di quella
+        # disegnata c'è la carta con il titolo: mai un video fermo, che nel motore di Safari è un riquadro nero
         self.ok(self.c.post(f"/api/ricava/{self.sid}/{due}/reel/togli"))
         a = ricava.raccolta()[0]
-        self.assertEqual((a["pid"], a["reel"], a["video"]["superato"]), (due, None, True))
-        self.assertIn(f'<video src="/api/ricava/{self.sid}/{due}/reel/video#t=0.1"', self.pagina())
-        # tolto a mano anche il file, di quel reel non resta niente da mostrare
+        self.assertEqual((a["pid"], a["reel"], a["video"]["superato"], a["copertina"]), (due, None, True, ""))
+        indirizzo = f"/api/ricava/{self.sid}/{due}/reel/copertina"
+        self.assertEqual(self.c.get(indirizzo).status_code, 404)
+        testo = self.pagina()
+        self.assertIn('class="rc-carta"', testo)
+        self.assertNotIn("<video", testo)
+        self.assertNotIn('<img class="rc-copertina"', testo)
+        # con la copertina che l'esportazione salva accanto al video, si vede quella (sopra la carta, che resta sotto)
+        (dest / "reel-copertina.jpg").write_bytes(JPEG_FINTO)
+        self.assertEqual(ricava.raccolta()[0]["copertina"], indirizzo)
+        r = self.c.get(indirizzo)
+        self.assertEqual((r.status_code, r.headers["content-type"], r.content), (200, "image/jpeg", JPEG_FINTO))
+        testo = self.pagina()
+        self.assertIn(f'<img class="rc-copertina" src="{indirizzo}?v=2099-01-01T00%3A00%3A00"', testo)
+        self.assertIn('class="rc-carta"', testo)
+        self.assertNotIn("<video", testo)
+        # tolto a mano anche il file, di quel reel non resta niente da mostrare (nemmeno la copertina rimasta lì)
         (dest / "reel.mp4").unlink()
         self.assertEqual([(x["pid"], x["video"]) for x in ricava.raccolta()], [(uno, None)])
+        self.assertEqual(self.c.get(indirizzo).status_code, 404)
 
     def test_bozze_e_post_senza_testo(self):
         import bozze
@@ -803,11 +823,23 @@ class Raccolta(unittest.TestCase):
         pr["video"] = {"file": str(file), "durata": 21.4, "quando": "2026-12-23T01:00:00", "peso": 3000, "montato": "aaa"}
         presenza._scrivi(pr)
         voce = ricava.raccolta()[0]
-        self.assertEqual((voce["tempo"], voce["guarda"]), ("pronto", f"/api/presente/{pid}/reel.mp4"))
+        self.assertEqual((voce["tempo"], voce["guarda"], voce["copertina"]), ("pronto", f"/api/presente/{pid}/reel.mp4", ""))
         self.assertEqual(voce["video"], {"il": "2026-12-23T01:00:00", "durata": 21.4, "peso": 3000, "suoni": True, "superato": False})
         testo = self.pagina()
-        for pezzo in ("Video pronto", f'<video src="/api/presente/{pid}/reel.mp4#t=0.1"', "21,4 s", "data-guarda", "Con il video <span>1</span>"):
+        for pezzo in ("Video pronto", 'class="rc-carta"', "21,4 s", "data-guarda", "Con il video <span>1</span>"):
             self.assertTrue(pezzo in testo, pezzo)
+        self.assertNotIn("<video", testo)                            # un video fermo, nel motore di Safari, è un riquadro nero
+        self.assertNotIn('<img class="rc-copertina"', testo)         # e questo reel finto non ha la copertina accanto
+        # la copertina che l'esportazione salva accanto al reel è l'immagine che la raccolta mostra
+        indirizzo = f"/api/presente/{pid}/reel-copertina.jpg"
+        self.assertEqual(self.c.get(indirizzo).status_code, 404)
+        file.with_name("reel-copertina.jpg").write_bytes(JPEG_FINTO)
+        self.assertEqual(ricava.raccolta()[0]["copertina"], indirizzo)
+        r = self.c.get(indirizzo)
+        self.assertEqual((r.status_code, r.content), (200, JPEG_FINTO))
+        testo = self.pagina()
+        self.assertIn(f'<img class="rc-copertina" src="{indirizzo}?v=2026-12-23T01%3A00%3A00"', testo)
+        self.assertNotIn("<video", testo)
         pr = presenza.leggi(pid)
         pr["montaggio"]["base"]["impronta"] = "bbb"
         presenza._scrivi(pr)

@@ -144,7 +144,9 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
 - Ci sono i reel ricavati dai post, delle bozze e del calendario, e quelli di «Con te presente», a qualunque
   punto siano. Un post che ha solo le storie non compare.
 - Ogni reel è uno schermo in piedi. Per quelli ricavati da un post la copertina la disegna la pagina dal copione
-  di adesso, anche se il video non è ancora stato esportato; per gli altri si vede la prima immagine del video.
+  di adesso, anche se il video non è ancora stato esportato. Per gli altri (quelli con te presente, o un reel
+  rimasto con il solo video) si vede la copertina salvata accanto al video quando è stato esportato; se quel
+  file non c'è più, resta la carta con il titolo.
 - L'etichetta dice a che punto è: **«Video pronto»**, **«Video da rifare»** (il copione, o il montaggio, è
   cambiato dopo l'esportazione), **«Da esportare»** (c'è il copione, non il video); per quelli con te presente
   «Script», «Girato», «Da rivedere». Se il reel è stato mandato a Metricool c'è una seconda etichetta («Su
@@ -192,7 +194,11 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
 
 - **La raccolta.** `ricava.raccolta()` legge i post di bozze e settimane e l'elenco di `presenza.py` e dà una
   voce per reel; la pagina è `templates/divulgazione_reel.html` con `static/raccolta.js` e `raccolta.css`. Le
-  copertine le disegna `verticale.js` nel browser. I file di `static/` qui si caricano con `ricava.statico()`,
+  copertine le disegna `verticale.js` nel browser. Dove un copione non c'è, la voce mostra `reel-copertina.jpg`,
+  il file salvato accanto al video (`/api/ricava/{settimana}/{post}/reel/copertina` per i reel dei post,
+  `/api/presente/{id}/reel-copertina.jpg` per quelli con te presente), sopra la carta con il titolo: non un
+  `<video>` fermo, che nel motore di Safari resta un riquadro nero. La stessa immagine tiene il riquadro di
+  «Guarda» finché il video non parte. I file di `static/` qui si caricano con `ricava.statico()`,
   che mette nell'indirizzo l'impronta del contenuto: non c'è un numero di versione da alzare a mano.
 
 Prove: `tests/test_ricava.py` (motore simulato, niente rete; il video di prova lo monta ffmpeg).
@@ -205,8 +211,8 @@ post veri e la cartella Divulgazione non vengono toccati.
 - `uv run --with playwright python tests/dal_vivo_ricava_pagina.py [id del post]`: la pagina in un browser vero,
   di serie il motore di Safari (la prima volta va scaricato con `uv run --with playwright python -m playwright
   install webkit`). Fa il giro completo, dal Banco al video esportato e alle immagini delle storie, fino alla
-  scheda «Reel» dove il reel esportato si ritrova e si guarda, e lascia le schermate nella cartella indicata
-  con `--scatti`. Prova anche i suoni (registrazioni caricate, anteprima al
+  scheda «Reel» dove il reel esportato si ritrova e si guarda (anche rimasto con il solo video, con la copertina
+  salvata al posto di quella disegnata), e lascia le schermate nella cartella indicata con `--scatti`. Prova anche i suoni (registrazioni caricate, anteprima al
   passo dell'audio, traccia nel video), ma a volume zero: dal Mac non esce niente.
 
 ## Cosa non c'è ancora
