@@ -9,7 +9,8 @@ La prima volta il motore va scaricato: `uv run --with playwright python -m playw
 Avvia una seconda Postilla su una porta libera (solo le pagine: niente report, niente sorveglianza delle cartelle,
 niente Finder che si apre, Claude simulato) e fa quello che si fa a mano: dal Banco «Ricava reel», lo scheletro dal post, l'anteprima, il ritmo,
 le scritte che si scrivono e i loro suoni, l'esportazione del video riguardato nella pagina, le storie con le loro immagini,
-la pagina alle misure dell'iPad, e alla fine la scheda «Reel» di Divulgazione, dove il reel esportato si ritrova e si guarda.
+la pagina alle misure dell'iPad, e alla fine la scheda «Reel» di Divulgazione, dove il reel esportato si ritrova e si guarda
+(anche quando è rimasto con il solo video: allora la sua immagine è la copertina salvata accanto al video).
 I suoni si provano a volume zero: dal computer non esce niente.
 Per ogni passo scrive che cosa ha visto; alla fine gli errori comparsi nella pagina. Le schermate restano in `--scatti`.
 
@@ -36,6 +37,24 @@ sys.path.insert(0, str(RADICE / "app"))
 
 SID = "bozze"
 MISURE = {"mac": (1440, 900), "ipad-orizzontale": (1180, 820), "ipad-verticale": (820, 1180)}
+# che cosa mostra lo schermo di una voce della raccolta che non si disegna dal copione: l'immagine salvata accanto al
+# video, quanto è grande, se riempie lo schermo e se dentro c'è un disegno (una copertina vuota avrebbe un colore solo)
+VOCE_DELLA_RACCOLTA = """async s => { const el = document.querySelector(s), im = el && el.querySelector("img.rc-copertina");
+    if (im && !im.complete) await new Promise(fatto => { im.onload = im.onerror = fatto; });
+    const q = im ? im.getBoundingClientRect() : null, b = el ? el.querySelector(".rc-schermo").getBoundingClientRect() : null;
+    let colori = 0;
+    if (im && im.naturalWidth) {
+        const c = document.createElement("canvas"); c.width = 108; c.height = 192;
+        const x = c.getContext("2d", {willReadFrequently: true}); x.drawImage(im, 0, 0, 108, 192);
+        const d = x.getImageData(0, 0, 108, 192).data, visti = new Set();
+        for (let i = 0; i < d.length; i += 4 * 7) visti.add((d[i] >> 4) + "," + (d[i + 1] >> 4) + "," + (d[i + 2] >> 4));
+        colori = visti.size;
+    }
+    return {voce: !!el, tela: !!(el && el.querySelector("canvas")), video_fermo: !!(el && el.querySelector(".rc-schermo video")),
+            copertina: im ? im.naturalWidth + "×" + im.naturalHeight : "", colori,
+            riempie: !!(q && b && q.width >= b.width - 10 && q.height >= b.height - 10),
+            stato: el ? el.querySelector(".rc-stato").textContent.trim() : "",
+            durata: el ? el.querySelector(".rc-durata").textContent.trim() : ""}; }"""
 
 
 # --------------------------------------------------------------------------- #
@@ -470,6 +489,33 @@ class Prove:
         self.page.keyboard.press("Escape")
         self.page.wait_for_function("() => !document.querySelector('dialog.rc-dialogo') && window.Suoni.orologio() == null", timeout=5000)
         self.api(f"/api/ricava/{SID}/{self.pid}/reel/salva", {"reel": adesso})          # com'era: il video torna quello buono
+        # un reel rimasto con il solo video (il copione tolto dalla sua pagina): la sua immagine è la copertina salvata
+        # accanto al video, non un video fermo (nel motore di Safari è un riquadro nero), e «Guarda» parte lo stesso
+        self.api(f"/api/ricava/{SID}/{self.pid}/reel/togli", {})
+        self.page.reload(wait_until="networkidle")
+        posto = self.page.evaluate("p => window.RACCOLTA.voci.findIndex(x => x.pid === p)", self.pid)
+        qui = f'.rc-voce[data-i="{posto}"]'
+        solo = self.page.evaluate(VOCE_DELLA_RACCOLTA, qui)
+        r["con_il_solo_video"] = solo
+        if not solo["voce"] or solo["tela"] or solo["video_fermo"] or solo["copertina"] != "1080×1920" or solo["colori"] < 4 or not solo["riempie"]:
+            note.append("un reel rimasto con il solo video non mostra nella raccolta la copertina salvata accanto al video")
+        else:
+            self.scatta("5-raccolta-solo-video")
+            self.page.click(qui + " .rc-schermo")
+            self.page.wait_for_selector("dialog.rc-dialogo[open] video", timeout=10000)
+            try:
+                self.page.wait_for_function("""() => { const v = document.querySelector("dialog.rc-dialogo video");
+                                                       return v.readyState >= 2 && v.currentTime > 0.5; }""", timeout=20000)
+            except Exception:  # noqa: BLE001  (quello che non è partito lo dicono i numeri qui sotto)
+                pass
+            solo["guarda"] = self.page.evaluate("""() => { const v = document.querySelector("dialog.rc-dialogo video");
+                return {immagine_ferma: /\\/reel\\/copertina\\?v=/.test(v.getAttribute("poster") || ""), tempo: Math.round(v.currentTime * 100) / 100,
+                        errore: v.error ? v.error.code : null}; }""")
+            if not solo["guarda"]["immagine_ferma"] or solo["guarda"]["errore"] or solo["guarda"]["tempo"] <= 0.5:
+                note.append("di un reel rimasto con il solo video «Guarda» non parte, o non tiene la copertina finché il video non parte")
+            self.page.keyboard.press("Escape")
+            self.page.wait_for_function("() => !document.querySelector('dialog.rc-dialogo')", timeout=5000)
+        self.api(f"/api/ricava/{SID}/{self.pid}/reel/salva", {"reel": adesso})          # e il copione torna al suo posto
         # alle misure dell'iPad: niente esce di lato, le sei schede restano in una riga
         for nome in ("ipad-orizzontale", "ipad-verticale"):
             larghezza, altezza = MISURE[nome]

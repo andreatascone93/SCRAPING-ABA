@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% from "_macro.html" import icon, vuoto %}
 {# Divulgazione · Reel (23/12/2026): tutti i reel in un posto solo. I dati li prepara ricava.raccolta(); le copertine
-   le disegna il browser dal copione (raccolta.js con il motore dei reel). I file condivisi con le altre pagine
-   si caricano con statico(), che mette come versione l'impronta del file: qui non c'è un numero da tenere allineato. #}
+   le disegna il browser dal copione (raccolta.js con il motore dei reel). Dove un copione non c'è (un reel con te
+   presente, o un reel rimasto con il solo video) si mostra la copertina salvata accanto al video, sopra la carta con
+   il titolo, che resta se l'immagine manca: mai un <video> fermo, che nel motore di Safari è un riquadro nero.
+   I file condivisi con le altre pagine si caricano con statico(), che mette come versione l'impronta del file:
+   qui non c'è un numero da tenere allineato. #}
 {% block titolo %}Reel · Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
 <link rel="stylesheet" href="{{ statico('divulgazione.css') }}">
@@ -38,8 +41,9 @@
       {% if guardabile %}<button type="button" class="rc-schermo" data-guarda aria-label="Guarda «{{ x.titolo }}»" title="Guarda">
       {% else %}<a class="rc-schermo" href="{{ x.link }}" aria-label="Apri «{{ x.titolo }}»" title="Apri">{% endif %}
         {% if x.tipo == 'post' and x.reel %}<canvas width="270" height="480" aria-hidden="true"></canvas>
-        {% elif x.video %}<video src="{{ x.guarda }}#t=0.1" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>
-        {% else %}<span class="rc-carta">{{ icon('video') }}<b>{{ x.titolo }}</b></span>{% endif %}
+        {% else %}<span class="rc-carta">{{ icon('video') }}<b>{{ x.titolo }}</b></span>
+        {% if x.video and x.copertina %}<img class="rc-copertina" src="{{ x.copertina }}?v={{ x.video.il|urlencode }}" alt="" decoding="async">{% endif %}
+        {% endif %}
         {% if guardabile %}<span class="rc-play" aria-hidden="true">{{ icon('play') }}</span>{% endif %}
         <span class="rc-durata">{% if x.video and x.video.durata %}{{ ('%.1f'|format(x.video.durata))|replace('.', ',') }} s{% endif %}</span>
       {% if guardabile %}</button>{% else %}</a>{% endif %}

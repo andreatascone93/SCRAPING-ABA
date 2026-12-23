@@ -10,7 +10,8 @@ La prima volta il motore va scaricato: `uv run --with playwright python -m playw
 Avvia una seconda Postilla su una porta libera (solo le pagine, Claude simulato) e fa quello che si fa a mano: dal
 calendario «Con te presente», lo script da zero, il gobbo, «Video registrato» con due video di prova (una figura
 disegnata che "parla", fatti sul momento da `clip_di_prova.py`), il montaggio, la revisione comando per comando,
-il reel esportato e riguardato nella pagina, la pagina alle misure dell'iPad. Per ogni passo scrive che cosa ha
+il reel esportato e riguardato nella pagina, la pagina alle misure dell'iPad, e alla fine la scheda «Reel» di
+Divulgazione, dove il reel si ritrova con la sua copertina e si guarda. Per ogni passo scrive che cosa ha
 visto; alla fine gli errori comparsi nella pagina. Le schermate restano in `--scatti`. Nella pagina i video
 partono senza voce: dal computer non esce niente.
 
@@ -51,6 +52,24 @@ sys.path.insert(0, str(RADICE / "app"))
 sys.path.insert(0, str(RADICE / "tests"))
 
 MISURE = {"mac": (1440, 900), "ipad-orizzontale": (1180, 820), "ipad-verticale": (820, 1180)}
+# che cosa mostra lo schermo di una voce della scheda «Reel»: l'immagine salvata accanto al video, quanto è grande, se
+# riempie lo schermo e se dentro c'è un disegno (una copertina vuota avrebbe un colore solo)
+VOCE_DELLA_RACCOLTA = """async s => { const el = document.querySelector(s), im = el && el.querySelector("img.rc-copertina");
+    if (im && !im.complete) await new Promise(fatto => { im.onload = im.onerror = fatto; });
+    const q = im ? im.getBoundingClientRect() : null, b = el ? el.querySelector(".rc-schermo").getBoundingClientRect() : null;
+    let colori = 0;
+    if (im && im.naturalWidth) {
+        const c = document.createElement("canvas"); c.width = 108; c.height = 192;
+        const x = c.getContext("2d", {willReadFrequently: true}); x.drawImage(im, 0, 0, 108, 192);
+        const d = x.getImageData(0, 0, 108, 192).data, visti = new Set();
+        for (let i = 0; i < d.length; i += 4 * 7) visti.add((d[i] >> 4) + "," + (d[i + 1] >> 4) + "," + (d[i + 2] >> 4));
+        colori = visti.size;
+    }
+    return {voce: !!el, tela: !!(el && el.querySelector("canvas")), video_fermo: !!(el && el.querySelector(".rc-schermo video")),
+            copertina: im ? im.naturalWidth + "×" + im.naturalHeight : "", colori,
+            riempie: !!(q && b && q.width >= b.width - 10 && q.height >= b.height - 10),
+            stato: el ? el.querySelector(".rc-stato").textContent.trim() : "",
+            durata: el ? el.querySelector(".rc-durata").textContent.trim() : ""}; }"""
 
 
 # --------------------------------------------------------------------------- #
@@ -475,6 +494,46 @@ class Prove:
                 note.append(f"a {larghezza}×{altezza} la pagina esce di lato ({vista['pagina']} punti su {vista['finestra']})")
             r["schermate"].append(self.scatta(f"10-{nome}"))
 
+    def nella_raccolta(self, r: dict, note: list[str]) -> None:
+        """La scheda «Reel» di Divulgazione (raccolta.js): il reel appena esportato è lì, con la copertina salvata accanto
+        al video (non un video fermo: nel motore di Safari è un riquadro nero), e «Guarda» lo fa partire."""
+        self.page.set_viewport_size({"width": MISURE["mac"][0], "height": MISURE["mac"][1]})
+        self.page.goto(f"{self.base}/divulgazione/reel", wait_until="networkidle")
+        posto = self.page.evaluate("p => window.RACCOLTA.voci.findIndex(x => x.tipo === 'presente' && x.id === p)", self.pid)
+        if posto < 0:
+            r["errore"] = "il reel di prova non è nella scheda «Reel»"
+            return
+        qui = f'.rc-voce[data-i="{posto}"]'
+        r["voce"] = voce = self.page.evaluate(VOCE_DELLA_RACCOLTA, qui)
+        r["testata"] = self.testo(qui + " .rc-tipo")
+        if voce["tela"] or voce["video_fermo"] or voce["copertina"] != "1080×1920" or voce["colori"] < 4 or not voce["riempie"]:
+            note.append("nella scheda «Reel» il reel non ha come immagine la copertina salvata accanto al video")
+        if voce["stato"] != "Video pronto" or not re.fullmatch(r"\d+,\d s", voce["durata"]) or r["testata"] != "Con te presente":
+            note.append("nella scheda «Reel» la voce non dice «Con te presente», «Video pronto» e la durata")
+        r["schermata"] = self.scatta("11-nella-scheda-reel")
+        self.page.click(qui + " .rc-schermo")
+        self.page.wait_for_selector("dialog.rc-dialogo[open] video", timeout=10000)
+        try:
+            self.page.wait_for_function("""() => { const v = document.querySelector("dialog.rc-dialogo video");
+                                                   return v.readyState >= 2 && v.currentTime > 0.5; }""", timeout=20000)
+        except Exception:  # noqa: BLE001  (quello che non è partito lo dicono i numeri qui sotto)
+            pass
+        r["guarda"] = visto = self.page.evaluate("""() => { const v = document.querySelector("dialog.rc-dialogo video");
+            return {misure: v.videoWidth + "×" + v.videoHeight, durata: Math.round(v.duration * 100) / 100, tempo: Math.round(v.currentTime * 100) / 100,
+                    fermo: v.paused, errore: v.error ? v.error.code : null,
+                    immagine_ferma: /\\/reel-copertina\\.jpg\\?v=/.test(v.getAttribute("poster") || ""),
+                    racconto: document.querySelector(".rc-g-racconto").textContent,
+                    tasti: [...document.querySelectorAll(".rc-g-tasti .btn")].map(b => b.textContent.trim())}; }""")
+        if visto["errore"] or visto["misure"] != "1080×1920" or visto["tempo"] <= 0.5:
+            note.append("nel riquadro «Guarda» della scheda «Reel» il video non è partito")
+        if not visto["immagine_ferma"]:
+            note.append("nel riquadro «Guarda» il video non tiene la copertina finché non parte")
+        if not visto["racconto"].startswith("Video salvato il "):
+            note.append("il riquadro «Guarda» non dice quando è stato salvato il video")
+        r["schermata_guarda"] = self.scatta("11-nella-scheda-reel-guarda")
+        self.page.keyboard.press("Escape")
+        self.page.wait_for_function("() => !document.querySelector('dialog.rc-dialogo')", timeout=5000)
+
 
 def main() -> int:
     if "--server" in sys.argv:
@@ -531,7 +590,8 @@ def main() -> int:
                 prove.attesa = int(opzione("--attesa") or prove.attesa)
                 for nome, passo in (("Dal calendario a «Con te presente»", prove.dal_calendario), ("Lo script e il gobbo", prove.script),
                                     ("«Video registrato»: i video e il montaggio", prove.girato), ("La revisione", prove.revisione),
-                                    ("Il reel", prove.esporta), ("La pagina su Mac e iPad", prove.misure)):
+                                    ("Il reel", prove.esporta), ("La pagina su Mac e iPad", prove.misure),
+                                    ("Nella scheda «Reel»", prove.nella_raccolta)):
                     prove.fai(nome, passo)
                 browser.close()
             print("\nErrori comparsi nella pagina: " + (json.dumps(errori, ensure_ascii=False, indent=1) if errori else "nessuno"))

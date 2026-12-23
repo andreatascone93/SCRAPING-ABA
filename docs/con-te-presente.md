@@ -260,7 +260,8 @@ si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto
   sintetica (`say` sul Mac): serve a provare il riconoscimento vero.
 
 - `tests/dal_vivo_presenza_pagina.py`: la prova dal vivo, in un browser vero (di serie il motore di Safari) su
-  una seconda Postilla con i dati provvisori: dal calendario al reel esportato, comando per comando. Con
+  una seconda Postilla con i dati provvisori: dal calendario al reel esportato, comando per comando, fino alla
+  scheda «Reel» di Divulgazione, dove il reel si ritrova con la sua copertina e si guarda. Con
   `--voce --ascolto vero` i video di prova parlano con una voce sintetica e li ascolta il riconoscimento vero
   (la prima volta scarica il modello). Quello che la seconda Postilla scrive resta in `seconda-postilla.txt`
   accanto alle schermate; se il montaggio si ferma senza dire niente la prova se ne accorge in un paio di minuti

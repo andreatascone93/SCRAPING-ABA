@@ -544,6 +544,13 @@ def file_video(p: dict) -> Path | None:
     return f if dentro and f.is_file() else None
 
 
+def file_copertina(p: dict) -> Path | None:
+    """La copertina salvata accanto al video esportato, se è ancora lì."""
+    video = file_video(p)
+    f = video.with_name("reel-copertina.jpg") if video else None
+    return f if f and f.is_file() else None
+
+
 def stato(p: dict) -> dict:
     """Quello che la pagina tiene di reel e storie di un post."""
     video = p.get("reel_video") if file_video(p) else None
@@ -563,7 +570,9 @@ def stato(p: dict) -> dict:
 def raccolta() -> list[dict]:
     """Tutti i reel, i più recenti prima. Quelli ricavati dai post (bozze e settimane) con il loro copione e, se è
     stato esportato ed è ancora nella sua cartella, il video; poi quelli «con te presente» (presenza.py), a qualunque
-    punto siano. Un post senza più testo non si può riaprire nella pagina del reel, e qui non compare."""
+    punto siano. Un post senza più testo non si può riaprire nella pagina del reel, e qui non compare.
+    Di un video esportato si dà anche l'indirizzo della copertina salvata accanto, quando c'è: è l'immagine che la
+    pagina mostra dove non c'è un copione da disegnare, e nel riquadro «Guarda» finché il video non parte."""
     import metricool  # qui e non in cima, come presenza più sotto: sono moduli che a loro volta usano questo
     voci = []
     for sid in dv._file_con_post():
@@ -586,12 +595,13 @@ def raccolta() -> list[dict]:
                 "metricool": {"stato": mc["stato"], "nome": mc["nome"], "quando": mc["a_parole"]} if mc else None,
                 "modificato": max((reel or {}).get("modificato") or "", (video or {}).get("il") or ""),
                 "link": f"/divulgazione/post/{sid}/{p['id']}/reel",
-                "guarda": f"/api/ricava/{sid}/{p['id']}/reel/video" if video else ""})
+                "guarda": f"/api/ricava/{sid}/{p['id']}/reel/video" if video else "",
+                "copertina": f"/api/ricava/{sid}/{p['id']}/reel/copertina" if video and file_copertina(p) else ""})
     import presenza  # qui e non in cima: presenza.py parte da questo modulo
     for x in presenza.elenco():
         if x.get("tipo") != "reel":
             continue
-        video = None
+        video, copertina = None, False
         if x.get("tempo") == "pronto":            # il video c'è: quando è stato fatto, e se il montaggio è cambiato dopo
             try:
                 pr = presenza.leggi(x["id"])
@@ -600,12 +610,14 @@ def raccolta() -> list[dict]:
             v, base = pr.get("video") or {}, (pr.get("montaggio") or {}).get("base") or {}
             video = {"il": v.get("quando") or "", "durata": v.get("durata"), "peso": v.get("peso"), "suoni": True,
                      "superato": bool(base) and v.get("montato") != base.get("impronta")}
+            copertina = bool(v.get("file")) and Path(v["file"]).with_name("reel-copertina.jpg").is_file()
         voci.append({"tipo": "presente", "id": x["id"], "titolo": x.get("titolo") or "Reel",
                      "colore": x.get("colore") if x.get("colore") in dv.COLORI else "lilla",
                      "tempo": x.get("tempo") or "script", "tempo_nome": x.get("tempo_nome") or "Script", "cosa": x.get("cosa") or "",
                      "video": video, "metricool": None, "modificato": x.get("modificato") or "",
                      "link": f"/divulgazione/presente/{x['id']}",
-                     "guarda": f"/api/presente/{x['id']}/reel.mp4" if video else ""})
+                     "guarda": f"/api/presente/{x['id']}/reel.mp4" if video else "",
+                     "copertina": f"/api/presente/{x['id']}/reel-copertina.jpg" if copertina else ""})
     return sorted(voci, key=lambda x: x["modificato"], reverse=True)
 
 
@@ -1433,6 +1445,21 @@ def crea_router(pagina, lavoro, solo_mac):
             return JSONResponse({"errore": "Il video non è ancora stato esportato."}, status_code=404)
         nome = (lib.pulisci_nome(p.get("gancio") or "", 40) or "reel") + ".mp4"
         return FileResponse(file, media_type="video/mp4", filename=nome if scarica else None)
+
+    @r.get("/api/ricava/{sid}/{pid}/reel/copertina")
+    def api_copertina(sid: str, pid: str):
+        """La copertina salvata accanto al video esportato. La raccolta dei reel la mostra per un reel rimasto senza
+        copione, e la tiene nel riquadro «Guarda» finché il video non parte (il motore di Safari, di un video fermo,
+        non mostra niente)."""
+        try:
+            with dv._blocco:
+                _, p = _post(sid, pid)
+        except NonSiPuo as e:
+            return errore(e)
+        file = file_copertina(p)
+        if not file:
+            return JSONResponse({"errore": "Il video non è ancora stato esportato."}, status_code=404)
+        return FileResponse(file, media_type="image/jpeg")
 
     @r.post("/api/ricava/{sid}/{pid}/apri", dependencies=[Depends(solo_mac)])
     async def api_apri(request: Request, sid: str, pid: str):

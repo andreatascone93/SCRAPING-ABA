@@ -11,7 +11,9 @@
   border: var(--spesso) solid var(--inchiostro); border-radius: 16px; background: #fffdf8; box-shadow: var(--ombra-piena); transition: transform .12s, box-shadow .12s; }
 .rc-schermo:hover { transform: translate(-2px, -2px); box-shadow: var(--ombra-piena-su); }
 .rc-schermo:focus-visible { outline: 3px solid var(--d-colore); outline-offset: 3px; }
-.rc-schermo canvas, .rc-schermo video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.rc-schermo canvas { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+/* la copertina salvata accanto al video, dove non c'è un copione da disegnare: sta sopra la carta qui sotto */
+.rc-copertina { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 /* senza ancora niente da mostrare: carta a tratteggio di matita, con il titolo */
 .rc-carta { height: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: 22px 18px; text-align: left;
   background: repeating-linear-gradient(-35deg, var(--d-tenue) 0 7px, #fff 7px 12px); outline: 2.5px dashed var(--inchiostro); outline-offset: -9px; border-radius: 13px; }
