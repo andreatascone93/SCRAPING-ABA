@@ -379,8 +379,12 @@ def _tipo_file(nome: str) -> str:
     return "video/mp4" if nome.endswith(".mp4") else "image/jpeg"
 
 
+# Litterbox rifiuta (412) chi si presenta con il nome predefinito della libreria: Postilla si presenta col suo.
+CHI_SONO = {"User-Agent": "Postilla/1.0"}
+
+
 def _litterbox(nome: str, b: bytes) -> str:
-    r = requests.post("https://litterbox.catbox.moe/resources/internals/api.php", timeout=ATTESA_FILE,
+    r = requests.post("https://litterbox.catbox.moe/resources/internals/api.php", timeout=ATTESA_FILE, headers=CHI_SONO,
                       data={"reqtype": "fileupload", "time": "1h"}, files={"fileToUpload": (nome, b, _tipo_file(nome))})
     url = (r.text or "").strip()
     if r.status_code != 200 or not url.startswith("https://"):
@@ -389,7 +393,7 @@ def _litterbox(nome: str, b: bytes) -> str:
 
 
 def _tmpfiles(nome: str, b: bytes) -> str:
-    r = requests.post("https://tmpfiles.org/api/v1/upload", timeout=ATTESA_FILE, files={"file": (nome, b, _tipo_file(nome))})
+    r = requests.post("https://tmpfiles.org/api/v1/upload", timeout=ATTESA_FILE, headers=CHI_SONO, files={"file": (nome, b, _tipo_file(nome))})
     url = str(((r.json() or {}).get("data") or {}).get("url") or "")
     if r.status_code != 200 or "tmpfiles.org/" not in url:
         raise ValueError(f"{r.status_code} {url[:120]}")

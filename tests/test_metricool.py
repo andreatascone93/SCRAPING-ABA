@@ -104,6 +104,7 @@ class MetricoolFinto:
             self.caricate.append(nome)
             return Risposta(200, {"data": {"url": f"http://tmpfiles.org/abc{len(self.caricate)}/{nome}"}})
         nome = kw["files"]["fileToUpload"][0]
+        assert kw["headers"]["User-Agent"].startswith("Postilla/")     # col nome predefinito Litterbox risponde 412
         assert kw["data"]["time"] == "1h"
         u = f"https://litter.catbox.moe/{len(self.caricate)}-{nome}"
         self.caricate.append(u)
