@@ -143,7 +143,8 @@ function guarda(x) {
       const v = h("video", { src, poster: ferma, controls: true, playsinline: true, loop: true });
       schermo.replaceChildren(v);
       comandi.replaceChildren();
-      // con l'audio parte dentro questo tocco; se il browser non vuole, parte muto e l'audio si riaccende dai comandi
+      // con l'audio parte dentro questo tocco; se il browser non vuole, parte muto e l'audio si riaccende dai comandi.
+      // Parte da play(), non dall'attributo autoplay: è da play() che le prove dal vivo lo zittiscono
       v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
     } else {
       const cv = h("canvas", { width: 540, height: 960 }), tocco = h("button", { type: "button", class: "rc-g-tocco" });

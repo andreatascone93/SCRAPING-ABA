@@ -597,6 +597,11 @@ def main() -> int:
                     };
                     const parti = HTMLMediaElement.prototype.play;
                     HTMLMediaElement.prototype.play = function () { this.volume = 0; return parti.call(this); };
+                    // e un video che un giorno partisse da solo, senza play(), è a volume zero da quando entra nella pagina
+                    new MutationObserver(righe => { for (const r of righe) for (const n of r.addedNodes) {
+                      if (n instanceof HTMLMediaElement) n.volume = 0;
+                      else if (n.querySelectorAll) n.querySelectorAll("video, audio").forEach(m => { m.volume = 0; });
+                    } }).observe(document, {childList: true, subtree: true});
                   })();""")
                 page = contesto.new_page()
                 page.on("console", lambda m: errori.append("console: " + m.text[:300]) if m.type == "error" else None)
