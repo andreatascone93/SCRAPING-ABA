@@ -92,8 +92,11 @@ reel di prova la traccia è a circa −20 LUFS, con le punte a −1,5 dB.
 
 ### La copertina
 
-È il fotogramma che si vede nella griglia del profilo. Di suo è il primo titolo già scritto. Per cambiarla si
-porta l'anteprima sul punto giusto e si tocca «Usa questo fotogramma»; «Automatica» torna a quella di prima.
+È il fotogramma che si vede nella griglia del profilo. Di suo è il primo titolo già scritto, con il testo che ha
+sotto finito di scrivere e la matita ormai via dal foglio; se c'è il conto alla rovescia, un attimo prima che
+parta. Se il reel non comincia con un'apertura, è la prima scena scritta per intero. In ogni caso è un momento
+fermo: niente a metà. Per cambiarla si porta l'anteprima sul punto giusto e si tocca «Usa questo fotogramma»;
+«Automatica» torna a quella di prima.
 
 ### Le zone coperte da Instagram
 

@@ -129,6 +129,7 @@ class Prove:
     def __init__(self, page, base: str, pid: str, radice: Path, scatti: Path):
         self.page, self.base, self.pid, self.radice, self.scatti = page, base, pid, radice, scatti
         self.esiti: list[dict] = []
+        self.copertina_detta = ""                            # «al secondo …», come lo dice la pagina del reel
 
     # --- attrezzi
     def api(self, percorso: str, dati=None) -> dict:
@@ -288,6 +289,7 @@ class Prove:
             return
         self.page.wait_for_selector("#v-video:not(.nascosto)", timeout=20000)
         r.update(sul_post={k: video.get(k) for k in ("file", "durata", "peso", "superato", "suoni")}, riquadro=" ".join(self.testo("#v-video").split())[:260])
+        self.copertina_detta = r["copertina"] = " ".join(self.testo("#v-copertina-dice").split())
         file = Path(video["cartella"]) / "reel.mp4"
         if self.radice not in file.parents:
             note.append(f"il video è finito fuori dalla cartella provvisoria: {file}")
@@ -390,6 +392,16 @@ class Prove:
             return {misure: c.width + "×" + c.height, colori: visti.size}; }""", qui)
         if r["copertina"]["colori"] < 4:
             note.append("la copertina disegnata nella raccolta sembra vuota")
+        # la copertina che Postilla sceglie da sé è un momento fermo: un centesimo prima e uno dopo il disegno è lo stesso
+        # (se qualcosa si stesse scrivendo, o la matita fosse ancora sul foglio, cambierebbe); ed è quella della pagina del reel
+        r["copertina"].update(self.page.evaluate("""i => { const x = window.RACCOLTA.voci[i], V = window.Verticale, t = window.Raccolta.copertinaDi(x.reel);
+            const disegno = q => { const cv = document.createElement("canvas"); V.disegnaReel(cv, x.reel, q, {colore: x.colore}, .25); return cv.toDataURL(); };
+            const qui = disegno(t);
+            return {secondo: t.toFixed(1).replace(".", ","), ferma: qui === disegno(t - .01) && qui === disegno(t + .01)}; }""", posto))
+        if not r["copertina"]["ferma"]:
+            note.append("la copertina scelta da Postilla non è un momento fermo: qualcosa si sta ancora scrivendo, o la matita è sul foglio")
+        if self.copertina_detta and f"al secondo {r['copertina']['secondo']} " not in self.copertina_detta + " ":
+            note.append(f"la raccolta e la pagina del reel non scelgono la stessa copertina: {r['copertina']['secondo']} contro «{self.copertina_detta}»")
         if r["scheda"]["stato"] != "Video pronto" or not re.fullmatch(r"\d+,\d s", r["scheda"]["durata"]):
             note.append("la scheda del reel non dice «Video pronto» con la sua durata")
         r["schede_in_alto"] = {"voci": [" ".join(t.split()) for t in self.page.locator(".dv-schede a").all_text_contents()],

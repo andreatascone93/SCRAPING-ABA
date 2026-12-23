@@ -867,6 +867,17 @@ class Raccolta(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r"statico\('([\w.]+)'\)", modello)),
                          ["carosello.js", "divulgazione.css", "raccolta.css", "raccolta.js", "suoni.js", "verticale.js"])
 
+    def test_la_copertina_si_sceglie_come_nella_pagina_del_reel(self):
+        """La regola che sceglie la copertina sta in due file (la pagina del reel e la raccolta): deve restare la stessa,
+        altrimenti la raccolta mostrerebbe una copertina diversa da quella che finisce accanto al video."""
+        def regola(nome: str) -> str:
+            testo = (ricava.CARTELLA_STATICI / nome).read_text(encoding="utf-8")
+            m = re.search(r"^function copertinaDi\(r\) \{\n(.*?)^\}", testo, re.S | re.M)
+            self.assertIsNotNone(m, f"in {nome} non trovo la regola della copertina")
+            return m.group(1)
+        self.assertEqual(regola("ricava.js"), regola("raccolta.js"))
+        self.assertIn("tutto", regola("raccolta.js"))                 # la regola c'è davvero, non due funzioni vuote
+
 
 if __name__ == "__main__":
     unittest.main()

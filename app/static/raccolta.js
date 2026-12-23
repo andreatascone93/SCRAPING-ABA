@@ -33,15 +33,17 @@ function h(tag, attr = {}, ...figli) {
 const contesto = x => ({ colore: x.colore,
   pillola: x.reel && x.reel.pillola != null ? x.reel.pillola : (x.testata || {}).pillola,
   serie: x.reel && x.reel.serie != null ? x.reel.serie : (x.testata || {}).serie });
-// La copertina, con la stessa regola della pagina del reel: quella scelta a mano, altrimenti il momento della prima
-// scena in cui il titolo è scritto e, se c'è un conto, prima che parta
+// La copertina, con la stessa regola della pagina del reel (copertinaDi in ricava.js: le due vanno cambiate insieme):
+// quella scelta a mano, altrimenti un momento fermo della prima scena. Di un'apertura: il titolo scritto, il testo
+// sotto finito (la matita se n'è andata) e, se c'è un conto, prima che parta; di un'altra scena: quando è scritta tutta
 function copertinaDi(r) {
   const tm = V.tempi(r), q = tm.scene[0];
   if (r.copertina != null) return Math.min(r.copertina, Math.max(0, tm.durata - .05));
   if (!q) return 0;
   const m = q.m, tutto = Math.max(0, q.d - m.uscita - .05);
-  if (m.titolo) { const c = Math.max(m.titolo.vis + 1.2, m.testo ? m.testo.vis + .05 : 0); return Math.min(m.conto ? Math.min(c, m.conto.t0 - .02) : c, tutto); }
-  return tutto;
+  if (r.scene[0].tipo !== "apertura" || !m.titolo) return tutto;
+  const c = Math.max(m.titolo.vis + 1.2, m.testo ? m.testo.vis + .9 : 0);
+  return Math.min(m.conto ? Math.min(c, m.conto.t0 - .02) : c, tutto);
 }
 const scalaDi = cv => Math.min(1, (cv.clientWidth || 220) * Math.min(2, window.devicePixelRatio || 1) / V.W);
 const dalCopione = x => x.tipo === "post" && !!x.reel && !!V;
