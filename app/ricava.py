@@ -64,7 +64,8 @@ SCRITTURE = {
 }
 RESA_BASE = {"scrittura": "mista", "pagina": True, "suoni": True}
 # Le registrazioni dei suoni: static/suoni/<famiglia>-NN.wav (quali famiglie esistono lo sa verticale.js)
-CARTELLA_SUONI = Path(__file__).resolve().parent / "static" / "suoni"
+CARTELLA_STATICI = Path(__file__).resolve().parent / "static"
+CARTELLA_SUONI = CARTELLA_STATICI / "suoni"
 FAMIGLIE_SUONI = ("tasto", "spazio", "campanello", "penna", "tratto", "evidenziatore", "pagina", "tic", "tac")
 
 # --------------------------------------------------------------------------- #
@@ -553,6 +554,76 @@ def stato(p: dict) -> dict:
         reel = {**reel, **resa_di(reel)}
     return {"reel": reel, "proposta": p.get("reel_proposta"), "prima": bool(p.get("reel_prima")),
             "storie": p.get("storie") or [], "storie_proposta": p.get("storie_proposta"), "video": video}
+
+
+# --------------------------------------------------------------------------- #
+# La raccolta: tutti i reel in un posto solo (pagina /divulgazione/reel)
+# --------------------------------------------------------------------------- #
+
+def raccolta() -> list[dict]:
+    """Tutti i reel, i più recenti prima. Quelli ricavati dai post (bozze e settimane) con il loro copione e, se è
+    stato esportato ed è ancora nella sua cartella, il video; poi quelli «con te presente» (presenza.py), a qualunque
+    punto siano. Un post senza più testo non si può riaprire nella pagina del reel, e qui non compare."""
+    import metricool  # qui e non in cima, come presenza più sotto: sono moduli che a loro volta usano questo
+    voci = []
+    for sid in dv._file_con_post():
+        for p in (dv.leggi(sid) or {}).get("post") or []:
+            if p.get("stato") in dv.VUOTI or not (p.get("gancio") or p.get("slide")):
+                continue
+            st = stato(p)
+            reel = st["reel"] if (st["reel"] or {}).get("scene") else None
+            video = st["video"]
+            if not (reel or video):
+                continue
+            inviato = p.get(metricool.ALTRI).get("reel") if isinstance(p.get(metricool.ALTRI), dict) else None
+            mc = metricool.stato_altro(inviato, bool(video) and isinstance(inviato, dict) and inviato.get("copione") != video.get("copione"))
+            voci.append({
+                "tipo": "post", "sid": sid, "pid": p["id"], "titolo": p.get("gancio") or "Post senza titolo",
+                "colore": p.get("colore") if p.get("colore") in dv.COLORI else "lilla", "testata": testata(p),
+                "dove": "Bozze" if sid == dv.BOZZE else f"Settimana {dv.etichetta_settimana(sid)}",
+                "reel": reel, "storie": len(st["storie"]),
+                "video": {k: video.get(k) for k in ("il", "durata", "peso", "suoni", "superato")} if video else None,
+                "metricool": {"stato": mc["stato"], "nome": mc["nome"], "quando": mc["a_parole"]} if mc else None,
+                "modificato": max((reel or {}).get("modificato") or "", (video or {}).get("il") or ""),
+                "link": f"/divulgazione/post/{sid}/{p['id']}/reel",
+                "guarda": f"/api/ricava/{sid}/{p['id']}/reel/video" if video else ""})
+    import presenza  # qui e non in cima: presenza.py parte da questo modulo
+    for x in presenza.elenco():
+        if x.get("tipo") != "reel":
+            continue
+        video = None
+        if x.get("tempo") == "pronto":            # il video c'è: quando è stato fatto, e se il montaggio è cambiato dopo
+            try:
+                pr = presenza.leggi(x["id"])
+            except NonSiPuo:
+                pr = {}
+            v, base = pr.get("video") or {}, (pr.get("montaggio") or {}).get("base") or {}
+            video = {"il": v.get("quando") or "", "durata": v.get("durata"), "peso": v.get("peso"), "suoni": True,
+                     "superato": bool(base) and v.get("montato") != base.get("impronta")}
+        voci.append({"tipo": "presente", "id": x["id"], "titolo": x.get("titolo") or "Reel",
+                     "colore": x.get("colore") if x.get("colore") in dv.COLORI else "lilla",
+                     "tempo": x.get("tempo") or "script", "tempo_nome": x.get("tempo_nome") or "Script", "cosa": x.get("cosa") or "",
+                     "video": video, "metricool": None, "modificato": x.get("modificato") or "",
+                     "link": f"/divulgazione/presente/{x['id']}",
+                     "guarda": f"/api/presente/{x['id']}/reel.mp4" if video else ""})
+    return sorted(voci, key=lambda x: x["modificato"], reverse=True)
+
+
+_impronte: dict[str, tuple] = {}
+
+
+def statico(nome: str) -> str:
+    """L'indirizzo di un file di static/ con, come versione, l'impronta del suo contenuto: quando il file cambia
+    cambia anche l'indirizzo, e il browser non può tenersi quello di prima (né serve ricordarsi di alzare un numero)."""
+    f = CARTELLA_STATICI / nome
+    try:
+        st = f.stat()
+        chiave = (st.st_mtime_ns, st.st_size)
+        if _impronte.get(nome, (None, ""))[0] != chiave:
+            _impronte[nome] = (chiave, hashlib.sha1(f.read_bytes()).hexdigest()[:10])
+        return f"/static/{nome}?v={_impronte[nome][1]}"
+    except OSError:
+        return f"/static/{nome}"
 
 
 # --------------------------------------------------------------------------- #
@@ -1207,6 +1278,14 @@ def crea_router(pagina, lavoro, solo_mac):
             return f()
         except NonSiPuo as e:
             return errore(e)
+
+    @r.get("/divulgazione/reel", response_class=HTMLResponse)
+    def pagina_raccolta(request: Request):
+        import bozze
+        voci = raccolta()
+        return pagina(request, "divulgazione_reel.html", attivo="divulgazione", scheda="reel", pref=dv.preferenze(),
+                      n_bozze=len(bozze.bozze()["post"]), voci=voci, statico=statico,
+                      dati_js={"voci": voci, "profilo": dv.preferenze()["profilo"], "suoni": suoni_reel()})
 
     @r.get("/divulgazione/post/{sid}/{pid}/reel", response_class=HTMLResponse)
     def pagina_ricava(request: Request, sid: str, pid: str):

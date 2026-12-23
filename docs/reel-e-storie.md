@@ -92,8 +92,11 @@ reel di prova la traccia è a circa −20 LUFS, con le punte a −1,5 dB.
 
 ### La copertina
 
-È il fotogramma che si vede nella griglia del profilo. Di suo è il primo titolo già scritto. Per cambiarla si
-porta l'anteprima sul punto giusto e si tocca «Usa questo fotogramma»; «Automatica» torna a quella di prima.
+È il fotogramma che si vede nella griglia del profilo. Di suo è il primo titolo già scritto, con il testo che ha
+sotto finito di scrivere e la matita ormai via dal foglio; se c'è il conto alla rovescia, un attimo prima che
+parta. Se il reel non comincia con un'apertura, è la prima scena scritta per intero. In ogni caso è un momento
+fermo: niente a metà. Per cambiarla si porta l'anteprima sul punto giusto e si tocca «Usa questo fotogramma»;
+«Automatica» torna a quella di prima.
 
 ### Le zone coperte da Instagram
 
@@ -134,6 +137,26 @@ Sondaggi, adesivi e link si aggiungono dall'app di Instagram al momento di pubbl
 - La musica non si mette qui: un account Creator la aggiunge dall'app di Instagram al momento di pubblicare.
   I suoni dei gesti invece sono già nel video.
 
+## Tutti i reel in un posto
+
+In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tutti i reel, i più recenti prima.
+
+- Ci sono i reel ricavati dai post, delle bozze e del calendario, e quelli di «Con te presente», a qualunque
+  punto siano. Un post che ha solo le storie non compare.
+- Ogni reel è uno schermo in piedi. Per quelli ricavati da un post la copertina la disegna la pagina dal copione
+  di adesso, anche se il video non è ancora stato esportato; per gli altri si vede la prima immagine del video.
+- L'etichetta dice a che punto è: **«Video pronto»**, **«Video da rifare»** (il copione, o il montaggio, è
+  cambiato dopo l'esportazione), **«Da esportare»** (c'è il copione, non il video); per quelli con te presente
+  «Script», «Girato», «Da rivedere». Se il reel è stato mandato a Metricool c'è una seconda etichetta («Su
+  Metricool», «Pubblicato da Metricool»…: vedi `docs/metricool.md`).
+- **«Guarda»** apre il reel in grande: il video esportato, con il suo audio, oppure, se il video non c'è ancora,
+  il reel che gira dal copione con i suoi suoni. Quando il video è di prima si può scegliere tra i due.
+  Accanto: quando è stato salvato, quanto dura e quanto pesa; dal Mac «Apri la cartella», da iPad e telefono
+  «Scarica».
+- **«Apri»** porta alla pagina del reel, dove si corregge, si esporta e, da iPad e telefono, si passa a Instagram
+  con «Condividi» (che copia anche la didascalia). Dalla raccolta non si cambia niente.
+- In alto si sceglie se vedere tutti i reel, solo quelli con il video o solo quelli ancora senza.
+
 ## Come è fatto
 
 - `app/ricava.py`: lo schema (tipi di scena, formati delle storie, campi e limiti: la pagina costruisce i moduli
@@ -167,6 +190,11 @@ Sondaggi, adesivi e link si aggiungono dall'app di Instagram al momento di pubbl
   traccia muta.
 - Limiti: 9 scene, 12 storie, ritmo 0,6–1,4, durata di una scena 1,5–30 secondi, video fino a 90 secondi.
 
+- **La raccolta.** `ricava.raccolta()` legge i post di bozze e settimane e l'elenco di `presenza.py` e dà una
+  voce per reel; la pagina è `templates/divulgazione_reel.html` con `static/raccolta.js` e `raccolta.css`. Le
+  copertine le disegna `verticale.js` nel browser. I file di `static/` qui si caricano con `ricava.statico()`,
+  che mette nell'indirizzo l'impronta del contenuto: non c'è un numero di versione da alzare a mano.
+
 Prove: `tests/test_ricava.py` (motore simulato, niente rete; il video di prova lo monta ffmpeg).
 
 Prove dal vivo, da lanciare a mano sul Mac dopo un cambiamento importante. Lavorano su una copia delle bozze: i
@@ -176,13 +204,13 @@ post veri e la cartella Divulgazione non vengono toccati.
   Claude vero scrive un copione e le storie (due richieste del piano; nessuna con `--senza-claude`).
 - `uv run --with playwright python tests/dal_vivo_ricava_pagina.py [id del post]`: la pagina in un browser vero,
   di serie il motore di Safari (la prima volta va scaricato con `uv run --with playwright python -m playwright
-  install webkit`). Fa il giro completo, dal Banco al video esportato e alle immagini delle storie, e lascia le
-  schermate nella cartella indicata con `--scatti`. Prova anche i suoni (registrazioni caricate, anteprima al
+  install webkit`). Fa il giro completo, dal Banco al video esportato e alle immagini delle storie, fino alla
+  scheda «Reel» dove il reel esportato si ritrova e si guarda, e lascia le schermate nella cartella indicata
+  con `--scatti`. Prova anche i suoni (registrazioni caricate, anteprima al
   passo dell'audio, traccia nel video), ma a volume zero: dal Mac non esce niente.
 
 ## Cosa non c'è ancora
 
-- L'invio di reel e storie a Metricool (il connettore li accetta: si aggiungerà un tasto come per i caroselli).
 - La mano che scrive, la voce: sono i gradini successivi.
 - Un comando del volume, o la scelta di altre registrazioni, dalla pagina: per ora il missaggio è in
   `suoni.js` (`VOLUME`, un numero per famiglia di suoni).
