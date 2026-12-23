@@ -2,7 +2,7 @@
 di quello che c'è in Postilla viene toccato, video e immagini finiscono in una cartella che poi sparisce.
 
     uv run --with playwright python tests/dal_vivo_presenza_pagina.py [--motore webkit|chromium|firefox] [--scatti cartella]
-                                    [--voce] [--ascolto vero] [--modello rapida|accurata] [--modelli cartella]
+                                    [--voce] [--ascolto vero] [--modello rapida|accurata|prova] [--modelli cartella]
                                     [--attesa secondi] [--eseguibile browser]
 
 La prima volta il motore va scaricato: `uv run --with playwright python -m playwright install webkit`.
@@ -20,6 +20,9 @@ sintetica (`say` sul Mac) e li ascolta il riconoscimento vero: la prima volta sc
 dati di Postilla (0,5 GB «rapida», 1,6 GB «accurata»), dove poi resta per l'uso di tutti i giorni. `--modelli` indica
 un'altra cartella dei modelli (serve quando la prova gira da una copia del programma che non ha i suoi dati);
 `--attesa` quanti secondi aspettare il montaggio (di serie 7 minuti, 40 con l'ascolto vero, che la prima volta scarica).
+`--modello prova` usa il modello minimo (75 MB) in una cartella provvisoria che poi sparisce: serve a provare nella
+pagina la prima volta per intero, scaricamento compreso, in un paio di minuti. Capisce male l'italiano: qualche
+battuta non ritrovata è normale, conta che il lavoro arrivi in fondo e che la pagina dica a che punto è.
 
 Quello che la seconda Postilla scrive (anche gli errori dei suoi lavori) resta in `seconda-postilla.txt` accanto alle
 schermate; se un passo non riesce le ultime righe finiscono nel resoconto. Se il montaggio si ferma senza dire
@@ -82,6 +85,8 @@ def servi(radice: Path, porta: int, modelli: str = "") -> None:
         import trascrizione
         os.environ["ABA_ASCOLTO_VERO"] = "1"
         trascrizione.cartella_modelli = lambda: Path(modelli)
+        trascrizione.MODELLI["prova"] = {"nome": "tiny", "deposito": "Systran/faster-whisper-tiny",
+                                         "cartella": "models--Systran--faster-whisper-tiny", "peso": 0.075, "etichetta": "Prova"}
     import uvicorn
 
     import server
@@ -274,11 +279,15 @@ class Prove:
     def aspetta_il_montaggio(self, secondi: int) -> str:
         """Aspetta la vista del montaggio. Rende "" quando arriva, altrimenti che cosa è andato storto: anche un lavoro
         che si ferma senza dirlo (nella pagina il tempo trascorso smette di avanzare)."""
-        fine, visto, da_quando = time.monotonic() + secondi, None, time.monotonic()
+        fine, visto, da_quando, scattata = time.monotonic() + secondi, None, time.monotonic(), False
         while time.monotonic() < fine:
             if self.page.locator('.p-vista[data-vista="montaggio"]:not(.nascosto)').count():
                 return ""
+            if self.page.locator("#p-esito-girato.non-riuscito:not(.nascosto)").count():
+                return "il montaggio non è riuscito, e la pagina lo dice"
             ora = self.testo("#p-monta-av .tempo") if self.page.locator("#p-monta-av:not(.nascosto) .tempo").count() else None
+            if ora and not scattata:                         # com'è la pagina mentre lavora
+                scattata = bool(self.scatta("4b-montaggio-in-corso"))
             if ora != visto:
                 visto, da_quando = ora, time.monotonic()
             elif ora is None and time.monotonic() - da_quando > 20:
@@ -320,8 +329,10 @@ class Prove:
         inizio = time.monotonic()
         self.page.click("#p-monta")
         fermo = self.aspetta_il_montaggio(self.attesa)
-        if fermo:
-            r["errore"] = fermo + ": " + (self.testo("#p-monta-av") or self.testo("#p-esito-girato"))[:260]
+        if fermo:                                            # quello che la pagina dice adesso, non la barra di prima
+            dice = self.testo("#p-esito-girato" if self.page.locator("#p-esito-girato:not(.nascosto)").count() else "#p-monta-av")
+            r["errore"] = f"{fermo}: {dice[:400]}"
+            r["ultimo_avviso"] = self.testo("#toast")[:400]
             r["seconda_postilla"] = self.dove_e_ferma()
             if "risponde ancora" in r["seconda_postilla"]:
                 r["produzione"] = json.dumps({k: v for k, v in self.stato().items() if k in ("stato", "clip", "montaggio")},
@@ -474,11 +485,13 @@ def main() -> int:
         return 2
     import clip_di_prova
     import libreria as lib
-    modelli_veri = str(Path(opzione("--modelli") or lib.DB_PATH.parent / "modelli").expanduser()) if ascolto_vero else ""
+    dei_modelli = opzione("--modelli") or ("" if modello == "prova" else str(lib.DB_PATH.parent / "modelli"))
 
     with tempfile.TemporaryDirectory() as tmp:
         radice = Path(tmp).resolve()
         prepara(radice, modello)
+        # il modello di prova, se non è detto altro, sta nella cartella provvisoria e sparisce con lei
+        modelli_veri = str(Path(dei_modelli or radice / "modelli-di-prova").expanduser()) if ascolto_vero else ""
         inizio = time.monotonic()
         clip = clip_di_prova.crea(radice / "girato", voce=voce)
         print(f"Video di prova: {len(clip)} ({', '.join(str(c['durata']) + ' s' for c in clip)}), fatti in {time.monotonic() - inizio:.0f} s; "

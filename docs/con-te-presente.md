@@ -97,7 +97,8 @@ dove sono, Postilla li legge da lì e non li copia. Dall'iPad (o trascinandoli n
 5. dà al video la resa del profilo.
 
 La prima volta scarica il riconoscimento della voce (1,6 GB quello «Accurato», 0,5 quello «Rapido»: si sceglie
-nella stessa pagina). Poi resta sul Mac.
+nella stessa pagina) e dice a che punto è. Poi resta sul Mac e si carica dal disco, senza rete. Se il montaggio
+non riesce, il motivo resta scritto sotto il tasto finché non si riprova.
 
 ### 5 · La revisione
 
@@ -219,7 +220,11 @@ si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto
   piano dei tagli (`piano`), tabella dei colori (`cubo`), ritaglio (`ritaglio`), geometria del riquadro
   (`espressione`). Con ffmpeg: `rendi_unita` (un pezzo tagliato, verticale e colorato; i pezzi già fatti non si
   rifanno), `unisci`, `comando_finale`.
-- `app/trascrizione.py`: faster-whisper (Whisper su CTranslate2), in locale. Il modello sta in `dati/modelli/`.
+- `app/trascrizione.py`: faster-whisper (Whisper su CTranslate2), in locale. Il modello sta in `dati/modelli/`:
+  lo scarica Postilla (`_scarica`, con il conto dei byte arrivati preso dalle barre della libreria, perché sul
+  disco possono comparire solo alla fine) e poi lo carica dalla sua cartella, senza passare dalla rete. L'audio
+  lo legge Postilla dal WAV fatto da ffmpeg e lo passa già pronto (`_audio`): se lo aprisse il riconoscimento
+  passerebbe da PyAV, e con la versione 19 la sua chiamata non funziona più.
 - `app/static/parlato.js`: la regia (i tempi di tutto, ricavati dalle parole dette) e il disegno delle
   grafiche, con la matita di `carosello.js` e gli attrezzi di `verticale.js` (`window.VerticaleAttrezzi`).
   L'anteprima e il video finito usano lo stesso codice.
@@ -246,6 +251,10 @@ si continuano a rivedere lì. In una scheda con la foto, la foto prende il posto
 - `tests/test_montaggio.py`: il motore, senza video (parole finte con i loro tempi).
 - `tests/test_presenza.py`: script, pagine e il giro completo fino al file MP4, con Claude e l'ascolto
   simulati e ffmpeg vero.
+- `tests/test_trascrizione.py`: il riconoscimento della voce senza modello e senza rete: lo scaricamento che dice
+  a che punto è, il modello caricato dal disco, l'audio passato già pronto, gli errori detti in chiaro, un lavoro
+  interrotto che non resta «in corso»; più i pezzi veri che non hanno bisogno del modello (filtro della voce,
+  caratteristiche).
 - `tests/clip_di_prova.py <cartella> [--voce] [--breve]`: fa il girato finto delle prove, con una sagoma
   disegnata, una falsa partenza, una battuta ripetuta e una detta con altre parole. Con `--voce` parla una voce
   sintetica (`say` sul Mac): serve a provare il riconoscimento vero.

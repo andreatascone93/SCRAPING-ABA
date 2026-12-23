@@ -440,7 +440,7 @@ $("#p-voce").addEventListener("change", async e => {
 });
 $("#p-monta").addEventListener("click", async () => {
   const b = $("#p-monta"), esito = $("#p-esito-girato");
-  b.disabled = true; esito.classList.add("nascosto"); ferma();
+  b.disabled = true; esito.classList.add("nascosto"); esito.classList.remove("non-riuscito"); ferma();
   try {
     await salvaOra();
     const r = await api(`/api/presente/${pr.id}/prepara`, {});
@@ -451,7 +451,12 @@ $("#p-monta").addEventListener("click", async () => {
     esito.classList.remove("nascosto");
     await caricaPiano();
     if (pr.montaggio.base) mostraVista("montaggio");
-  } catch (e) { toast(e.message, 9000); await ricarica().catch(() => {}); }
+  } catch (e) {   // resta scritto: un lavoro lungo può finire male quando nessuno sta guardando
+    toast(e.message, 9000);
+    esito.innerHTML = `<b>Il montaggio non è riuscito.</b> ${esc(e.message)}`;
+    esito.classList.add("non-riuscito"); esito.classList.remove("nascosto");
+    await ricarica().catch(() => {});
+  }
   disegnaGirato();
 });
 
