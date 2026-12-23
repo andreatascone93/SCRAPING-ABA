@@ -9,7 +9,8 @@ La prima volta il motore va scaricato: `uv run --with playwright python -m playw
 Avvia una seconda Postilla su una porta libera (solo le pagine: niente report, niente sorveglianza delle cartelle,
 niente Finder che si apre, Claude simulato) e fa quello che si fa a mano: dal Banco «Ricava reel», lo scheletro dal post, l'anteprima, il ritmo,
 le scritte che si scrivono e i loro suoni, l'esportazione del video riguardato nella pagina, le storie con le loro immagini,
-la pagina alle misure dell'iPad. I suoni si provano a volume zero: dal computer non esce niente.
+la pagina alle misure dell'iPad, e alla fine la scheda «Reel» di Divulgazione, dove il reel esportato si ritrova e si guarda.
+I suoni si provano a volume zero: dal computer non esce niente.
 Per ogni passo scrive che cosa ha visto; alla fine gli errori comparsi nella pagina. Le schermate restano in `--scatti`.
 
 Non è una prova automatica (il nome non comincia per `test`) e non fa richieste a Claude.
@@ -364,6 +365,116 @@ class Prove:
                 note.append(f"a {larghezza}×{altezza} la pagina esce di lato ({vista['pagina']} punti su {vista['finestra']})")
             r["schermate"].append(self.scatta(f"4-{nome}"))
 
+    def raccolta(self, r: dict, note: list[str]) -> None:
+        """La scheda «Reel» di Divulgazione: il reel appena esportato è lì con la sua copertina, e «Guarda» lo fa partire."""
+        righe_di_schede = """() => new Set([...document.querySelectorAll(".dv-schede a")].map(a => Math.round(a.getBoundingClientRect().top))).size"""
+        self.page.set_viewport_size({"width": MISURE["mac"][0], "height": MISURE["mac"][1]})
+        self.page.goto(f"{self.base}/divulgazione/reel", wait_until="networkidle")
+        self.page.evaluate("() => window.Verticale.pronto.then(() => true)")
+        voci = self.page.evaluate("() => window.RACCOLTA.voci.map(x => ({chi: x.pid || x.id, video: !!x.video, copione: !!x.reel}))")
+        r["reel_nella_raccolta"] = len(voci)
+        posto = next((i for i, x in enumerate(voci) if x["chi"] == self.pid), None)
+        if posto is None:
+            r["errore"] = "il reel del post di prova non è nella raccolta"
+            return
+        qui = f'.rc-voce[data-i="{posto}"]'
+        # la copertina è disegnata quando sotto compare la durata del reel (la scrive lo stesso passo che disegna)
+        self.page.wait_for_function("s => /\\d/.test((document.querySelector(s + ' .rc-durata') || {}).textContent || '')", arg=qui, timeout=15000)
+        r["scheda"] = {"stato": self.testo(qui + " .rc-stato"), "durata": self.testo(qui + " .rc-durata"), "testata": self.testo(qui + " .rc-tipo"),
+                       "titolo": self.testo(qui + " .rc-titolo")}
+        r["copertina"] = self.page.evaluate("""s => { const c = document.querySelector(s + " canvas"), copia = document.createElement("canvas");
+            copia.width = c.width; copia.height = c.height;
+            const x = copia.getContext("2d", {willReadFrequently: true}); x.drawImage(c, 0, 0);
+            const d = x.getImageData(0, 0, c.width, c.height).data, visti = new Set();
+            for (let i = 0; i < d.length; i += 4 * 53) visti.add((d[i] >> 4) + "," + (d[i + 1] >> 4) + "," + (d[i + 2] >> 4));
+            return {misure: c.width + "×" + c.height, colori: visti.size}; }""", qui)
+        if r["copertina"]["colori"] < 4:
+            note.append("la copertina disegnata nella raccolta sembra vuota")
+        if r["scheda"]["stato"] != "Video pronto" or not re.fullmatch(r"\d+,\d s", r["scheda"]["durata"]):
+            note.append("la scheda del reel non dice «Video pronto» con la sua durata")
+        r["schede_in_alto"] = {"voci": [" ".join(t.split()) for t in self.page.locator(".dv-schede a").all_text_contents()],
+                               "righe": self.page.evaluate(righe_di_schede)}
+        if r["schede_in_alto"]["righe"] != 1 or not any(t == "Reel" for t in r["schede_in_alto"]["voci"]):
+            note.append("le schede di Divulgazione non stanno in una riga, o manca «Reel»")
+        r["schermata"] = self.scatta("5-raccolta")
+        # i tre gruppi: questo reel ha il video, tra quelli «ancora senza» non deve esserci
+        self.page.click('#rc-filtri [data-filtro="senza"]')
+        nascosto = not self.page.locator(qui).is_visible()
+        self.page.click('#rc-filtri [data-filtro="video"]')
+        visibile = self.page.locator(qui).is_visible()
+        self.page.click('#rc-filtri [data-filtro="tutti"]')
+        r["gruppi"] = {"fuori_da_ancora_senza_video": nascosto, "dentro_con_il_video": visibile,
+                       "tutti": self.page.locator(".rc-voce:visible").count()}
+        if not (nascosto and visibile and r["gruppi"]["tutti"] == len(voci)):
+            note.append("i gruppi «Con il video» / «Ancora senza video» non dividono bene i reel")
+        # «Guarda»: il video esportato parte nel riquadro, con il suo audio
+        self.page.click(qui + " .rc-schermo")
+        self.page.wait_for_selector("dialog.rc-dialogo[open] video", timeout=10000)
+        try:
+            self.page.wait_for_function("""() => { const v = document.querySelector("dialog.rc-dialogo video");
+                                                   return v.readyState >= 2 && v.currentTime > 0.5; }""", timeout=20000)
+        except Exception:  # noqa: BLE001  (quello che non è partito lo dicono i numeri qui sotto)
+            pass
+        r["guarda"] = self.page.evaluate("""() => { const v = document.querySelector("dialog.rc-dialogo video");
+            return {misure: v.videoWidth + "×" + v.videoHeight, durata: Math.round(v.duration * 100) / 100, tempo: Math.round(v.currentTime * 100) / 100,
+                    fermo: v.paused, con_audio: !v.muted, errore: v.error ? v.error.code : null,
+                    racconto: document.querySelector(".rc-g-racconto").textContent,
+                    tasti: [...document.querySelectorAll(".rc-g-tasti .btn")].map(b => b.textContent.trim())}; }""")
+        visto = r["guarda"]
+        if visto["errore"] or not visto["misure"].startswith("1080") or visto["tempo"] <= 0.5:
+            note.append("nel riquadro «Guarda» il video non è partito")
+        elif not visto["con_audio"]:
+            note.append("nel riquadro «Guarda» il video è partito senza audio")
+        if not visto["racconto"].startswith("Video salvato il "):
+            note.append("il riquadro «Guarda» non dice quando è stato salvato il video")
+        r["schermata_guarda"] = self.scatta("5-raccolta-guarda")
+        self.page.keyboard.press("Escape")
+        self.page.wait_for_function("() => !document.querySelector('dialog.rc-dialogo')", timeout=5000)
+        # il copione corretto dopo l'esportazione: la raccolta lo dice e fa scegliere tra il video e il copione di adesso
+        adesso = self.stato()["reel"]
+        cambiato = json.loads(json.dumps(adesso))
+        cambiato["scene"][0]["titolo"] = (cambiato["scene"][0].get("titolo") or "Titolo") + " (corretto)"
+        self.api(f"/api/ricava/{SID}/{self.pid}/reel/salva", {"reel": cambiato})
+        self.page.reload(wait_until="networkidle")
+        self.page.evaluate("() => window.Verticale.pronto.then(() => true)")
+        self.page.wait_for_function("() => window.Suoni.pronto()", timeout=20000)
+        posto = self.page.evaluate("p => window.RACCOLTA.voci.findIndex(x => x.pid === p)", self.pid)
+        qui = f'.rc-voce[data-i="{posto}"]'
+        r["dopo_una_correzione"] = {"stato": self.testo(qui + " .rc-stato")}
+        self.page.click(qui + " .rc-schermo")
+        self.page.wait_for_selector("dialog.rc-dialogo[open] .rc-g-scelte", timeout=10000)
+        self.page.click('.rc-g-scelte [data-modo="copione"]')
+        self.page.wait_for_selector("dialog.rc-dialogo canvas", timeout=10000)
+        self.page.wait_for_timeout(1600)
+        gira = self.page.evaluate("""() => { const a = window.Raccolta.aperto(), s = a.giro().stato(), audio = window.Suoni.orologio();
+            return {gira: s.gira, secondi: Math.round(s.t * 100) / 100, audio: audio == null ? null : Math.round(audio * 100) / 100}; }""")
+        r["dopo_una_correzione"]["copione_di_adesso"] = gira
+        if r["dopo_una_correzione"]["stato"] != "Video da rifare":
+            note.append("dopo una correzione al copione la raccolta non dice «Video da rifare»")
+        if not gira["gira"] or gira["secondi"] < 1:
+            note.append("«Copione di adesso» non fa girare il reel")
+        elif gira["audio"] is None or abs(gira["audio"] - gira["secondi"]) > 0.15:
+            note.append("nel riquadro «Guarda» i suoni del copione non stanno al passo delle immagini")
+        self.page.keyboard.press("Escape")
+        self.page.wait_for_function("() => !document.querySelector('dialog.rc-dialogo') && window.Suoni.orologio() == null", timeout=5000)
+        self.api(f"/api/ricava/{SID}/{self.pid}/reel/salva", {"reel": adesso})          # com'era: il video torna quello buono
+        # alle misure dell'iPad: niente esce di lato, le sei schede restano in una riga
+        for nome in ("ipad-orizzontale", "ipad-verticale"):
+            larghezza, altezza = MISURE[nome]
+            self.page.set_viewport_size({"width": larghezza, "height": altezza})
+            self.page.reload(wait_until="networkidle")
+            self.page.evaluate("() => window.Verticale.pronto.then(() => true)")
+            vista = self.page.evaluate("""() => ({pagina: document.documentElement.scrollWidth, finestra: window.innerWidth,
+                colonne: getComputedStyle(document.querySelector("#rc-griglia")).gridTemplateColumns.split(" ").length})""")
+            vista["righe_di_schede"] = self.page.evaluate(righe_di_schede)
+            r[nome] = vista
+            if vista["pagina"] > vista["finestra"] + 1:
+                note.append(f"a {larghezza}×{altezza} la raccolta esce di lato ({vista['pagina']} punti su {vista['finestra']})")
+            if vista["righe_di_schede"] != 1:
+                note.append(f"a {larghezza}×{altezza} le schede di Divulgazione vanno su {vista['righe_di_schede']} righe")
+            self.scatta(f"5-raccolta-{nome}")
+        self.page.set_viewport_size({"width": MISURE["mac"][0], "height": MISURE["mac"][1]})
+
 
 def main() -> int:
     if "--server" in sys.argv:
@@ -440,7 +551,8 @@ def main() -> int:
                 for nome, prova in (("dal Banco alla pagina", p.dal_banco), ("scheletro e anteprima", p.scheletro),
                                     ("scritte e suoni", p.suoni),
                                     ("ritmo, durata a mano, Annulla", p.ritmo), ("esportazione del video", p.esporta),
-                                    ("storie e loro immagini", p.storie), ("misure della finestra", p.misure)):
+                                    ("storie e loro immagini", p.storie), ("misure della finestra", p.misure),
+                                    ("la raccolta dei reel", p.raccolta)):
                     p.fai(nome, prova)
                 browser.close()
         finally:

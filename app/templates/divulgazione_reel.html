@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_macro.html" import icon, vuoto %}
+{# Divulgazione · Reel (23/12/2026): tutti i reel in un posto solo. I dati li prepara ricava.raccolta(); le copertine
+   le disegna il browser dal copione (raccolta.js con il motore dei reel). I file condivisi con le altre pagine
+   si caricano con statico(), che mette come versione l'impronta del file: qui non c'è un numero da tenere allineato. #}
+{% block titolo %}Reel · Divulgazione · Postilla{% endblock %}
+{% block contenuto %}
+<link rel="stylesheet" href="{{ statico('divulgazione.css') }}">
+<link rel="stylesheet" href="{{ statico('raccolta.css') }}">
+{% set con_video = voci|selectattr('video')|list|length %}
+<div class="pagina divulga raccolta">
+  <div class="intestazione">
+    <div class="titoli">
+      <div class="sopratitolo">Instagram{% if pref.profilo %} · @{{ pref.profilo }}{% endif %}</div>
+      <h1>Reel</h1>
+      <div class="sottotitolo">Tutti i reel in un posto solo: quelli ricavati dai post e quelli con te presente. Da qui si guardano, si riaprono per correggerli e si ritrova il video già esportato.</div>
+    </div>
+  </div>
+  {% include "_divulga_nav.html" %}
+
+  {% if voci %}
+  <div class="rc-barra">
+    <div class="k-viste" id="rc-filtri" role="group" aria-label="Quali reel mostrare">
+      <button type="button" data-filtro="tutti" class="acceso" aria-pressed="true">Tutti <span>{{ voci|length }}</span></button>
+      <button type="button" data-filtro="video" aria-pressed="false">Con il video <span>{{ con_video }}</span></button>
+      <button type="button" data-filtro="senza" aria-pressed="false">Ancora senza video <span>{{ voci|length - con_video }}</span></button>
+    </div>
+    <span class="d-spazio"></span>
+    <span class="muto piccolo">Un reel nuovo nasce dal Banco di un post, con «Ricava reel», oppure da «Con te presente».</span>
+  </div>
+
+  <div class="rc-griglia" id="rc-griglia">
+    {% for x in voci %}
+    {% set guardabile = x.video or (x.tipo == 'post' and x.reel) %}
+    {% set stato = ('rifare' if x.video.superato else 'pronto') if x.video else ('copione' if x.tipo == 'post' else x.tempo) %}
+    <article class="rc-voce" data-i="{{ loop.index0 }}" data-tipo="{{ x.tipo }}" data-video="{{ 1 if x.video else 0 }}"
+             style="--d-colore: var(--{{ x.colore }}); --d-tenue: var(--{{ x.colore }}-tenue)">
+      {% if guardabile %}<button type="button" class="rc-schermo" data-guarda aria-label="Guarda «{{ x.titolo }}»" title="Guarda">
+      {% else %}<a class="rc-schermo" href="{{ x.link }}" aria-label="Apri «{{ x.titolo }}»" title="Apri">{% endif %}
+        {% if x.tipo == 'post' and x.reel %}<canvas width="270" height="480" aria-hidden="true"></canvas>
+        {% elif x.video %}<video src="{{ x.guarda }}#t=0.1" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>
+        {% else %}<span class="rc-carta">{{ icon('video') }}<b>{{ x.titolo }}</b></span>{% endif %}
+        {% if guardabile %}<span class="rc-play" aria-hidden="true">{{ icon('play') }}</span>{% endif %}
+        <span class="rc-durata">{% if x.video and x.video.durata %}{{ ('%.1f'|format(x.video.durata))|replace('.', ',') }} s{% endif %}</span>
+      {% if guardabile %}</button>{% else %}</a>{% endif %}
+      <div class="rc-tipo">{% if x.tipo == 'post' %}{{ x.testata.pillola }}{% else %}Con te presente{% endif %}</div>
+      <a class="rc-titolo" href="{{ x.link }}">{{ x.titolo }}</a>
+      <div class="rc-meta">
+        <span class="badge rc-stato" data-stato="{{ stato }}"{% if stato == 'rifare' %} title="{{ 'Il copione' if x.tipo == 'post' else 'Il montaggio' }} è cambiato dopo l'esportazione: il video va esportato di nuovo"{% endif %}>
+          {%- if stato == 'pronto' %}Video pronto{% elif stato == 'rifare' %}Video da rifare{% elif stato == 'copione' %}Da esportare{% else %}{{ x.tempo_nome }}{% endif -%}
+        </span>
+        {% if x.metricool %}<span class="badge rc-mc" data-mc="{{ x.metricool.stato }}"{% if x.metricool.quando %} title="{{ x.metricool.quando }}"{% endif %}>{{ x.metricool.nome }}</span>{% endif %}
+        <span class="muto">{% if x.tipo == 'post' %}{{ x.dove }}{% if x.reel %} · {{ x.reel.scene|length }} {{ 'scena' if x.reel.scene|length == 1 else 'scene' }}{% endif %}{% if x.storie %} · {{ x.storie }} {{ 'storia' if x.storie == 1 else 'storie' }}{% endif %}{% else %}{{ x.cosa }}{% endif %}</span>
+      </div>
+      <div class="rc-azioni">
+        {% if guardabile %}<button type="button" class="btn piccolo" data-guarda>{{ icon('play') }}Guarda</button>{% endif %}
+        <a class="btn piccolo {{ 'leggero' if guardabile }}" href="{{ x.link }}">{{ icon('matita') }}Apri</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="rc-nessuno muto nascosto" id="rc-nessuno">Nessun reel in questo gruppo.</div>
+  {% else %}
+    {% call vuoto('play', 'Ancora nessun reel', 'Un reel nasce dal Banco di un post, con «Ricava reel»: Postilla ne ricava le scene, che si correggono e si esportano in un video. Quelli in cui ci sei tu nascono da «Con te presente». Compaiono tutti qui.') %}
+    <div class="rc-vuoto-tasti"><a class="btn" href="/divulgazione/bozze">{{ icon('cartella') }}Vai alle bozze</a><a class="btn leggero" href="/divulgazione/presente">{{ icon('volto') }}Con te presente</a></div>
+    {% endcall %}
+  {% endif %}
+</div>
+{% endblock %}
+{% block script %}
+<script>window.RACCOLTA = {{ dati_js|tojson }}; window.DIVULGA = { profilo: window.RACCOLTA.profilo };</script>
+<script src="{{ statico('carosello.js') }}"></script>
+<script src="{{ statico('verticale.js') }}"></script>
+<script src="{{ statico('suoni.js') }}"></script>
+<script src="{{ statico('raccolta.js') }}"></script>
+{% endblock %}
