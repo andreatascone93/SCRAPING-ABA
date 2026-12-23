@@ -361,9 +361,9 @@ function stivale(c, x, y, gradi, k = 1) {
   sagoma(c, posa(c, x, y, a, () => tracciatoIn(c, -23, -24, 46, 19, 9), k), "#fffdf8", 5);
 }
 // Una mano col guanto: palmo, pollice e polsino in una sagoma sola; «dito» alza l'indice.
-// Il polso è in (x, y) e la mano punta in su; «lato» dice da che parte sta il pollice.
-function guanto(c, x, y, gradi, tinta, { dito = false, lato = 1 } = {}) {
-  const dentro = f => posa(c, x, y, gradi * Math.PI / 180, f);
+// Il polso è in (x, y) e la mano punta in su; «lato» dice da che parte sta il pollice, «scala» la rimpicciolisce.
+function guanto(c, x, y, gradi, tinta, { dito = false, lato = 1, scala = 1 } = {}) {
+  const dentro = f => posa(c, x, y, gradi * Math.PI / 180, f, scala);
   const forme = [dentro(() => tracciatoIn(c, -20, -46, 40, 44, 18)), dentro(() => c.ellipse(20 * lato, -20, 9, 14, .35 * lato, 0, 7))];
   if (dito) forme.push(dentro(() => tracciatoIn(c, -9 - 7 * lato, -92, 17, 62, 8.5)));
   unione(c, forme, matita(c, tinta), 5);
@@ -432,7 +432,7 @@ function babboInFuga(c) {
   c.beginPath(); c.moveTo(482, 138); c.quadraticCurveTo(566, 126, 616, 192);
   c.lineWidth = 13; c.strokeStyle = INK; c.stroke(); c.lineWidth = 5; c.strokeStyle = COLORI.limone[0]; c.stroke();
   // il braccio, che sale verso il viso
-  arto(c, [[604, 242], [700, 318], [737, 246]], 29, rosso);
+  arto(c, [[604, 242], [700, 318], [729, 228]], 25, rosso);
   // la testa di profilo, protesa in avanti: faccia, barba, baffo, naso, occhio
   c.save(); c.translate(6, -6);
   sagoma(c, () => c.arc(648, 146, 52, 0, 7), COLORI.pesca[1], 6);
@@ -446,7 +446,7 @@ function babboInFuga(c) {
   sagoma(c, () => c.ellipse(675, 152, 11.5, 13.5, 0, 0, 7), "#fff", 4);
   c.fillStyle = INK; c.beginPath(); c.arc(669.5, 154, 6, 0, 7); c.fill();
   sagoma(c, () => c.ellipse(679, 130, 15, 6.5, -.34, 0, 7), bianco, 4);
-  c.fillStyle = INK; c.beginPath(); c.ellipse(696, 198, 5.5, 7, 0, 0, 7); c.fill();
+  c.fillStyle = INK; c.beginPath(); c.ellipse(696, 205, 5, 6, 0, 0, 7); c.fill();
   // il cappello, con la punta che ricade dietro
   c.translate(0, -8);
   sagoma(c, () => {
@@ -456,8 +456,8 @@ function babboInFuga(c) {
   sagoma(c, () => c.arc(542, 114, 19, 0, 7), bianco, 5);
   sagoma(c, posa(c, 648, 106, .02, () => tracciatoIn(c, -62, -16, 124, 32, 16)), bianco, 6);
   c.restore();
-  // l'indice sul naso
-  guanto(c, 737, 242, -3, "menta", { dito: true, lato: 1 });
+  // l'indice sul naso: una mano piccola, che lascia vedere il viso e non supera gli stivali
+  guanto(c, 729, 221, -3, "menta", { dito: true, lato: 1, scala: .7 });
   // «shh», in un fumetto
   unione(c, [() => c.ellipse(812, 84, 72, 42, 0, 0, 7), () => { c.moveTo(772, 108); c.lineTo(756, 150); c.lineTo(802, 120); c.closePath(); }], bianco, 5);
   font(c, 800, 42, F_TIT); c.fillStyle = INK; c.textBaseline = "alphabetic"; c.textAlign = "center";
