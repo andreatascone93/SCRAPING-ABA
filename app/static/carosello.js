@@ -374,11 +374,9 @@ function guanto(c, x, y, gradi, tinta, { dito = false, lato = 1 } = {}) {
 // stivali veri, il sacco che sia un sacco (legato in cima, con gli angoli in fondo) e non una palla.
 function babboInFuga(c) {
   const rosso = matita(c, "corallo"), juta = matita(c, "pesca"), bianco = "#fffdf8";
-  // il suolo, a onde
+  // la strada: una linea dritta, tratteggiata
   c.setLineDash([16, 16]); c.lineWidth = 5; c.strokeStyle = INK;
-  c.beginPath(); c.moveTo(30, 450);
-  for (let x = 30; x < 870; x += 120) c.quadraticCurveTo(x + 30, 443, x + 60, 450), c.quadraticCurveTo(x + 90, 457, x + 120, 450);
-  c.stroke(); c.setLineDash([]);
+  c.beginPath(); c.moveTo(30, 450); c.lineTo(870, 450); c.stroke(); c.setLineDash([]);
   // la casa che si lascia alle spalle: una finestra accesa
   sagoma(c, () => c.rect(52, 302, 96, 146), bianco, 6);
   sagoma(c, () => { c.moveTo(36, 306); c.lineTo(100, 252); c.lineTo(164, 306); c.closePath(); }, matita(c, "lilla"), 6);
@@ -444,9 +442,13 @@ function babboInFuga(c) {
   }, bianco, 6);
   sagoma(c, () => c.ellipse(680, 180, 27, 12, .22, 0, 7), bianco, 5);
   sagoma(c, () => c.arc(704, 160, 13, 0, 7), COLORI.corallo[0], 5);
-  sagoma(c, () => c.ellipse(676, 134, 9, 11, 0, 0, 7), "#fff", 4);
-  c.fillStyle = INK; c.beginPath(); c.arc(680, 135, 5, 0, 7); c.fill();
+  // l'espressione da «shh»: l'occhio sgranato che sbircia verso casa, il sopracciglio alzato, la bocca a «o»
+  sagoma(c, () => c.ellipse(675, 152, 11.5, 13.5, 0, 0, 7), "#fff", 4);
+  c.fillStyle = INK; c.beginPath(); c.arc(669.5, 154, 6, 0, 7); c.fill();
+  sagoma(c, () => c.ellipse(679, 130, 15, 6.5, -.34, 0, 7), bianco, 4);
+  c.fillStyle = INK; c.beginPath(); c.ellipse(696, 198, 5.5, 7, 0, 0, 7); c.fill();
   // il cappello, con la punta che ricade dietro
+  c.translate(0, -8);
   sagoma(c, () => {
     c.moveTo(702, 108); c.bezierCurveTo(704, 60, 670, 34, 628, 36); c.bezierCurveTo(578, 38, 542, 62, 534, 106);
     c.bezierCurveTo(542, 116, 556, 114, 562, 104); c.bezierCurveTo(570, 86, 584, 82, 592, 90); c.lineTo(590, 114); c.closePath();
