@@ -79,7 +79,7 @@ def nome_file(titolo: str, prefisso: str = "") -> str:
     t = re.sub(r'[:;,()\[\]{}"“”/\\|*<>\x00-\x1f_]', " ", t)
     if sys.platform == "win32":
         t = t.replace("?", " ")                                       # vietato nei nomi di file di Windows
-    t = re.sub(r"(?<=\S)-(?=\S)", " ", t)                            # "Parent-Mediated" -> "Parent Mediated"
+    t = re.sub(r"(?<=\S)[-\u2010\u2011](?=\S)", " ", t)              # "Parent-Mediated" -> "Parent Mediated" (anche ‐ di Crossref)
     t = " ".join(p[:1].upper() + p[1:] for p in t.split())          # ogni parola con la maiuscola, il resto com'è
     t = t.strip(" .") or "Senza titolo"
     while len((prefisso + t + ".pdf").encode("utf-8")) > MAX_BYTE:
@@ -262,7 +262,7 @@ def rinomina_col_titolo(cartella_art: Path) -> str | None:
         return pubblica(cartella_art)
     if not meta.get("title"):
         return vecchio
-    nuovo = nome_file(meta["title"])
+    nuovo = _sigle_dal_vecchio(nome_file(meta["title"]), vecchio)
     if nuovo == vecchio:
         return vecchio
     src, dest = a_dir / vecchio, a_dir / nuovo
@@ -286,6 +286,13 @@ def rinomina_col_titolo(cartella_art: Path) -> str | None:
     return nuovo
 
 
+def _sigle_dal_vecchio(nuovo: str, vecchio: str) -> str:
+    """Se cambiano solo le maiuscole, le sigle del nome vecchio restano ("Expanding ABA ..." non diventa "Aba")."""
+    if nuovo.lower() != vecchio.lower() or len(nuovo.split()) != len(vecchio.split()):
+        return nuovo
+    return " ".join(v if len(v) > 1 and v.isupper() else n for n, v in zip(nuovo.split(" "), vecchio.split(" ")))
+
+
 # Nome vecchio, usato da libreria.py prima del 24/12.
 rinomina_dopo_verifica = rinomina_col_titolo
 
@@ -301,7 +308,7 @@ def rinomina_tutti() -> int:
             meta = lib.leggi_meta(m.parent)
             if meta.get("da_verificare") or not meta.get("articoli_file") or not meta.get("title"):
                 continue
-            if nome_file(meta["title"]) != meta["articoli_file"]:
+            if _sigle_dal_vecchio(nome_file(meta["title"]), meta["articoli_file"]) != meta["articoli_file"]:
                 n += rinomina_col_titolo(m.parent) != meta["articoli_file"]
         except Exception:
             log.exception("ARTICOLI: non riesco a rinominare %s", m.parent)

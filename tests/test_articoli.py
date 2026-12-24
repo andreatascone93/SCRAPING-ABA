@@ -43,6 +43,7 @@ class Nomi(unittest.TestCase):
                 "A Systematic Review Of Empirical Intraverbal Research 2015–2020.pdf",
             "Expanding ABA intervention in intensive programs": "Expanding ABA Intervention In Intensive Programs.pdf",
             "Tact <i>instruction</i>: a review / update.": "Tact Instruction A Review Update.pdf",
+            "Using multiple\u2010exemplar training": "Using Multiple Exemplar Training.pdf",
             "": "Senza titolo.pdf",
         }
         for titolo, atteso in casi.items():
@@ -284,6 +285,13 @@ class Cartella(unittest.TestCase):
         lib.scrivi_meta(c, meta)
         self.assertEqual(articoli.rinomina_col_titolo(c), "Tact Training.pdf")
         self.assertEqual(self.nomi(), ["Tact Training.pdf"])
+
+    def test_solo_maiuscole_tiene_le_sigle(self):
+        self.assertEqual(articoli._sigle_dal_vecchio("Expanding Aba In Programs.pdf", "Expanding ABA in programs.pdf"),
+                         "Expanding ABA In Programs.pdf")
+        self.assertEqual(articoli._sigle_dal_vecchio("Music In The NICU.pdf", "Music In The Nicu.pdf"),
+                         "Music In The NICU.pdf")
+        self.assertEqual(articoli._sigle_dal_vecchio("Altro Titolo.pdf", "ABA.pdf"), "Altro Titolo.pdf")
 
     def test_cambiare_il_titolo_rinomina_il_file(self):
         c = lib.aggiungi_articolo(self.pdf("x"), {"title": "Tact training", "year": 2020})
