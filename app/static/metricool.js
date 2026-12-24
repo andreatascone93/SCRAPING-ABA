@@ -22,7 +22,7 @@ function conferma(r, n) {
       <p><b>${esc(r.post.gancio || "Senza titolo")}</b></p>
       <p>${n} slide con la didascalia, su Instagram${r.instagram ? ` <b>@${esc(r.instagram)}</b>` : ""}. Esce <b>${esc(r.giorno)}</b> all'ora scelta qui sotto: lo pubblica Metricool da solo, anche a Mac spento.</p>
       <div class="campo mc-ora"><label for="mc-ora">Ora di uscita</label><input type="time" id="mc-ora" step="300" value="${esc(r.ora)}" required></div>
-      <p class="muto piccolo">Per arrivare a Metricool le slide passano da un sito di passaggio, dove restano un'ora a un indirizzo che conosce solo Metricool. Poi Metricool usa le sue copie.</p>
+      <p class="muto piccolo">Per arrivare a Metricool le slide passano da un sito di passaggio, dove restano un'ora a un indirizzo che conosce solo Metricool. Se quel sito non risponde si usa la sua riserva, dove non scadono. Poi Metricool usa le sue copie.</p>
       <div class="piede-dialogo">
         <button class="btn leggero" value="annulla" type="submit" formnovalidate>Annulla</button>
         <button class="btn primario" value="ok" type="submit">${r.gia ? "Aggiorna" : "Programma"}</button></div></form>`);
@@ -107,7 +107,7 @@ function quando(titolo, testo, r, extra = "") {
         <div class="campo"><label for="mc-giorno">Giorno</label><input type="date" id="mc-giorno" min="${oggi}" value="${esc(r.giorno_post && r.giorno_post >= oggi ? r.giorno_post : domani)}" required></div>
         <div class="campo"><label for="mc-ora">Ora di uscita</label><input type="time" id="mc-ora" step="300" value="${esc(r.ora_post || "")}" required></div>
       </div>
-      <p class="muto piccolo">Per arrivare a Metricool i file passano da un sito di passaggio, dove restano un'ora a un indirizzo che conosce solo Metricool. Poi Metricool usa le sue copie.</p>
+      <p class="muto piccolo">Per arrivare a Metricool i file passano da un sito di passaggio, dove restano un'ora a un indirizzo che conosce solo Metricool. Se quel sito non risponde si usa la sua riserva, dove non scadono. Poi Metricool usa le sue copie.</p>
       <div class="piede-dialogo">
         <button class="btn leggero" value="annulla" type="submit" formnovalidate>Annulla</button>
         <button class="btn primario" value="ok" type="submit">Programma</button></div></form>`);
