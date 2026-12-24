@@ -210,6 +210,9 @@ def importa_pdf(path: Path, topic: str | None = None, tags: list[str] | None = N
 
         meta, spiegazione = riconosci(path)
         if meta and (dup := lib.esiste_duplicato(meta.get("doi"), None)):
+            if lib.trova_pdf(lib.LIBRERIA / dup) is None:      # l'articolo c'era ma senza PDF: li metto insieme
+                lib.allega_pdf(dup, path, h)
+                return Esito(nome, "importato", f"PDF aggiunto all'articolo che non l'aveva ({meta['doi']})", dup)
             return Esito(nome, "duplicato", f"Stesso DOI già presente ({meta['doi']})", dup)
 
         base = {

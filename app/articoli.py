@@ -4,7 +4,8 @@ Andrea tiene i suoi PDF in una cartella di iCloud, uno per articolo, chiamati so
 ("Assessing And Treating Vocal Stereotypy In Children With Autism.pdf"). L'app:
 - mette lì una copia di ogni PDF che trova o che riceve, chiamata allo stesso modo (`pubblica`);
 - importa i PDF che lui trascina nella cartella e li rinomina allo stesso modo (`controlla`);
-- rinomina allo stesso modo quelli "da verificare" quando lui li conferma a mano (`rinomina_dopo_verifica`);
+- rinomina col titolo ogni file collegato a un articolo: all'avvio, quando lui conferma un "da verificare" e quando
+  cambia il titolo (`rinomina_col_titolo`, `rinomina_tutti`);
 - salva lì le traduzioni con l'impaginato originale come "ITA_<stesso nome>.pdf" (`pubblica_traduzione`).
 
 La copia di lavoro dell'app (con scheda, appunti, riassunti) resta nella libreria dell'app. Ogni articolo va in
@@ -78,7 +79,7 @@ def nome_file(titolo: str, prefisso: str = "") -> str:
     t = re.sub(r'[:;,()\[\]{}"“”/\\|*<>\x00-\x1f_]', " ", t)
     if sys.platform == "win32":
         t = t.replace("?", " ")                                       # vietato nei nomi di file di Windows
-    t = re.sub(r"(?<=\S)-(?=\S)", " ", t)                            # "Parent-Mediated" -> "Parent Mediated"
+    t = re.sub(r"(?<=\S)[-\u2010\u2011](?=\S)", " ", t)              # "Parent-Mediated" -> "Parent Mediated" (anche ‐ di Crossref)
     t = " ".join(p[:1].upper() + p[1:] for p in t.split())          # ogni parola con la maiuscola, il resto com'è
     t = t.strip(" .") or "Senza titolo"
     while len((prefisso + t + ".pdf").encode("utf-8")) > MAX_BYTE:
@@ -121,7 +122,17 @@ def cartella() -> Path | None:
         p = None if prova_automatica() else PREDEFINITA
     else:
         p = Path(valore).expanduser() if str(valore).strip() else None
+        if p and prova_automatica() and not _temporanea(p):
+            p = None      # il 21/12 una prova (test_scheda) aveva scritto un PDF finto nella vera cartella impostata
     return p if p and p.is_dir() else None
+
+
+def _temporanea(p: Path) -> bool:
+    try:
+        tmp, p = Path(tempfile.gettempdir()).resolve(), Path(p).resolve()
+    except OSError:
+        return False
+    return tmp in p.parents or str(p).startswith(("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/"))
 
 
 def stato() -> dict:
@@ -178,7 +189,8 @@ def _pubblica(cartella_art: Path) -> tuple[str | None, bool]:
         return None, False
     if gia := gia_presente(a_dir, pdf, meta):            # importato da lì, o già messo da Andrea
         _segna(cartella_art, meta, gia)
-        return gia, False
+        log.info("ARTICOLI: collegato %s", gia)
+        return rinomina_col_titolo(cartella_art) or gia, False      # e prende subito il nome col titolo
     dest = _libero(a_dir / nome_file(meta.get("title") or pdf.stem))
     _copia(pdf, dest)
     _segna(cartella_art, meta, dest.name)
@@ -234,54 +246,70 @@ def pubblica_traduzione(cartella_art: Path, pdf_it: Path) -> str | None:
     return nome
 
 
-def rinomina_dopo_verifica(cartella_art: Path) -> str | None:
-    """Andrea ha appena confermato a mano un articolo "da verificare": il suo file in ARTICOLI prende il nome col
-    titolo, come quelli riconosciuti da soli (e la traduzione ITA_ lo segue). Se in ARTICOLI non c'era ancora, ce lo
-    mette. Non tocca un file che lui ha cancellato e non sovrascrive mai un altro file. Ritorna il nome in ARTICOLI."""
+def rinomina_col_titolo(cartella_art: Path) -> str | None:
+    """Il file di questo articolo in ARTICOLI prende il nome col titolo (e la traduzione ITA_ lo segue).
+    Regola di Andrea (24/12): ogni PDF di ARTICOLI collegato a un articolo ha il nome col titolo, anche i suoi
+    file di prima. Gli articoli ancora "da verificare" aspettano la conferma (il titolo non è sicuro). Se il file in
+    ARTICOLI non c'era ancora, lo mette. Non rimette un file cancellato e non sovrascrive mai un altro file."""
     a_dir = cartella()
     if a_dir is None:
         return None
     meta = lib.leggi_meta(cartella_art)
+    if meta.get("da_verificare"):
+        return meta.get("articoli_file")
     vecchio = meta.get("articoli_file")
     if not vecchio:
         return pubblica(cartella_art)
-    nuovo = nome_file(meta.get("title") or Path(vecchio).stem)
+    if not meta.get("title"):
+        return vecchio
+    nuovo = _sigle_dal_vecchio(nome_file(meta["title"]), vecchio)
     if nuovo == vecchio:
         return vecchio
     src, dest = a_dir / vecchio, a_dir / nuovo
     if not src.exists():                               # cancellato o spostato da Andrea: non lo rimetto
-        log.info("ARTICOLI: %s non c'è più, non rinomino", vecchio)
         return vecchio
-    if dest.exists():                                  # c'è già un file con quel nome: non lo tocco
-        log.info("ARTICOLI: non rinomino %s, %s esiste già", vecchio, nuovo)
-        return vecchio
+    stesso = False
+    if dest.exists():
+        try:
+            stesso = os.path.samefile(src, dest)       # cambia solo una maiuscola (il Mac non distingue)
+        except OSError:
+            stesso = False
+        if not stesso:                                 # c'è già un altro file con quel nome: non lo tocco
+            log.info("ARTICOLI: non rinomino %s, %s esiste già", vecchio, nuovo)
+            return vecchio
     src.rename(dest)
     ita_v, ita_n = a_dir / nome_traduzione(vecchio), a_dir / nome_traduzione(nuovo)
-    if ita_v.exists() and not ita_n.exists():
+    if ita_v.exists() and (not ita_n.exists() or stesso):
         ita_v.rename(ita_n)
     _segna(cartella_art, meta, nuovo)
-    log.info("ARTICOLI: verificato a mano, %s -> %s", vecchio, nuovo)
+    log.info("ARTICOLI: rinominato %s -> %s", vecchio, nuovo)
     return nuovo
 
 
-# Da quando l'app dà ai file di ARTICOLI il nome col titolo (PR 9): i file importati prima restano come sono.
-NOMI_COL_TITOLO_DAL = "2026-12-12T18:00:00"
+def _sigle_dal_vecchio(nuovo: str, vecchio: str) -> str:
+    """Se cambiano solo le maiuscole, le sigle del nome vecchio restano ("Expanding ABA ..." non diventa "Aba")."""
+    if nuovo.lower() != vecchio.lower() or len(nuovo.split()) != len(vecchio.split()):
+        return nuovo
+    return " ".join(v if len(v) > 1 and v.isupper() else n for n, v in zip(nuovo.split(" "), vecchio.split(" ")))
 
 
-def rinomina_verificati() -> int:
-    """Una volta all'avvio: gli articoli "da verificare" confermati a mano prima che la rinomina ci fosse (o mentre
-    l'app era ferma) e il cui file in ARTICOLI ha ancora il nome con cui era arrivato prendono il nome col titolo.
-    Solo quelli importati da quando i nomi col titolo esistono: i nomi scelti da Andrea prima restano."""
+# Nome vecchio, usato da libreria.py prima del 24/12.
+rinomina_dopo_verifica = rinomina_col_titolo
+
+
+def rinomina_tutti() -> int:
+    """All'avvio: ogni file di ARTICOLI collegato a un articolo (non più da verificare) prende il nome col titolo,
+    se non ce l'ha già. Ritorna quanti ne ha rinominati."""
     if cartella() is None or not lib.disponibile():
         return 0
     n = 0
     for m in sorted(lib.LIBRERIA.rglob(lib.META_FILE)):
         try:
             meta = lib.leggi_meta(m.parent)
-            if (meta.get("match") == "Confermato manualmente" and not meta.get("da_verificare")
-                    and meta.get("articoli_file") and meta.get("articoli_file") == meta.get("original_filename")
-                    and str(meta.get("imported_at") or "") >= NOMI_COL_TITOLO_DAL):
-                n += rinomina_dopo_verifica(m.parent) != meta["articoli_file"]
+            if meta.get("da_verificare") or not meta.get("articoli_file") or not meta.get("title"):
+                continue
+            if _sigle_dal_vecchio(nome_file(meta["title"]), meta["articoli_file"]) != meta["articoli_file"]:
+                n += rinomina_col_titolo(m.parent) != meta["articoli_file"]
         except Exception:
             log.exception("ARTICOLI: non riesco a rinominare %s", m.parent)
     return n
@@ -374,7 +402,12 @@ def controlla(attesa: float = 10.0) -> list[dict]:
             if e.stato in ("importato", "da verificare", "duplicato") and e.cartella:
                 c = lib.LIBRERIA / e.cartella
                 meta = lib.leggi_meta(c)
-                if e.stato == "importato":
+                gia = meta.get("articoli_file")
+                if e.stato == "importato" and gia and gia != nome and not p.exists() and (a_dir / gia).exists():
+                    voce["rinominato"] = nome = gia        # già collegato e rinominato durante l'importazione
+                    st = (a_dir / gia).stat()
+                    firma = f"{st.st_size}:{int(st.st_mtime)}"
+                elif e.stato == "importato":
                     nuovo = nome_file(meta.get("title") or p.stem)
                     if nuovo != nome and not (a_dir / nuovo).exists():
                         p.rename(a_dir / nuovo)
@@ -385,6 +418,11 @@ def controlla(attesa: float = 10.0) -> list[dict]:
                     _segna(c, meta, nome)
                 elif not meta.get("articoli_file"):
                     _segna(c, meta, nome)
+                    if e.stato == "duplicato" and (r := rinomina_col_titolo(c)) and r != nome:
+                        voce["rinominato"] = r       # l'articolo non aveva ancora un file qui: prende il titolo
+                        nome = r
+                        st = (a_dir / r).stat()
+                        firma = f"{st.st_size}:{int(st.st_mtime)}"
             visti[nome] = firma
             fatti.append(voce)
             log.info("ARTICOLI: %s -> %s %s", voce["file"], e.stato, voce.get("rinominato", ""))
@@ -407,10 +445,10 @@ def sorveglia(ogni: float = 120.0, primo: float = 20.0) -> threading.Thread:
         except Exception:
             log.exception("ARTICOLI: allineamento non riuscito")
         try:
-            if cartella() is not None and (n := rinomina_verificati()):
-                log.info("ARTICOLI: rinominati %d articoli verificati a mano", n)
+            if cartella() is not None and (n := rinomina_tutti()):
+                log.info("ARTICOLI: rinominati %d file col titolo", n)
         except Exception:
-            log.exception("ARTICOLI: rinomina dei verificati non riuscita")
+            log.exception("ARTICOLI: rinomina col titolo non riuscita")
         while True:
             try:
                 controlla()

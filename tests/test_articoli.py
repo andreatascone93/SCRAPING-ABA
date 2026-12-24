@@ -43,6 +43,7 @@ class Nomi(unittest.TestCase):
                 "A Systematic Review Of Empirical Intraverbal Research 2015–2020.pdf",
             "Expanding ABA intervention in intensive programs": "Expanding ABA Intervention In Intensive Programs.pdf",
             "Tact <i>instruction</i>: a review / update.": "Tact Instruction A Review Update.pdf",
+            "Using multiple\u2010exemplar training": "Using Multiple Exemplar Training.pdf",
             "": "Senza titolo.pdf",
         }
         for titolo, atteso in casi.items():
@@ -141,7 +142,8 @@ class Cartella(unittest.TestCase):
             lib.aggiungi_articolo(self.pdf("x"), {"title": "Matched stimulation", "year": 2019})
         r = articoli.allinea()
         self.assertEqual(r, {"copiati": 1, "gia": 2})
-        self.assertEqual(self.nomi(), ["Echoic Chaining.pdf", "Matched Stimulation.pdf", "Rinominato da Andrea.pdf"])
+        # regola del 24/12: anche i file collegati prendono il nome col titolo
+        self.assertEqual(self.nomi(), ["Echoic Chaining.pdf", "Intraverbal Review.pdf", "Matched Stimulation.pdf"])
         self.assertEqual(articoli.allinea(), {"copiati": 0, "gia": 3})
 
     def test_file_solo_in_icloud_non_viene_aperto(self):
@@ -163,6 +165,14 @@ class Cartella(unittest.TestCase):
                 self.assertEqual(articoli.cartella(), self.A)      # come sul Mac di Andrea
         lib.aggiungi_articolo(self.pdf("x"), {"title": "Tact training", "year": 2020})
         self.assertEqual(self.nomi(), [])
+
+    def test_durante_le_prove_mai_una_cartella_vera_impostata(self):
+        vera = Path.home() / "ARTICOLI-prova-non-usare"
+        with mock.patch.object(Path, "is_dir", lambda self: True):
+            impostazioni.salva({"cartella_articoli": str(vera)})
+            self.assertIsNone(articoli.cartella())
+            impostazioni.salva({"cartella_articoli": str(self.A)})
+            self.assertEqual(articoli.cartella(), self.A)
 
     def test_spenta(self):
         impostazioni.salva({"cartella_articoli": ""})
@@ -249,27 +259,59 @@ class Cartella(unittest.TestCase):
         self.conferma(cb, "Tact training")
         self.assertEqual(self.nomi(), ["Mand Training.pdf", "a.pdf"])
 
-    def test_verificati_prima_della_rinomina_sistemati_all_avvio(self):
-        vecchio(self.pdf("SCONOSCIUTO", nome="michael2011.pdf", dove=self.A))
-        vecchio(self.pdf("SCONOSCIUTO", nome="Executive functions in autism.pdf", dove=self.A))
-        articoli.controlla()
-        cm, cv = sorted((m.parent for m in lib.LIBRERIA.rglob("metadati.json")),
-                        key=lambda c: lib.leggi_meta(c)["articoli_file"], reverse=True)
-        with mock.patch.object(articoli, "rinomina_dopo_verifica", lambda c: None):   # come con la versione vecchia
-            cm = self.conferma(cm, "The multiple control of verbal behavior")
-            cv = self.conferma(cv, "Executive functions in children with autism")
-        # uno dei suoi vecchi file, importato prima dei nomi col titolo: resta com'è
-        meta = lib.leggi_meta(cv)
-        meta["imported_at"] = "2026-11-19T00:53:07"
-        lib.scrivi_meta(cv, meta)
-        self.assertEqual(articoli.rinomina_verificati(), 1)
-        self.assertEqual(self.nomi(), ["Executive functions in autism.pdf", "The Multiple Control Of Verbal Behavior.pdf"])
-        self.assertEqual(articoli.rinomina_verificati(), 0)                     # al riavvio dopo, niente
+    def test_all_avvio_tutti_i_file_prendono_il_titolo(self):
+        # come i suoi file di prima (sigle), importati quando la rinomina non c'era
+        with mock.patch.object(articoli, "cartella", lambda: None):
+            for t, n in [("Echoic chaining", "axe2008.pdf"), ("Tact training", "Tact Training.pdf"),
+                         ("SCONOSCIUTO", "michael2011.pdf")]:
+                importa.importa_pdf(self.pdf(t, nome=n, dove=self.A), fonte="Cartella ARTICOLI")
+        for c in (m.parent for m in lib.LIBRERIA.rglob("metadati.json")):
+            meta = lib.leggi_meta(c)
+            meta["articoli_file"] = meta["original_filename"]
+            lib.scrivi_meta(c, meta)
+        (self.A / "ITA_axe2008.pdf").write_bytes(b"%PDF-1.4 tradotto")
+        self.assertEqual(articoli.rinomina_tutti(), 1)
+        # il "da verificare" aspetta la conferma, quello già giusto resta
+        self.assertEqual(self.nomi(), ["Echoic Chaining.pdf", "ITA_Echoic Chaining.pdf", "Tact Training.pdf",
+                                       "michael2011.pdf"])
+        self.assertEqual(articoli.rinomina_tutti(), 0)
+        self.assertEqual(articoli.controlla(), [])                              # niente reimportato
 
-    def test_modificare_il_titolo_di_un_articolo_gia_confermato_non_rinomina(self):
+    def test_solo_maiuscole_diverse(self):
+        c = lib.aggiungi_articolo(self.pdf("x"), {"title": "Tact training", "year": 2020})
+        (self.A / "Tact Training.pdf").rename(self.A / "tact training.pdf")
+        meta = lib.leggi_meta(c)
+        meta["articoli_file"] = "tact training.pdf"
+        lib.scrivi_meta(c, meta)
+        self.assertEqual(articoli.rinomina_col_titolo(c), "Tact Training.pdf")
+        self.assertEqual(self.nomi(), ["Tact Training.pdf"])
+
+    def test_solo_maiuscole_tiene_le_sigle(self):
+        self.assertEqual(articoli._sigle_dal_vecchio("Expanding Aba In Programs.pdf", "Expanding ABA in programs.pdf"),
+                         "Expanding ABA In Programs.pdf")
+        self.assertEqual(articoli._sigle_dal_vecchio("Music In The NICU.pdf", "Music In The Nicu.pdf"),
+                         "Music In The NICU.pdf")
+        self.assertEqual(articoli._sigle_dal_vecchio("Altro Titolo.pdf", "ABA.pdf"), "Altro Titolo.pdf")
+
+    def test_cambiare_il_titolo_rinomina_il_file(self):
         c = lib.aggiungi_articolo(self.pdf("x"), {"title": "Tact training", "year": 2020})
         lib.aggiorna_articolo(str(c.relative_to(lib.LIBRERIA)), {"title": "Tact training revisited"})
-        self.assertEqual(self.nomi(), ["Tact Training.pdf"])
+        self.assertEqual(self.nomi(), ["Tact Training Revisited.pdf"])
+
+    def test_pdf_trascinato_si_unisce_all_articolo_senza_pdf(self):
+        titolo = "Teaching mands with establishing operations"
+        doi = "10.1/" + str(abs(hash(titolo)) % 10**8)                         # quello di riconosci_finto
+        c = lib.aggiungi_articolo(None, {"title": titolo, "year": 2020, "doi": doi})
+        vecchio(self.pdf(titolo, nome="sundberg2011.pdf", dove=self.A))
+        fatti = articoli.controlla()
+        self.assertEqual([(f["stato"], f.get("rinominato")) for f in fatti],
+                         [("importato", "Teaching Mands With Establishing Operations.pdf")])
+        self.assertEqual(len(list(lib.LIBRERIA.rglob("metadati.json"))), 1)     # nessun doppione
+        meta = lib.leggi_meta(c)
+        self.assertFalse(meta["da_procurare"])
+        self.assertEqual(meta["articoli_file"], "Teaching Mands With Establishing Operations.pdf")
+        self.assertIsNotNone(lib.trova_pdf(c))
+        self.assertEqual(self.nomi(), ["Teaching Mands With Establishing Operations.pdf"])
 
     def test_traduzione_accanto_con_ita(self):
         c = lib.aggiungi_articolo(self.pdf("x"), {"title": "Vocal stereotypy", "year": 2020})
