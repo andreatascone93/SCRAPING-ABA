@@ -787,6 +787,260 @@ const TIPI = {
   },
 };
 
+// ---------------------------------------------------------------- le vignette animate
+// Una scenetta che si muove al posto di una scritta (dal 24/12/2026, per un reel di Natale): una
+// figura a soli contorni apre il pacco, resta di sasso, urla, e poi dice la frase di cortesia a viso tirato, guardando
+// chi ascolta (un uditorio immaginario: per questo è tratteggiato). Come tutto il resto è una funzione del tempo della
+// scena: lo stesso fotogramma esce uguale nell'anteprima e nel video. I gesti durano sempre uguale, non seguono il ritmo.
+const { sagoma, tracciatoIn, maglioneRenne } = C.PEZZI;
+const FOGLIO = "#fffdf8";
+const tra = (a, b, k) => a + (b - a) * k;
+const rimbalzo = x => { x = clamp(x); return 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2); };    // arriva, va un filo oltre, torna
+const fase = (ts, da, d) => clamp((ts - da) / d);
+// Un braccio: un tubo a contorni dalla spalla (sx, sy) al polso (hx, hy), che piega verso il gomito (ex, ey)
+function braccio(c, sx, sy, hx, hy, ex, ey) {
+  const via = () => { c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(ex, ey, hx, hy); };
+  c.lineCap = "round";
+  via(); c.lineWidth = 42; c.strokeStyle = INK; c.stroke();
+  via(); c.lineWidth = 29; c.strokeStyle = FOGLIO; c.stroke();
+}
+// Una mano a manopola (palmo e pollice in una sagoma sola): il polso è in (x, y), «lato» dice da che parte sta il pollice
+function mano(c, x, y, gradi, lato, k = 1) {
+  c.save(); c.translate(x, y); c.rotate(gradi * Math.PI / 180); c.scale(k, k);
+  const forme = [() => c.ellipse(lato * 25, -30, 10, 18, lato * .45, 0, 7), () => tracciatoIn(c, -25, -62, 50, 66, 21)];
+  c.lineJoin = "round"; c.lineWidth = 13; c.strokeStyle = INK;
+  forme.forEach(f => { c.beginPath(); f(); c.stroke(); });
+  c.fillStyle = FOGLIO; forme.forEach(f => { c.beginPath(); f(); c.fill(); });
+  c.restore();
+}
+// Il viso. e = { occhi, pupilla: raggi; guarda: [dx, dy]; chiusi: strizzati; stretto: la palpebra di sotto che sale;
+// ciglia: quanto stanno alte; piega: > 0 l'estremo interno sale (in ansia), < 0 scende; bocca: sorriso | o | urlo | linea |
+// tirata; apre: 0-1; goccia: 0-1; dx, dy, gira (gradi), k: la testa che si sposta, si inclina, si gonfia }
+function viso(c, cx, cy, e) {
+  c.save(); c.translate(cx + (e.dx || 0), cy + (e.dy || 0)); c.rotate((e.gira || 0) * Math.PI / 180); c.scale(e.k || 1, e.k || 1);
+  c.lineJoin = "round"; c.lineCap = "round"; c.strokeStyle = INK;
+  [-1, 1].forEach(d => { c.beginPath(); c.ellipse(d * 108, 8, 17, 27, 0, 0, 7); c.fillStyle = FOGLIO; c.fill(); c.lineWidth = 6; c.stroke(); });
+  c.beginPath(); c.ellipse(0, 0, 108, 118, 0, 0, 7); c.fillStyle = FOGLIO; c.fill(); c.lineWidth = 7; c.stroke();
+  c.lineWidth = 6; c.beginPath(); c.moveTo(-40, -110); c.quadraticCurveTo(-14, -152, 16, -124); c.moveTo(-8, -116); c.quadraticCurveTo(22, -160, 50, -118); c.stroke();
+  const oy = -18, ox = 42;
+  [-1, 1].forEach(d => {
+    const x = d * ox;
+    if (e.chiusi) {                                   // strizzati: > <
+      c.lineWidth = 7; c.beginPath(); c.moveTo(x + d * 16, oy - 17); c.lineTo(x - d * 13, oy); c.lineTo(x + d * 16, oy + 17); c.stroke();
+    } else {
+      const r = e.occhi, st = e.stretto || 0;          // stretto: la guancia sale e schiaccia l'occhio da sotto
+      const occhio = () => { c.beginPath(); c.arc(x, oy, r, Math.PI, 0); c.quadraticCurveTo(x + r, oy + r * tra(.55, .1, st), x + r * .6, oy + r * tra(.8, .34, st));
+        c.quadraticCurveTo(x, oy + r * tra(1.2, .0, st), x - r * .6, oy + r * tra(.8, .34, st)); c.quadraticCurveTo(x - r, oy + r * tra(.55, .1, st), x - r, oy); c.closePath(); };
+      occhio(); c.fillStyle = "#fff"; c.fill();
+      c.save(); occhio(); c.clip(); c.beginPath(); c.arc(x + e.guarda[0], oy + e.guarda[1], e.pupilla, 0, 7); c.fillStyle = INK; c.fill(); c.restore();
+      occhio(); c.lineWidth = 5; c.stroke();
+      if (st > .5) { c.lineWidth = 4; c.beginPath(); c.moveTo(x - r * .8, oy + r * .9); c.quadraticCurveTo(x, oy + r * .62, x + r * .8, oy + r * .9); c.stroke(); }
+    }
+    const sy = oy - e.ciglia, p = e.piega || 0;
+    c.lineWidth = 7; c.beginPath(); c.moveTo(x + d * 25, sy + p * 9); c.quadraticCurveTo(x, sy - 5 - Math.abs(p) * 2, x - d * 21, sy - p * 15); c.stroke();
+  });
+  const a = e.apre == null ? 1 : e.apre;
+  if (e.bocca === "sorriso") { c.lineWidth = 6; c.beginPath(); c.moveTo(-27, 46); c.quadraticCurveTo(0, 46 + 26 * a, 27, 46); c.stroke(); }
+  else if (e.bocca === "linea") { c.lineWidth = 6; c.beginPath(); c.moveTo(-22, 56); c.quadraticCurveTo(0, 52, 22, 57); c.stroke(); }
+  else if (e.bocca === "o") { c.beginPath(); c.ellipse(0, 58, 13 * (.5 + .5 * a), 18 * a, 0, 0, 7); c.fillStyle = INK; c.fill(); }
+  else if (e.bocca === "urlo") {
+    const bocca = () => { c.beginPath(); c.ellipse(0, 60, 40 * (.6 + .4 * a), 50 * a, 0, 0, 7); };
+    bocca(); c.fillStyle = INK; c.fill();
+    c.save(); bocca(); c.clip(); c.beginPath(); c.ellipse(0, 60 + 44 * a, 28, 22, 0, 0, 7); c.fillStyle = COLORI.rosa[0]; c.fill(); c.restore();
+    bocca(); c.lineWidth = 6; c.stroke();
+  } else if (e.bocca === "tirata") {
+    const w = 104 * (.55 + .45 * a), h = 36, tr = e.trema || 0;
+    c.beginPath(); tracciatoIn(c, -w / 2 + tr, 40, w, h, 15); c.fillStyle = "#fff"; c.fill(); c.lineWidth = 6; c.stroke();
+    c.lineWidth = 4; c.beginPath(); c.moveTo(-w / 2 + 6 + tr, 58); c.lineTo(w / 2 - 6 + tr, 58);
+    [-.5, -.25, 0, .25, .5].forEach(q => { c.moveTo(q * (w - 22) + tr, 42); c.lineTo(q * (w - 22) + tr, 74); });
+    c.stroke();
+    c.lineWidth = 5; [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * (w / 2 + 12), 38); c.quadraticCurveTo(d * (w / 2 + 24), 58, d * (w / 2 + 12), 78); c.stroke(); });
+  }
+  if (e.goccia > 0) {                                  // la goccia di sudore sulla tempia
+    const g = e.goccia, gx = 84, gy = -64 + 30 * g;
+    c.save(); c.globalAlpha *= clamp(g * 3) * clamp((1 - g) * 6 + .0);
+    c.beginPath(); c.moveTo(gx, gy - 20); c.bezierCurveTo(gx + 15, gy, gx + 12, gy + 15, gx, gy + 15); c.bezierCurveTo(gx - 12, gy + 15, gx - 15, gy, gx, gy - 20);
+    c.fillStyle = COLORI.cielo[0]; c.fill(); c.lineWidth = 4; c.stroke(); c.restore();
+  }
+  c.restore();
+}
+// Chi ascolta: una sagoma tratteggiata che si affaccia da destra, con il suo nome sopra
+function uditorio(c, a, nome) {
+  if (a <= 0) return;
+  const x = 962, y = 806;
+  c.save(); c.globalAlpha *= clamp(a); c.translate((1 - ease(a)) * 70, 0);
+  c.lineCap = "round"; c.lineJoin = "round"; c.strokeStyle = GRIGIO; c.fillStyle = FOGLIO;
+  c.setLineDash([13, 11]); c.lineWidth = 5;
+  c.beginPath(); c.moveTo(x - 108, y + 232); c.bezierCurveTo(x - 104, y + 126, x - 60, y + 96, x - 6, y + 88); c.bezierCurveTo(x + 50, y + 92, x + 96, y + 104, x + 118, y + 150); c.stroke();
+  c.beginPath(); c.arc(x + 20, y - 92, 31, 0, 7); c.fill(); c.stroke();
+  c.beginPath(); c.arc(x, y, 76, 0, 7); c.fill(); c.stroke();
+  c.setLineDash([]); c.lineWidth = 4;
+  [[-40, -6], [12, -6]].forEach(([dx, dy]) => { c.beginPath(); c.arc(x + dx, y + dy, 19, 0, 7); c.stroke(); });
+  c.beginPath(); c.moveTo(x - 21, y - 8); c.lineTo(x - 7, y - 8); c.moveTo(x - 36, y + 34); c.quadraticCurveTo(x - 14, y + 50, x + 8, y + 34); c.stroke();
+  c.restore();
+  if (nome) scritta(c, nome, x - 2, y - 148, { px: 34, colore: GRIGIO, a: clamp(a * 1.5 - .5) });
+}
+// Un fumetto che spunta dal basso verso l'alto, con la coda che arriva a (px, py)
+function fumetto(c, x, y, w, h, px, py, a) {
+  if (a <= 0) return;
+  const k = .55 + .45 * rimbalzo(a);
+  c.save(); c.globalAlpha *= clamp(a * 2.5); c.translate(px, py); c.scale(k, k); c.translate(-px, -py);
+  const forme = [() => tracciatoIn(c, x, y, w, h, 46), () => { c.moveTo(px - 64, y + h - 10); c.lineTo(px, py); c.lineTo(px - 4, y + h - 10); c.closePath(); }];
+  c.lineJoin = "round"; c.lineWidth = 14; c.strokeStyle = INK;
+  forme.forEach(f => { c.beginPath(); f(); c.stroke(); });
+  c.fillStyle = "#fff"; forme.forEach(f => { c.beginPath(); f(); c.fill(); });
+  c.restore();
+}
+// L'urlo: uno scoppio a punte che trema, con la scritta dentro
+function scoppio(c, cx, cy, rx, ry, testo, a, ts) {
+  if (a <= 0) return;
+  const n = 15, k = (.45 + .55 * rimbalzo(a)) * (1 + .025 * Math.sin(ts * 46));
+  c.save(); c.globalAlpha *= clamp(a * 3); c.translate(cx, cy); c.scale(k, k); c.rotate(.02 * Math.sin(ts * 31));
+  c.beginPath();
+  for (let i = 0; i < n * 2; i++) {
+    const g = i / (n * 2) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? .7 : 1 + .09 * Math.sin(i * 2.3);
+    const x = Math.cos(g) * rx * r, y = Math.sin(g) * ry * r;
+    if (i) c.lineTo(x, y); else c.moveTo(x, y);
+  }
+  c.closePath(); c.fillStyle = matita(c, "limone"); c.fill(); c.lineJoin = "round"; c.lineWidth = 7; c.strokeStyle = INK; c.stroke();
+  let px = 112; c.font = `800 ${px}px ${F_TIT}`;
+  while (px > 48 && c.measureText(testo).width > rx * 1.12) { px -= 4; c.font = `800 ${px}px ${F_TIT}`; }
+  c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText(testo, Math.sin(ts * 57) * 4, 6 + Math.cos(ts * 49) * 3);
+  c.restore(); c.textAlign = "left";
+}
+// I tempi della scenetta del regalo (secondi dall'inizio del gesto): le mani smuovono il coperchio, lo alzano, lo
+// lanciano dietro; frugano nella velina e tirano su il maglione; la faccia di sasso, in silenzio; l'urlo, sei-sette
+// decimi dopo; chi ascolta si affaccia, il viso si tira, il fumetto con la frase. I tempi seguono le due registrazioni
+// della carta (vedi «scarta» in static/suoni/CREDITI.md): la seconda finisce di colpo a 2,32 s dal suo inizio, ed è lì
+// che cade la faccia di sasso.
+const RG = { carta: .2, smuovi: .4, alza: 1.2, via: 1.9, pesca: 2.2, su: 2.7, sasso: 3.52, urlo: 4.17, urloD: 1.12, zia: 5.4, tirato: 5.7, fumetto: 6, frase: 6.25 };
+const Y_TAVOLO = 1416, Y_BORDO = 1225, CX = 540, CY_TESTA = 792, K_TESTA = 1.18;
+function scenettaRegalo(c, s, t, m, o) {
+  const t0 = m.scena.t0, ts = t - t0, tinta = o.tinta, bat = m.frase;
+  const fineFrase = bat.t0 + bat.entra;
+  // la firma del fotogramma: finché qualcosa si muove ogni fotogramma è diverso; poi contano solo lucine e tremito
+  if (t < fineFrase + .1) segna(t); else segna(Math.floor(ts * 12));
+  if (REG) {
+    // la carta del pacco: due registrazioni della stessa famiglia (v sceglie quale, senza cambiarne l'altezza)
+    suona("carta1", "scarta", t0 + RG.carta, { v: 4 });
+    suona("carta2", "scarta", t0 + RG.alza, { v: 13 });
+    suona("urlo", "urlo", t0 + RG.urlo, { v: 4 });
+    suona("zia", "tratto", t0 + RG.zia, { d: .4, g: .55, v: 5 });
+  }
+  occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello) * (1 - fase(ts, RG.urlo - .1, .2)), tinta });
+  const inUrlo = ts >= RG.urlo && ts < RG.urlo + RG.urloD;
+  const scossa = inUrlo ? Math.sin(ts * 82) * 5 * clamp((RG.urlo + RG.urloD - ts) * 5) : 0;
+  const tremito = ts >= RG.tirato ? Math.sin(Math.floor(ts * 12) * 2.4) * 1.6 : 0;
+  // il coperchio: fermo, smosso, alzato, poi vola a posarsi dietro lo scatolo
+  const kSm = fase(ts, RG.smuovi, RG.alza - RG.smuovi), kAl = dolce(fase(ts, RG.alza, RG.via - RG.alza)), kVia = dolce(fase(ts, RG.via, .5));
+  const cop = { x: tra(CX, 800, kVia), y: tra(1195 - 110 * kAl, 1326, kVia) - Math.sin(Math.PI * kVia) * 90,
+    g: tra(Math.sin(kSm * Math.PI * 5) * .04 * (1 - kAl), .42, kVia) };
+  // il maglione: quanto è ancora giù nello scatolo
+  const kSu = rimbalzo(fase(ts, RG.su, .75)), giu = 270 * (1 - kSu), fuori = ts >= RG.su;
+  // le mani: ai capi del coperchio, poi a frugare nello scatolo, poi sulle spalle del maglione. { x, y: il polso; g: gradi; ex, ey: il gomito }
+  const tiene = ts < RG.via, kPe = dolce(fase(ts, RG.via, RG.pesca - RG.via)), fruga = ts >= RG.pesca && !fuori ? Math.sin((ts - RG.pesca) * 34) : 0;
+  const mani = [-1, 1].map(d => {
+    if (fuori) return { x: CX + d * 104 + scossa, y: 1016 + giu, g: d * 8, ex: CX + d * tra(236, 188, kSu), ey: tra(1118, 1150, kSu) };
+    const lx = CX + d * 240, ly = cop.y + 46 + d * 236 * Math.sin(cop.g);                     // il capo del coperchio
+    if (tiene) return { x: lx, y: ly, g: d * -16, ex: CX + d * tra(250, 282, kAl), ey: tra(1122, 1062, kAl) };
+    return { x: tra(lx, CX + d * 96, kPe) + fruga * 7 * d, y: tra(ly, 1300, kPe) + fruga * 5, g: tra(d * -16, d * 8, kPe), ex: CX + d * tra(282, 236, kPe) + fruga * 4, ey: tra(1062, 1118, kPe) };
+  });
+  linea(c, [[108, Y_TAVOLO], [972, Y_TAVOLO]], { spessore: 6, chiave: "tavolo" });
+  // il busto e il collo
+  c.lineJoin = "round"; c.lineCap = "round";
+  sagoma(c, () => tracciatoIn(c, 388, 944, 304, 470, 78), FOGLIO, 7);
+  c.lineWidth = 6; c.strokeStyle = INK; c.beginPath(); c.moveTo(498, 948); c.lineTo(540, 992); c.lineTo(582, 948); c.stroke();
+  // il coperchio (prima in mano, poi posato dietro lo scatolo)
+  const coperchio = () => {
+    c.save(); c.translate(cop.x, cop.y); c.rotate(cop.g);
+    sagoma(c, () => c.rect(-228, -30, 456, 60), matita(c, tinta), 7);
+    c.fillStyle = COLORI.limone[0]; c.fillRect(-30, -30, 60, 60); c.lineWidth = 5; c.strokeStyle = INK; c.strokeRect(-30, -30, 60, 60);
+    [-1, 1].forEach(d => sagoma(c, () => c.ellipse(d * 36, -50, 36, 20, d * .5, 0, 7), COLORI.limone[0], 5));
+    sagoma(c, () => c.arc(0, -38, 14, 0, 7), COLORI.limone[0], 5);
+    c.restore();
+  };
+  if (kVia >= .5) coperchio();
+  [-1, 1].forEach((d, i) => braccio(c, CX + d * 118, 972, mani[i].x, mani[i].y - 8, mani[i].ex, mani[i].ey));
+  // la carta velina, che si apre quando il coperchio se ne va e fruscia mentre le mani frugano
+  if (kVia > 0) {
+    const v = ease(kVia);
+    sagoma(c, () => {
+      c.moveTo(338, Y_BORDO + 6);
+      [[372, 62], [410, 20], [446, 66], [486, 26], [540, 58], [594, 26], [634, 66], [670, 20], [708, 62]].forEach(([x, h], i) => c.lineTo(x + fruga * (i % 2 ? 5 : -4), Y_BORDO + 6 - h * v * (1 + fruga * (i % 3 - 1) * .16)));
+      c.lineTo(742, Y_BORDO + 6); c.closePath();
+    }, FOGLIO, 5);
+  }
+  // il maglione che sale (quello che è ancora sotto il bordo non si vede)
+  if (fuori) {
+    c.save(); c.beginPath(); c.rect(0, 0, W, Y_BORDO + 2); c.clip();
+    c.translate(CX - 450 + scossa, 915 + giu);
+    const passo = Math.floor(ts * 3.2);
+    segna(passo);
+    maglioneRenne(c, { luci: [0, 1, 2, 3].map(i => (passo + i) % 2 === 0), naso: passo % 2 === 0 });
+    c.restore();
+  }
+  const disegnaMani = () => mani.forEach((p, i) => mano(c, p.x, p.y, p.g, i ? -1 : 1));
+  if (!tiene) disegnaMani();
+  // lo scatolo, il nastro, il biglietto
+  sagoma(c, () => c.rect(330, Y_BORDO, 420, Y_TAVOLO - Y_BORDO - 2), matita(c, tinta), 7);
+  c.fillStyle = COLORI.limone[0]; c.fillRect(510, Y_BORDO, 60, Y_TAVOLO - Y_BORDO - 2); c.lineWidth = 5; c.strokeStyle = INK; c.strokeRect(510, Y_BORDO, 60, Y_TAVOLO - Y_BORDO - 2);
+  c.lineWidth = 4; c.beginPath(); c.moveTo(306, 1290); c.lineTo(330, 1268); c.stroke();
+  c.save(); c.translate(204, 1326); c.rotate(-.14);
+  sagoma(c, () => tracciatoIn(c, -106, -46, 212, 92, 13), FOGLIO, 5);
+  c.font = `700 28px ${F_TIT}`; c.fillStyle = INK; c.textBaseline = "alphabetic"; c.textAlign = "center";
+  c.fillText("con affetto,", 0, -4); c.fillText(s.uditorio || "la zia", 0, 28); c.textAlign = "left";
+  c.restore();
+  if (kVia < .5) coperchio();
+  if (tiene) disegnaMani();
+  // chi ascolta, e il viso
+  const kZia = fase(ts, RG.zia, .45);
+  uditorio(c, kZia, s.uditorio || "la zia");
+  let e;
+  if (ts < RG.sasso) e = { occhi: 17, pupilla: 7, guarda: [0, tra(5, 9, kPe)], ciglia: tra(40, 47, kSu), bocca: "sorriso", apre: tra(.7, 1, kSm), dy: -5 * Math.sin(Math.PI * kAl) };
+  else if (ts < RG.urlo) { const k = rimbalzo(fase(ts, RG.sasso, .22)); e = { occhi: tra(17, 29, k), pupilla: tra(7, 4.5, k), guarda: [0, 7], ciglia: tra(46, 70, k), bocca: "o", apre: k, dy: -9 * k }; }
+  else if (inUrlo) { const k = rimbalzo(fase(ts, RG.urlo, .16)); e = { chiusi: true, ciglia: 34, piega: -1, bocca: "urlo", apre: k, dx: scossa, dy: -14, k: 1 + .05 * k }; }
+  else if (ts < RG.tirato) { const k = ease(fase(ts, RG.zia, .3)); e = { occhi: 23, pupilla: 6, guarda: [13 * k, 2 - 2 * k], ciglia: 56, piega: .4, bocca: "linea" }; }
+  else {
+    const k = rimbalzo(fase(ts, RG.tirato, .25));
+    e = { occhi: 22, pupilla: 6.5, guarda: [13, -3], stretto: k, ciglia: 49, piega: 1, bocca: "tirata", apre: k, trema: tremito, gira: 3.5 * k, dx: tremito * .4,
+      goccia: fase(ts, RG.tirato + .15, 1.5) };
+  }
+  viso(c, CX, CY_TESTA, { ...e, k: (e.k || 1) * K_TESTA });
+  // lo sgomento: lineette e «?!»
+  const kSa = fase(ts, RG.sasso, .2) * (1 - fase(ts, RG.urlo - .08, .12));
+  if (kSa > 0) {
+    c.save(); c.globalAlpha *= kSa;
+    c.lineWidth = 6; c.strokeStyle = INK; c.lineCap = "round";
+    [[366, 690, 330, 662], [352, 742, 308, 738], [366, 794, 328, 816]].forEach(([x0, y0, x1, y1]) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); });
+    c.font = `800 98px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "left"; c.textBaseline = "alphabetic"; c.fillText("?!", 706, 726 - 10 * rimbalzo(kSa));
+    c.restore();
+  }
+  // l'urlo, poi il fumetto con la frase
+  const kUr = fase(ts, RG.urlo, .16) * (1 - fase(ts, RG.urlo + RG.urloD - .1, .14));
+  scoppio(c, CX, 514, 404, 100, s.urlo || "AAAH!", kUr, ts);
+  const kFu = fase(ts, RG.fumetto, .3), F = { x: 150, y: 410, w: 780, h: 176 };
+  fumetto(c, F.x, F.y, F.w, F.h, 640, 646, kFu);
+  if (kFu > 0 || REG) {
+    const b = adatta(c, s.frase || "", { max: 72, min: 38, larg: F.w - 90, righe: 2, bilancia: true, inter: 1.08 });
+    scriviB(c, b, F.x + 45, F.y + (F.h - b.alt) / 2 + 2, { ...B(t, bat), centro: true, salita: 0 });
+  }
+}
+// gesto: quanto dura la scenetta prima della frase; frase: quando comincia a scriversi; coda: quanto resta ferma alla fine
+const ANIMAZIONI = { regalo: { gesto: RG.frase, frase: RG.frase, coda: .9, disegna: scenettaRegalo } };
+// Una scenetta animata: l'occhiello, il gesto (che dura sempre uguale) e la frase del fumetto, che si scrive
+TIPI.vignetta = {
+  battute: s => {
+    const a = ANIMAZIONI[s.animazione] || ANIMAZIONI.regalo;
+    return [[
+      { id: "scena", entra: 0, gesto: a.gesto },
+      s.occhiello && { id: "occhiello", con: "scena", dopo: 0, testo: s.occhiello, entra: .35 },
+      { id: "frase", con: "scena", dopo: a.frase, testo: s.frase || "", ruolo: "titolo" },
+    ], { da: .05, coda: a.coda }];
+  },
+  disegna(c, s, t, m, o) { (ANIMAZIONI[s.animazione] || ANIMAZIONI.regalo).disegna(c, s, t, m, o); },
+};
+
 // ---------------------------------------------------------------- il reel
 // contesto «o»: { colore, pillola, serie } (dal post, o scritti a mano nel reel)
 const DURATA_MIN = 1.5, DURATA_MAX = 30;

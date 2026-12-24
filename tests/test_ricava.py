@@ -88,6 +88,29 @@ class Pulizia(unittest.TestCase):
                                                                     "rotto", {"nome": "R−", "testo": "toglie", "segno": "x"}]})
         self.assertEqual(c["blocchi"], [{"nome": "R+", "testo": "aggiunge", "segno": "piu"}, {"nome": "R−", "testo": "toglie"}])
 
+    def test_la_vignetta_animata(self):
+        v = ricava.pulisci_scena({"id": "vig001", "tipo": "vignetta", "occhiello": "Sotto l'albero", "animazione": "inventata",
+                                  "frase": "«Che bello»", "urlo": "", "titolo": "non di questo tipo"})
+        self.assertEqual(v, {"id": "vig001", "tipo": "vignetta", "occhiello": "Sotto l'albero", "animazione": "regalo",
+                             "frase": "«Che bello»"})
+        self.assertTrue(ricava._vuota(ricava.pulisci_scena({"tipo": "vignetta"})))            # la scenetta scelta da sola non è ancora una scena
+        self.assertFalse(ricava._vuota(v))
+        self.assertTrue(ricava.TIPI_SCENA["vignetta"]["a_mano"])
+        r = ricava.pulisci_reel({"scene": [v, {"tipo": "chiusura", "titolo": "Fine"}]})
+        self.assertEqual([x["tipo"] for x in r["scene"]], ["vignetta", "chiusura"])
+        # il motore conosce il tipo e disegna le stesse scenette che il server fa scegliere
+        motore = (Path(ricava.__file__).parent / "static" / "verticale.js").read_text(encoding="utf-8")
+        self.assertIn("TIPI.vignetta = {", motore)
+        scenette = re.search(r"const ANIMAZIONI = \{(.*?)\};", motore, re.S)
+        self.assertEqual(set(re.findall(r"(\w+): \{ gesto:", scenette.group(1))), set(ricava.ANIMAZIONI))
+        # la carta del pacco sono due registrazioni diverse: il motore le sceglie con la variante, senza cambiarne l'altezza
+        carta = [int(x) for x in re.findall(r'suona\("carta\d", "scarta", [^)]*\{ v: (\d+) \}', motore)]
+        quante = len(ricava.suoni_reel()["scarta"])
+        self.assertEqual(sorted(x % quante for x in carta), list(range(quante)), carta)
+        self.assertEqual({x % 9 for x in carta}, {4}, carta)
+        disegno = (Path(ricava.__file__).parent / "static" / "carosello.js").read_text(encoding="utf-8")
+        self.assertIn("PEZZI: { sagoma, tracciatoIn, maglioneRenne }", disegno)               # i pezzi che la scenetta prende dal carosello
+
     def test_reel_limiti_e_valori_di_base(self):
         with mock.patch.object(impostazioni, "leggi", lambda: {}):
             r = ricava.pulisci_reel({"formato": "boh", "ritmo": 9, "copertina": 2.345, "pillola": "  Glossario  ABA ", "altro": 1,
@@ -288,7 +311,10 @@ class Pulizia(unittest.TestCase):
             self.assertIn("IL FORMATO SCELTO: Mito in mezzo minuto", uno)
             self.assertIn("REGOLE", uno)
             self.assertNotIn("<copione>", uno)
-            for tipo in ricava.TIPI_SCENA:
+            for tipo, schema in ricava.TIPI_SCENA.items():
+                if schema.get("a_mano"):                                       # le scenette animate si scelgono a mano: a Claude non si propongono
+                    self.assertNotIn(f"- {tipo} · ", uno)
+                    continue
                 self.assertIn(f'<scena tipo="{tipo}">', uno)
                 self.assertIn(f"- {tipo} · ", uno)
             p["reel"] = ricava.scheletro_reel(p)
