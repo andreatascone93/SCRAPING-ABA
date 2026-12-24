@@ -113,6 +113,9 @@
 .v-righe { display: flex; flex-direction: column; gap: 8px; }
 .v-riga-multi { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 104px auto; gap: 8px; align-items: end; padding: 8px; background: rgba(255, 255, 255, .7); border: 1.5px dashed var(--inchiostro); border-radius: 10px; }
 .v-riga-multi .v-corto { max-width: none; }
+/* i momenti di una vignetta: chi, come e viso su una riga, le parole sotto per tutta la larghezza */
+.v-riga-momenti { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.2fr) auto; }
+.v-riga-momenti > :nth-child(3) { grid-row: 2; grid-column: 1 / -1; }
 .v-righe > .btn { align-self: flex-start; }
 .v-scena > footer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1.5px dashed var(--inchiostro); }
 .v-durata-scena { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; }
@@ -146,6 +149,7 @@
 @media (max-width: 1100px) {
   .v-due { grid-template-columns: 280px minmax(0, 1fr); gap: 20px; }
   .v-riga-multi { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+  .v-riga-momenti > :nth-child(3) { grid-row: 3; }
 }
 @media (max-width: 860px) {
   .v-due { grid-template-columns: 1fr; }

@@ -3,7 +3,7 @@
 {% block titolo %}Reel e storie · {{ p.gancio or 'Post' }} · Postilla{% endblock %}
 {% block contenuto %}
 <link rel="stylesheet" href="/static/divulgazione.css?v=26">
-<link rel="stylesheet" href="/static/ricava.css?v=2">
+<link rel="stylesheet" href="/static/ricava.css?v=3">
 <div class="pagina divulga banco ricava" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
   <div class="intestazione">
     <div class="titoli">
@@ -151,8 +151,8 @@
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
 <script src="/static/carosello.js?v=10"></script>
-<script src="/static/verticale.js?v=4"></script>
+<script src="/static/verticale.js?v=5"></script>
 <script src="/static/suoni.js?v=2"></script>
-<script src="/static/ricava.js?v=6"></script>
+<script src="/static/ricava.js?v=7"></script>
 <script src="/static/metricool.js?v=3"></script>
 {% endblock %}

@@ -40,14 +40,39 @@ parola grande e il perché), Affermazione, Elenco, Parola e significato, Confron
 così, Chiusura (il rimando al carosello e le fonti).
 
 Il decimo è la **Vignetta animata** (dal 24/12/2026): una scenetta disegnata che si muove al posto di una scritta,
-con i suoi suoni. Per ora ce n'è una, «Il regalo scartato», fatta per un reel di Natale: una figura
-a soli contorni smuove e alza il coperchio di un pacco, tira su un maglione con le renne, resta di sasso, urla, e
-quando si affaccia chi ascolta (una sagoma tratteggiata, perché è un uditorio immaginato) dice la frase nel fumetto
-a denti stretti. Si scrivono l'occhiello, la frase del fumetto, l'urlo («AAAH!» se resta vuoto) e il nome di chi
-ascolta («la zia» se resta vuoto). I gesti durano sempre uguale: la scenetta è lunga circa nove secondi e mezzo e
-il ritmo cambia solo la frase del fumetto. La vignetta si sceglie a mano: Claude non la propone, e se si usa per
-intero una sua proposta la vignetta non c'è più (resta nel copione di prima, che si riprende con «Torna al copione
-di prima»). Messa come prima scena, la copertina del reel è il suo ultimo fotogramma, con la frase nel fumetto.
+con i suoi suoni. È l'apertura di partenza di un reel: la mette lo scheletro fatto con le parole del post, e la
+scrive Claude come prima scena, seguita dall'Apertura con il titolo. La scena è sempre la stessa, cambia quello
+che ci succede: una figura a soli contorni dietro un tavolo, sulla carta del reel. Si compone con:
+
+- **l'occhiello**, dove e quando («In classe, alle nove»): si scrive in alto e lascia il posto alla prima battuta;
+- **un oggetto sul tavolo**, che fa da solo il suo gesto con il suo suono vero: un libro (una pagina gira), un
+  foglio (la matita scrive), una sveglia (ticchetta e suona), un telefono (arriva una notifica), un pacco chiuso (le
+  mani lo smuovono). Si può lasciare il tavolo vuoto;
+- **chi ascolta**, se c'è: una sagoma tratteggiata che si affaccia da destra, con il suo nome («la maestra»);
+- **da uno a quattro momenti**, in fila. In ogni momento la figura, o chi ascolta, **dice** una frase (fumetto), la
+  **pensa** (nuvoletta), la **urla** (uno scoppio con la parola in maiuscolo, e l'urlo registrato) oppure **tace**
+  (al posto delle parole un segno: «?!» oppure «…»). Di ogni momento si sceglie il **viso** della figura: sereno,
+  contento, curioso, di sasso, perplesso, pensoso, sorriso tirato, triste, arrabbiato. Se non si sceglie viene da
+  sé da quello che succede.
+
+Le battute stanno in un fumetto: 40 caratteri al massimo. L'ultimo momento resta scritto fino alla fine: messa come
+prima scena, la copertina del reel è l'ultimo fotogramma della scenetta, con quella battuta. I gesti (l'oggetto,
+l'urlo, un silenzio) durano sempre uguale; il ritmo allunga o accorcia solo il tempo per leggere le battute.
+
+Lo scheletro, che non passa da Claude, fa quello che il titolo del post permette: una frase tra virgolette la dice
+chi ascolta e la figura resta perplessa; un titolo breve la figura lo pensa davanti a un libro; di un titolo
+«Termine: spiegazione» pensa il termine; di un titolo lungo resta solo la domanda sul viso. Se la frase del titolo
+l'ha già detta per intero chi ascolta, l'Apertura non la ripete: chiede «È davvero così?». È un punto di partenza da
+riscrivere a mano.
+
+Nel menù «Scenetta» c'è anche **«Il regalo scartato»**, un numero fatto apposta per il reel di Natale: la figura
+smuove e alza il coperchio di un pacco, tira su un maglione con le renne, resta di sasso, urla, e quando si
+affaccia chi ascolta dice la frase nel fumetto a denti stretti. Si scrivono l'occhiello, la frase del fumetto,
+l'urlo («AAAH!» se resta vuoto) e il nome di chi ascolta («la zia» se resta vuoto); dura circa nove secondi e mezzo.
+Questa si sceglie solo a mano: Claude non la propone.
+
+Se si usa per intero una proposta di Claude, la vignetta che c'era lascia il posto alla sua (resta nel copione di
+prima, che si riprende con «Torna al copione di prima»).
 
 ### Il ritmo e la durata
 
@@ -87,6 +112,7 @@ combinazione usata diventa quella di partenza dei reel successivi.
   | conto alla rovescia | il tic-tac di una sveglia meccanica, due battiti al secondo |
   | gira la pagina | una pagina di carta |
   | la vignetta del regalo | la carta del pacco per tutto il tempo in cui viene aperto (due registrazioni, una dopo l'altra), poi silenzio sulla faccia di sasso e, 650 millisecondi dopo, l'urlo |
+  | la vignetta da comporre | il suono dell'oggetto sul tavolo (la pagina del libro, la matita sul foglio, il tic-tac e il campanello della sveglia, il campanello della notifica, la carta del pacco) e l'urlo registrato su un momento «urla» |
 
   I suoni partono con ▶ (un browser non fa uscire audio prima di un tocco) e nell'anteprima le immagini stanno al
   passo dell'audio. Nel video esportato sono montati al millesimo.
@@ -192,14 +218,20 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
   l'elenco lo manda il server), le suona nell'anteprima con Web Audio e per il video monta tutta la traccia in
   un `OfflineAudioContext`: ne esce un WAV che la pagina manda a `POST /api/ricava/video/<id>/audio` prima di
   chiudere l'esportazione. L'uscita passa da una curva che arrotonda i picchi e non supera mai −1 dB.
-- **Le vignette animate.** `TIPI.vignetta` in `verticale.js` passa il disegno a una delle scenette di
-  `ANIMAZIONI` (le stesse chiavi di `ricava.ANIMAZIONI`, che la pagina fa scegliere). Una scenetta dichiara quanto
-  dura il gesto, quando comincia a scriversi la frase e come si disegna al secondo `ts`: tutto resta una funzione
-  del tempo, come le scritte. `scenettaRegalo` ha i suoi tempi in `RG`, messi sulle due registrazioni della carta
-  (la seconda finisce di colpo a 2,32 s: lì cade la faccia di sasso). Il maglione è lo stesso della copertina del
-  carosello: `carosello.js` lo espone con `Carosello.PEZZI`. Nello schema il tipo ha `a_mano`: resta fuori dal
-  prompt di Claude. Per aggiungere una scenetta: una funzione di disegno, una voce in `ANIMAZIONI` e una in
-  `ricava.ANIMAZIONI`.
+- **Le vignette animate.** `TIPI.vignetta` in `verticale.js` disegna due cose. Con `animazione: "regalo"` passa a
+  `scenettaRegalo`, che ha i suoi tempi in `RG`, messi sulle due registrazioni della carta (la seconda finisce di
+  colpo a 2,32 s: lì cade la faccia di sasso); il maglione è lo stesso della copertina del carosello, che
+  `carosello.js` espone con `Carosello.PEZZI`. Altrimenti disegna `scenetta`, la scena da comporre: `OGGETTI`
+  (ognuno dichiara quanto dura il suo gesto, come si disegna al secondo `ts`, dove tiene le mani e quali suoni fa),
+  `ESPRESSIONI` (i numeri di un viso: `mescola` passa da uno all'altro), `POSE` delle braccia, `momentiDi` (le righe
+  con le loro parole, quattro al massimo). Ogni momento è una battuta della regia: un «dice» o un «pensa» durano
+  quanto serve a scriverli e leggerli, un «urla» e un «tace» hanno un gesto fisso. Tutto resta una funzione del
+  tempo, come le scritte. Le chiavi di oggetti, modi e visi sono le stesse di `ricava.OGGETTI_SCENA`,
+  `COME_MOMENTO` e `VISI` (una prova lo controlla). Nello schema i campi con `a_mano` (la scelta della scenetta e
+  i due campi del regalo) restano fuori dal prompt di Claude; `se` e `senza` dicono alla pagina con quale scenetta
+  un campo si vede. Il prompt del reel ha un blocco suo, `ISTRUZIONI_VIGNETTA`, e nella risposta i momenti sono
+  `<momento chi="altro" come="dice" viso="curioso">…</momento>`. Per aggiungere un oggetto: una voce in `OGGETTI`
+  e una in `ricava.OGGETTI_SCENA`; per un viso, una in `ESPRESSIONI` e una in `ricava.VISI`.
 - `app/static/ricava.js` e `ricava.css`: la pagina (`templates/divulgazione_ricava.html`).
 - **Claude** risponde a etichette (`<scena tipo="…">`, `<storia formato="…">`), come nel banco. I prompt portano i
   segni `FORMATO_DIVULGA_REEL` e `FORMATO_DIVULGA_STORIE`; il motore simulato risponde con un copione di prova.

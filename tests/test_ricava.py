@@ -89,27 +89,47 @@ class Pulizia(unittest.TestCase):
         self.assertEqual(c["blocchi"], [{"nome": "R+", "testo": "aggiunge", "segno": "piu"}, {"nome": "R−", "testo": "toglie"}])
 
     def test_la_vignetta_animata(self):
-        v = ricava.pulisci_scena({"id": "vig001", "tipo": "vignetta", "occhiello": "Sotto l'albero", "animazione": "inventata",
-                                  "frase": "«Che bello»", "urlo": "", "titolo": "non di questo tipo"})
-        self.assertEqual(v, {"id": "vig001", "tipo": "vignetta", "occhiello": "Sotto l'albero", "animazione": "regalo",
-                             "frase": "«Che bello»"})
-        self.assertTrue(ricava._vuota(ricava.pulisci_scena({"tipo": "vignetta"})))            # la scenetta scelta da sola non è ancora una scena
+        # la scenetta da comporre: un oggetto, chi ascolta e i momenti; le scelte sconosciute tornano a quelle di base
+        v = ricava.pulisci_scena({"id": "vig001", "tipo": "vignetta", "occhiello": "In classe", "animazione": "inventata", "oggetto": "Libro",
+                                  "uditorio": "la maestra", "titolo": "non di questo tipo", "momenti": [
+                                      {"chi": "altro", "come": "dice", "testo": "«Zitti!»", "viso": "curioso"}, {"come": "tace", "viso": "sorpreso"},
+                                      {"come": "canta", "testo": "?!", "viso": "inventato"}, "rotto", {"come": "urla", "testo": "NOOO!"},
+                                      {"testo": "Va bene."}, {"testo": "di troppo"}]})
+        self.assertEqual(v, {"id": "vig001", "tipo": "vignetta", "occhiello": "In classe", "animazione": "scena", "oggetto": "libro",
+                             "uditorio": "la maestra", "momenti": [
+                                 {"chi": "altro", "come": "dice", "testo": "«Zitti!»", "viso": "curioso"}, {"come": "dice", "testo": "?!"},
+                                 {"come": "urla", "testo": "NOOO!"}, {"come": "dice", "testo": "Va bene."}]})     # senza parole un momento non c'è; al massimo quattro
+        self.assertTrue(ricava._vuota(ricava.pulisci_scena({"tipo": "vignetta", "oggetto": "sveglia"})))    # l'oggetto da solo non è ancora una scena
         self.assertFalse(ricava._vuota(v))
-        self.assertTrue(ricava.TIPI_SCENA["vignetta"]["a_mano"])
+        # il numero del regalo resta com'è, e a Claude non si propone
+        g = ricava.pulisci_scena({"id": "vig002", "tipo": "vignetta", "animazione": "regalo", "frase": "«Che bello»", "urlo": ""})
+        self.assertEqual(g, {"id": "vig002", "tipo": "vignetta", "animazione": "regalo", "frase": "«Che bello»"})
+        a_mano = {c["k"] for c in ricava.TIPI_SCENA["vignetta"]["campi"] if c.get("a_mano")}
+        self.assertEqual(a_mano, {"animazione", "frase", "urlo"})
+        limiti = ricava._limiti({"vignetta": ricava.TIPI_SCENA["vignetta"]})
+        self.assertIn("oggetto (nessuno | libro | foglio | sveglia | telefono | pacco)", limiti)
+        self.assertIn("momenti (al massimo 4: testo max 40)", limiti)
+        for k in a_mano:
+            self.assertNotIn(k, limiti)
         r = ricava.pulisci_reel({"scene": [v, {"tipo": "chiusura", "titolo": "Fine"}]})
         self.assertEqual([x["tipo"] for x in r["scene"]], ["vignetta", "chiusura"])
-        # il motore conosce il tipo e disegna le stesse scenette che il server fa scegliere
+        # dalla risposta di Claude: i momenti con i loro attributi, e il resto della scena
+        _, scene = ricava.leggi_copione('<scena tipo="vignetta"><occhiello>In classe</occhiello><oggetto>foglio</oggetto><uditorio>la maestra</uditorio>'
+                                        '<momento chi="altro" come="dice" viso="sorpreso">«Zitti!»</momento><momento come="tace" viso="perplesso">…</momento>'
+                                        '<momento come="pensa">E adesso?</momento></scena><scena tipo="vignetta"><oggetto>libro</oggetto></scena>')
+        self.assertEqual([{k: x for k, x in s.items() if k != "id"} for s in scene], [
+            {"tipo": "vignetta", "occhiello": "In classe", "animazione": "scena", "oggetto": "foglio", "uditorio": "la maestra", "momenti": [
+                {"chi": "altro", "come": "dice", "testo": "«Zitti!»", "viso": "sorpreso"}, {"come": "tace", "testo": "…", "viso": "perplesso"},
+                {"come": "pensa", "testo": "E adesso?"}]}])                                    # la vignetta senza momenti è saltata
+        # il motore conosce il tipo, il numero del regalo, e gli stessi oggetti, modi e visi che il server fa scegliere
         motore = (Path(ricava.__file__).parent / "static" / "verticale.js").read_text(encoding="utf-8")
         self.assertIn("TIPI.vignetta = {", motore)
-        scenette = re.search(r"const ANIMAZIONI = \{(.*?)\};", motore, re.S)
-        self.assertEqual(set(re.findall(r"(\w+): \{ gesto:", scenette.group(1))), set(ricava.ANIMAZIONI))
-        # la carta del pacco sono due registrazioni diverse: il motore le sceglie con la variante, senza cambiarne l'altezza
-        carta = [int(x) for x in re.findall(r'suona\("carta\d", "scarta", [^)]*\{ v: (\d+) \}', motore)]
-        quante = len(ricava.suoni_reel()["scarta"])
-        self.assertEqual(sorted(x % quante for x in carta), list(range(quante)), carta)
-        self.assertEqual({x % 9 for x in carta}, {4}, carta)
-        disegno = (Path(ricava.__file__).parent / "static" / "carosello.js").read_text(encoding="utf-8")
-        self.assertIn("PEZZI: { sagoma, tracciatoIn, maglioneRenne }", disegno)               # i pezzi che la scenetta prende dal carosello
+        self.assertIn('s.animazione === "regalo"', motore)
+        oggetti = motore[motore.index("const OGGETTI = {"):motore.index("const URLO_D")]
+        self.assertEqual(set(re.findall(r"^  (\w+): \{$", oggetti, re.M)), {k for k in ricava.OGGETTI_SCENA if k})
+        self.assertEqual(set(json.loads(re.search(r"COME = (\[.*?\])", motore).group(1))), set(ricava.COME_MOMENTO))
+        visi = set(re.findall(r"^  (\w+): \{ ", motore[motore.index("const ESPRESSIONI = {"):motore.index("const VISO_NUM")], re.M))
+        self.assertEqual(visi - {"urla", "dopo"}, {k for k in ricava.VISI if k})
 
     def test_reel_limiti_e_valori_di_base(self):
         with mock.patch.object(impostazioni, "leggi", lambda: {}):
@@ -124,6 +144,15 @@ class Pulizia(unittest.TestCase):
             self.assertEqual(ricava.pulisci_reel({"scene": []})["ritmo"], 0.8)        # il ritmo scelto l'ultima volta
         with self.assertRaises(dv.NonSiPuo):
             ricava.pulisci_reel(["non", "un", "copione"])
+
+    def test_i_tasti_delle_scritte_non_toccano_il_ritmo(self):
+        # nella pagina i tasti delle scritte stanno in un .v-ritmo-capi come quelli del ritmo: il ritmo lo cambiano solo quelli con
+        # data-ritmo (senza, toccare «A macchina» toglieva il ritmo al copione: anteprima e video al ritmo 1, cursore fermo)
+        pagina = (Path(ricava.__file__).parent / "static" / "ricava.js").read_text(encoding="utf-8")
+        self.assertNotIn('$$(".v-ritmo-capi button")', pagina)
+        self.assertEqual(pagina.count('$$(".v-ritmo-capi button[data-ritmo]")'), 2)
+        modello = (Path(ricava.__file__).parent / "templates" / "divulgazione_ricava.html").read_text(encoding="utf-8")
+        self.assertIn('class="v-ritmo-capi v-scritture"', modello)
 
     def test_scritte_pagina_suoni(self):
         with mock.patch.object(impostazioni, "leggi", lambda: {}):
@@ -223,19 +252,37 @@ class Pulizia(unittest.TestCase):
         p = post()
         for formato in ricava.FORMATI_REEL:
             r = ricava.scheletro_reel(p, formato)
-            self.assertEqual((r["formato"], tipi(r)[0], tipi(r)[-1]), (formato, "apertura", "chiusura"), formato)
-            self.assertEqual(r["scene"][0]["titolo"], "Che cos'è un comportamento?")
+            self.assertEqual((r["formato"], tipi(r)[:2], tipi(r)[-1]), (formato, ["vignetta", "apertura"], "chiusura"), formato)
+            self.assertEqual(r["scene"][1]["titolo"], "Che cos'è un comportamento?")
+            # la vignetta di partenza: la figura, davanti a un libro, pensa il titolo; in un mito lo dice chi ascolta
+            self.assertEqual({k: v for k, v in r["scene"][0].items() if k != "id"}, {"tipo": "vignetta", "animazione": "scena", "momenti": [
+                {"chi": "altro", "come": "dice", "testo": "Che cos'è un comportamento?", "viso": "curioso"}, {"come": "tace", "testo": "?!", "viso": "perplesso"}]}
+                if formato == "mito" else {"tipo": "vignetta", "animazione": "scena", "oggetto": "libro", "momenti": [
+                    {"come": "pensa", "testo": "Che cos'è un comportamento?", "viso": "pensoso"}]}, formato)
             self.assertEqual((r["scene"][-1]["titolo"], r["scene"][-1]["fonti"]), (ricava.CHIUSURA_REEL, "Johnston e Pennypacker (2009)"))
             self.assertFalse([s for s in r["scene"][1:] if ricava._vuota(s)], formato)
         r = ricava.scheletro_reel(p)                                 # glossario → «Domanda e risposta»
-        self.assertEqual((r["formato"], tipi(r)), ("domanda", ["apertura", "risposta", "elenco", "testo", "chiusura"]))
-        self.assertTrue(r["scene"][0]["conto"])
-        self.assertEqual(r["scene"][1]["testo"], "Tutto ciò che un organismo fa.")      # senza il rimando [1], una frase sola
-        self.assertEqual(r["scene"][2]["voci"], ["Non urlare.", "Stare fermi.", "Essere silenziosi."])   # senza i segni d'elenco
+        self.assertEqual((r["formato"], tipi(r)), ("domanda", ["vignetta", "apertura", "risposta", "elenco", "testo", "chiusura"]))
+        self.assertTrue(r["scene"][1]["conto"])
+        # un titolo che è una frase tra virgolette: la dice chi ascolta, e la figura resta di sasso
+        mito = ricava.scheletro_reel(post(gancio="«Il rinforzo negativo è una punizione»"), "mito")
+        self.assertEqual(mito["scene"][0]["momenti"], [{"chi": "altro", "come": "dice", "testo": "«Il rinforzo negativo è una punizione»", "viso": "curioso"},
+                                                       {"come": "tace", "testo": "?!", "viso": "perplesso"}])
+        self.assertEqual((mito["scene"][1]["titolo"], mito["scene"][1]["simbolo"]), ("È davvero così?", "domanda"))   # l'apertura non la ripete
+        self.assertNotIn("vignetta", tipi(ricava.scheletro_reel(post(gancio=""))))                     # senza un titolo, niente scenetta
+        # un titolo lungo in un fumetto non entra: di «Termine: spiegazione» la figura pensa il termine, altrimenti resta la domanda sul viso
+        def prima(gancio, formato=""):
+            return ricava.scheletro_reel(post(gancio=gancio), formato)["scene"][0]["momenti"]
+        self.assertEqual(prima("Estinzione: quando il rinforzo che seguiva non segue più"), [{"come": "pensa", "testo": "Estinzione?", "viso": "perplesso"}])
+        self.assertEqual(prima("Un titolo lungo, che in un fumetto non potrebbe entrare"), [{"come": "tace", "testo": "?", "viso": "curioso"}])
+        self.assertEqual(prima("Un titolo lungo, che in un fumetto non potrebbe entrare", "mito"), [{"come": "tace", "testo": "?", "viso": "curioso"}])
+        self.assertEqual(prima("Perché si sente dire «è solo pigro»? Una risposta in tre passi")[0], {"chi": "altro", "come": "dice", "testo": "«è solo pigro»", "viso": "curioso"})
+        self.assertEqual(r["scene"][2]["testo"], "Tutto ciò che un organismo fa.")      # senza il rimando [1], una frase sola
+        self.assertEqual(r["scene"][3]["voci"], ["Non urlare.", "Stare fermi.", "Essere silenziosi."])   # senza i segni d'elenco
         lunghe = post(slide=[post()["slide"][0], {"id": "s2aaa", "titolo": "Esempi", "testo": "Una frase lunga, che in un elenco "
                              "di un reel non entrerebbe mai tutta intera. Un'altra frase altrettanto lunga, anche lei fuori misura."}])
-        self.assertEqual(tipi(ricava.scheletro_reel(lunghe))[2], "testo")              # niente elenco con voci lunghe
-        self.assertEqual(tipi(ricava.scheletro_reel(post(slide=[], in_pratica=""))), ["apertura", "chiusura"])
+        self.assertEqual(tipi(ricava.scheletro_reel(lunghe))[3], "testo")              # niente elenco con voci lunghe
+        self.assertEqual(tipi(ricava.scheletro_reel(post(slide=[], in_pratica=""))), ["vignetta", "apertura", "chiusura"])
 
     def test_modelli_delle_storie(self):
         m = ricava.modelli_storie(post(), "bozze")
@@ -311,10 +358,10 @@ class Pulizia(unittest.TestCase):
             self.assertIn("IL FORMATO SCELTO: Mito in mezzo minuto", uno)
             self.assertIn("REGOLE", uno)
             self.assertNotIn("<copione>", uno)
-            for tipo, schema in ricava.TIPI_SCENA.items():
-                if schema.get("a_mano"):                                       # le scenette animate si scelgono a mano: a Claude non si propongono
-                    self.assertNotIn(f"- {tipo} · ", uno)
-                    continue
+            self.assertIn("LA VIGNETTA D'APERTURA", uno)
+            self.assertIn("Traccia: vignetta d'apertura; apertura con l'affermazione", uno)
+            self.assertNotIn("regalo", uno)                                    # il numero del regalo si sceglie a mano
+            for tipo in ricava.TIPI_SCENA:
                 self.assertIn(f'<scena tipo="{tipo}">', uno)
                 self.assertIn(f"- {tipo} · ", uno)
             p["reel"] = ricava.scheletro_reel(p)
@@ -453,7 +500,7 @@ class Pagina(unittest.TestCase):
         reel["scene"][1]["titolo"] = "Corretta a mano"
         self.assertFalse(self.ok(self.c.post(self.base + "/reel/salva", json={"reel": reel}))["prima"])
         sch = self.ok(self.c.post(self.base + "/reel/scheletro", json={"formato": "mito"}))["reel"]
-        self.assertEqual((sch["formato"], sch["ritmo"], tipi(sch)[0], tipi(sch)[-1]), ("mito", 0.8, "apertura", "chiusura"))
+        self.assertEqual((sch["formato"], sch["ritmo"], tipi(sch)[0], tipi(sch)[-1]), ("mito", 0.8, "vignetta", "chiusura"))
         self.assertEqual(self.sul_post()["reel"]["scene"][1]["titolo"], "Corretta a mano")     # lo scheletro non si salva da solo
         st = self.ok(self.c.post(self.base + "/reel/salva", json={"reel": sch, "tieni_prima": True}))
         self.assertTrue(st["prima"])
@@ -472,25 +519,26 @@ class Pagina(unittest.TestCase):
     def test_claude_propone_e_non_tocca_il_copione(self):
         mio = self.ok(self.c.post(self.base + "/reel/salva", json={"reel": self.copione(3)}))["reel"]
         s = self.fatto(self.c.post(self.base + "/reel/chiedi", json={"formato": "domanda"}))
-        self.assertEqual(s["risultato"]["scene"], 5)
+        self.assertEqual(s["risultato"]["scene"], 6)
         st = self.stato()
         self.assertEqual(st["reel"]["scene"], mio["scene"])                        # il copione resta com'era
         prop = st["proposta"]
         self.assertEqual((prop["formato"], [x["tipo"] for x in prop["scene"]]),
-                         ("domanda", ["apertura", "risposta", "confronto", "elenco", "chiusura"]))   # quella di tipo sconosciuto è saltata
-        self.assertEqual(prop["risposta"], "Copione di prova in cinque scene.")
-        self.assertEqual(prop["scene"][0]["titolo"], self.sul_post()["gancio"])
+                         ("domanda", ["vignetta", "apertura", "risposta", "confronto", "elenco", "chiusura"]))   # quella di tipo sconosciuto è saltata
+        self.assertEqual(prop["risposta"], "Copione di prova in sei scene.")
+        self.assertEqual(prop["scene"][1]["titolo"], self.sul_post()["gancio"])
+        self.assertEqual([m["come"] for m in prop["scene"][0]["momenti"]], ["dice", "tace", "dice"])
         # una scena sola: entra prima della chiusura
-        st = self.ok(self.c.post(self.base + "/reel/proposta", json={"azione": "aggiungi", "scena": prop["scene"][2]["id"]}))
+        st = self.ok(self.c.post(self.base + "/reel/proposta", json={"azione": "aggiungi", "scena": prop["scene"][3]["id"]}))
         self.assertEqual(tipi(st["reel"]), ["apertura", "testo", "confronto", "chiusura"])
-        self.assertEqual(len(st["proposta"]["scene"]), 4)
-        st = self.ok(self.c.post(self.base + "/reel/proposta", json={"azione": "scarta", "scena": prop["scene"][3]["id"]}))
-        self.assertEqual([x["tipo"] for x in st["proposta"]["scene"]], ["apertura", "risposta", "chiusura"])
+        self.assertEqual(len(st["proposta"]["scene"]), 5)
+        st = self.ok(self.c.post(self.base + "/reel/proposta", json={"azione": "scarta", "scena": prop["scene"][4]["id"]}))
+        self.assertEqual([x["tipo"] for x in st["proposta"]["scene"]], ["vignetta", "apertura", "risposta", "chiusura"])
         self.no(self.c.post(self.base + "/reel/proposta", json={"azione": "aggiungi", "scena": "nonce"}), "non è più tra le proposte")
         self.no(self.c.post(self.base + "/reel/proposta", json={"azione": "boh"}), "Azione non valida")
         # tutto il copione proposto: prende il posto del mio, che resta per tornare indietro
         st = self.ok(self.c.post(self.base + "/reel/proposta", json={"azione": "usa"}))
-        self.assertEqual((tipi(st["reel"]), st["proposta"], st["prima"]), (["apertura", "risposta", "chiusura"], None, True))
+        self.assertEqual((tipi(st["reel"]), st["proposta"], st["prima"]), (["vignetta", "apertura", "risposta", "chiusura"], None, True))
         self.assertEqual(tipi(self.ok(self.c.post(self.base + "/reel/annulla"))["reel"]), ["apertura", "testo", "confronto", "chiusura"])
         self.no(self.c.post(self.base + "/reel/proposta", json={"azione": "usa"}), "Non c'è una proposta")
 
@@ -506,7 +554,7 @@ class Pagina(unittest.TestCase):
         self.fatto(self.c.post(self.base + "/reel/chiedi", json={}))
         prop = self.stato()["proposta"]
         st = self.ok(self.c.post(self.base + "/reel/proposta", json={"azione": "aggiungi", "scena": prop["scene"][1]["id"]}))
-        self.assertEqual(tipi(st["reel"]), ["risposta"])
+        self.assertEqual(tipi(st["reel"]), ["apertura"])
         # il registro dell'agente porta alla pagina
         voci = self.ok(self.c.get("/api/ia/attivita?n=5"))["voci"]
         self.assertEqual((voci[0]["messaggio"], voci[0]["link"]),
