@@ -257,6 +257,10 @@ class Prove:
         elif t["picco_db"] is None or not -12 < t["picco_db"] <= -0.9:
             note.append(f"il picco della traccia è fuori misura ({t['picco_db']} dB)")
         # le scelte: un altro modo di scrivere cambia la durata e si salva; poi tutto torna com'era
+        # (un reel nuovo parte dalle ultime scelte fatte: qui si parte comunque da «macchina e matita»)
+        self.page.click('#v-scritture button[data-scrittura="mista"]')
+        self.page.wait_for_timeout(1500)
+        self.ferma_anteprima()
         prima = self.testo("#v-durata")
         self.page.click('#v-scritture button[data-scrittura="intera"]')
         self.page.wait_for_timeout(1500)
@@ -270,12 +274,16 @@ class Prove:
         self.page.click('#v-scritture button[data-scrittura="mista"]')
         self.page.wait_for_timeout(1500)
         self.ferma_anteprima()
+        if self.testo("#v-durata") != prima:                # scegliere come si scrive non deve toccare il ritmo
+            note.append(f"tornando a «macchina e matita» la durata non è più quella di prima: {self.testo('#v-durata')} contro {prima}")
         self.page.eval_on_selector("#v-tempo", """el => { el.value = String((+el.max || 1) * 0.42);
                                                            el.dispatchEvent(new Event("input", {bubbles: true})); }""")
         self.page.wait_for_timeout(400)
         r["schermata"] = self.scatta("1b-scritte-e-suoni")
 
     def ritmo(self, r: dict, note: list[str]) -> None:
+        self.page.click('.v-ritmo-capi button[data-ritmo="1"]')    # il ritmo di partenza è l'ultimo scelto: qui si parte da «Disteso»
+        self.page.wait_for_timeout(500)
         disteso = self.testo("#v-durata")
         self.page.click('.v-ritmo-capi button[data-ritmo="0.8"]')
         self.page.wait_for_timeout(500)
@@ -464,7 +472,8 @@ class Prove:
         # il copione corretto dopo l'esportazione: la raccolta lo dice e fa scegliere tra il video e il copione di adesso
         adesso = self.stato()["reel"]
         cambiato = json.loads(json.dumps(adesso))
-        cambiato["scene"][0]["titolo"] = (cambiato["scene"][0].get("titolo") or "Titolo") + " (corretto)"
+        con_titolo = next((x for x in cambiato["scene"] if x.get("titolo")), cambiato["scene"][0])    # la vignetta d'apertura non ne ha
+        con_titolo["titolo"] = (con_titolo.get("titolo") or "Titolo") + " (corretto)"
         self.api(f"/api/ricava/{SID}/{self.pid}/reel/salva", {"reel": cambiato})
         self.page.reload(wait_until="networkidle")
         self.page.evaluate("() => window.Verticale.pronto.then(() => true)")

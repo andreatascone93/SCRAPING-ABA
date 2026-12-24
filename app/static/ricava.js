@@ -245,7 +245,7 @@ function campoRighe(c, dove, suCambio) {
   const ridisegna = () => {
     const righe = dove[c.k] || [];
     box.replaceChildren(h("div", { class: "v-nome", text: `${c.nome} · al massimo ${c.quante}` }));
-    righe.forEach((riga, i) => box.append(h("div", { class: "v-riga-multi" },
+    righe.forEach((riga, i) => box.append(h("div", { class: "v-riga-multi v-riga-" + c.k },
       c.sotto.map(s => campo(s, riga, suCambio)),
       tasto("×", "Togli questa riga", () => { ricorda(); righe.splice(i, 1); metti(dove, c.k, righe); ridisegna(); suCambio(true); }))));
     if (righe.length < c.quante) box.append(h("button", { type: "button", class: "btn piccolo leggero", text: "+ Aggiungi una riga", onclick: () => {
@@ -257,7 +257,9 @@ function campoRighe(c, dove, suCambio) {
   ridisegna();
   return box;
 }
-const visibile = (c, dove) => !c.se || Object.entries(c.se).every(([k, v]) => (dove[k] || "") === v || (!dove[k] && k === "lato" && v === "fronte"));
+// «se»: il campo si vede solo con quella scelta; «senza»: si vede con tutte le altre (anche quando la scelta non è ancora fatta)
+const visibile = (c, dove) => (!c.se || Object.entries(c.se).every(([k, v]) => (dove[k] || "") === v || (!dove[k] && k === "lato" && v === "fronte")))
+  && (!c.senza || Object.entries(c.senza).every(([k, v]) => (dove[k] || "") !== v));
 const assesta = dentro => $$("textarea", dentro).forEach(x => (x._aggiorna ? x._aggiorna() : alta(x)));
 
 // ------------------------------------------------------------------ il copione: le scene
@@ -294,7 +296,8 @@ function schedaScena(s, i) {
   scrive.value = s.scrittura || "";
   scrive.addEventListener("change", () => { ricorda(); metti(s, "scrittura", scrive.value); salva("reel"); aggiornaTempi(); mostra("mio"); t = V.tempi(reel).scene[i].inizio + .001; ferma(); avvia(); });
   const sposta = d => { const j = i + d; if (j < 0 || j >= reel.scene.length) return; ricorda(); reel.scene.splice(j, 0, reel.scene.splice(i, 1)[0]); disegnaScene(); cambiato(s.id); };
-  const suCambio = struttura => cambiato(s.id, struttura);
+  const condizionati = tipo.campi.some(c => c.se || c.senza);     // la scelta della scenetta cambia i campi che si vedono
+  const suCambio = struttura => { if (struttura && condizionati) disegnaScene(); cambiato(s.id, struttura); };
   return h("article", { class: "v-scena", "data-id": s.id },
     h("header", {},
       h("span", { class: "v-num", text: String(i + 1) }), sel,
@@ -305,7 +308,7 @@ function schedaScena(s, i) {
       tasto("⧉", "Duplica la scena", () => { ricorda(); reel.scene.splice(i + 1, 0, { ...copiaDi(s), id: nuovoId() }); disegnaScene(); cambiato(); }),
       tasto("×", "Togli la scena", () => { ricorda(); reel.scene.splice(i, 1); disegnaScene(); cambiato(); toast("Scena tolta. Con «Annulla» torna.", 3500); })),
     h("div", { class: "v-cosa muto piccolo", text: tipo.cosa }),
-    h("div", { class: "v-campi" }, tipo.campi.map(c => campo(c, s, suCambio))),
+    h("div", { class: "v-campi" }, tipo.campi.filter(c => visibile(c, s)).map(c => campo(c, s, suCambio))),
     h("footer", {},
       h("label", { class: "v-durata-scena" }, h("span", { text: "Durata" }), sec, h("span", { text: "secondi" })),
       h("span", { class: "v-calcolata muto piccolo" + (s.durata ? " nascosto" : ""), text: "calcolata dal testo: si può scrivere a mano" }), auto,
@@ -338,7 +341,7 @@ function aggiornaTempi() {
   $("#v-copertina").disabled = $("#v-copertina-vai").disabled = $("#v-ritmo").disabled = !pieno;
   $("#v-ritmo").value = (reel || {}).ritmo || D.ritmo;
   $("#v-ritmo-dice").textContent = NOMI_RITMO.find(x => +$("#v-ritmo").value < x[0])[1];
-  $$(".v-ritmo-capi button").forEach(b => b.classList.toggle("acceso", Math.abs(+b.dataset.ritmo - +$("#v-ritmo").value) < .001));
+  $$(".v-ritmo-capi button[data-ritmo]").forEach(b => b.classList.toggle("acceso", Math.abs(+b.dataset.ritmo - +$("#v-ritmo").value) < .001));
   const resa = resaDi(reel);
   $$("#v-scritture button").forEach(b => { b.disabled = !pieno; b.classList.toggle("acceso", b.dataset.scrittura === resa.scrittura); });
   $("#v-scrittura-cosa").textContent = (D.scritture[resa.scrittura] || {}).cosa || "";
@@ -720,7 +723,9 @@ function collega() {
     const q1 = V.tempi(inScena()).scene[i]; if (q1) t = q1.inizio + dentro * q1.d;      // l'anteprima resta sullo stesso punto della scena
     cambiato();
   });
-  $$(".v-ritmo-capi button").forEach(b => b.addEventListener("click", () => { if (!reel) return; ricorda(); reel.ritmo = +b.dataset.ritmo; cambiato(); }));
+  // solo i tasti del ritmo: anche quelli delle scritte stanno in un .v-ritmo-capi, e senza [data-ritmo] toccarne uno
+  // toglieva il ritmo al copione (l'anteprima e il video andavano al ritmo 1, il cursore restava dov'era)
+  $$(".v-ritmo-capi button[data-ritmo]").forEach(b => b.addEventListener("click", () => { if (!reel) return; ricorda(); reel.ritmo = +b.dataset.ritmo; cambiato(); }));
   // Scritte, pagina e suoni: dopo la scelta la scena in corso riparte, così si vede e si sente subito che cosa cambia
   $$("#v-scritture button").forEach(b => b.addEventListener("click", () => { if (!reel) return; ricorda(); mostra("mio"); reel.scrittura = b.dataset.scrittura; cambiato(); rivedi(); }));
   $("#v-pagina").addEventListener("change", ev => { if (!reel) return; ricorda(); mostra("mio"); reel.pagina = ev.target.checked; cambiato(); rivedi(true); });
