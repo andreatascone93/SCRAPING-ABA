@@ -468,20 +468,9 @@ function tracciatoIn(c, x, y, w, h, r) {
   c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
   c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
 }
-// Lo scatolo aperto con dentro il regalo sbagliato: il maglione con le renne
-function paccoMaglione(c, p) {
-  const tinta = COLORI[p.colore] ? p.colore : "rosa", bianco = "#fffdf8";
-  // il coperchio, appoggiato dietro
-  c.save(); c.translate(690, 330); c.rotate(.42);
-  sagoma(c, () => c.rect(-150, -34, 300, 68), matita(c, tinta), 7);
-  c.fillStyle = COLORI.limone[0]; c.fillRect(-24, -34, 48, 68); c.lineWidth = 5; c.strokeStyle = INK; c.strokeRect(-24, -34, 48, 68);
-  c.restore();
-  // la carta velina che esce dallo scatolo
-  sagoma(c, () => {
-    c.moveTo(226, 330); [[262, 268], [300, 312], [340, 262], [384, 306], [450, 270], [516, 306], [560, 262], [600, 312], [638, 268], [674, 330]].forEach(([x, y]) => c.lineTo(x, y));
-    c.closePath();
-  }, bianco, 5);
-  // il maglione: maniche, corpo, polsini
+// Il maglione con le renne, nel riquadro delle vignette (il colletto è a x 450, y 70; l'orlo a y 350). Lo usano la
+// copertina e la vignetta animata dei reel (verticale.js), che spegne e accende le lucine e il naso.
+function maglioneRenne(c, { luci = [], naso = true } = {}) {
   const verde = matita(c, "menta");
   sagoma(c, () => { c.moveTo(352, 96); c.lineTo(214, 236); c.lineTo(268, 286); c.lineTo(352, 206); c.closePath(); }, verde, 7);
   sagoma(c, () => { c.moveTo(548, 96); c.lineTo(686, 236); c.lineTo(632, 286); c.lineTo(548, 206); c.closePath(); }, verde, 7);
@@ -513,11 +502,26 @@ function paccoMaglione(c, p) {
     sagoma(c, () => c.arc(x, y, 11, 0, 7), "#fff", 4);
     c.fillStyle = INK; c.beginPath(); c.arc(x + dx + (x < 450 ? 3 : -3), y + 2, 4.5, 0, 7); c.fill();
   });
-  sagoma(c, () => c.arc(450, 244, 19, 0, 7), COLORI.corallo[0], 5);
-  c.fillStyle = "#fff"; c.beginPath(); c.arc(443, 237, 5, 0, 7); c.fill();
+  sagoma(c, () => c.arc(450, 244, 19, 0, 7), naso ? COLORI.corallo[0] : matita(c, "corallo"), 5);
+  if (naso) { c.fillStyle = "#fff"; c.beginPath(); c.arc(443, 237, 5, 0, 7); c.fill(); }
   trattini(c, [[450, 268, 450, 276]], 4);
   c.lineWidth = 4; c.beginPath(); c.arc(450, 266, 14, .5, 2.64); c.stroke();
-  [[418, 262], [486, 300], [398, 300], [510, 250]].forEach(([x, y], i) => sagoma(c, () => c.arc(x, y, 7, 0, 7), COLORI[["limone", "cielo", "rosa", "lilla"][i]][0], 3));
+  [[418, 262], [486, 300], [398, 300], [510, 250]].forEach(([x, y], i) => sagoma(c, () => c.arc(x, y, 7, 0, 7), luci[i] === false ? "#fffdf8" : COLORI[["limone", "cielo", "rosa", "lilla"][i]][0], 3));
+}
+// Lo scatolo aperto con dentro il regalo sbagliato: il maglione con le renne
+function paccoMaglione(c, p) {
+  const tinta = COLORI[p.colore] ? p.colore : "rosa", bianco = "#fffdf8";
+  // il coperchio, appoggiato dietro
+  c.save(); c.translate(690, 330); c.rotate(.42);
+  sagoma(c, () => c.rect(-150, -34, 300, 68), matita(c, tinta), 7);
+  c.fillStyle = COLORI.limone[0]; c.fillRect(-24, -34, 48, 68); c.lineWidth = 5; c.strokeStyle = INK; c.strokeRect(-24, -34, 48, 68);
+  c.restore();
+  // la carta velina che esce dallo scatolo
+  sagoma(c, () => {
+    c.moveTo(226, 330); [[262, 268], [300, 312], [340, 262], [384, 306], [450, 270], [516, 306], [560, 262], [600, 312], [638, 268], [674, 330]].forEach(([x, y]) => c.lineTo(x, y));
+    c.closePath();
+  }, bianco, 5);
+  maglioneRenne(c);
   // lo scatolo davanti, con il nastro e il biglietto
   sagoma(c, () => c.rect(226, 330, 448, 138), matita(c, tinta), 7);
   c.fillStyle = COLORI.limone[0]; c.fillRect(420, 330, 60, 138); c.lineWidth = 5; c.strokeStyle = INK; c.strokeRect(420, 330, 60, 138);
@@ -1604,5 +1608,6 @@ function disegnaVisivo(canvas, tipo, colore = "lilla") {
 
 return { W, H, chiusura, disegna, elencoSlide, anteprima, immagini, esporta, pronto, NOMI_VISIVI, NOMI_SIMBOLI, LAYOUT, disegnaVisivo, VIGNETTE,
   caricaFoto, fotoUrl, conFoto, chiaveFoto,           // le foto di «Con te presente» (presenza_foto.js)
-  COLORI, MATITA, GRAFICI, F_TIT, F_TXT, matita };     // la tavolozza e la matita servono anche a reel e storie (verticale.js)
+  COLORI, MATITA, GRAFICI, F_TIT, F_TXT, matita,       // la tavolozza e la matita servono anche a reel e storie (verticale.js)
+  PEZZI: { sagoma, tracciatoIn, maglioneRenne } };     // i pezzi delle vignette che i reel animano
 })();

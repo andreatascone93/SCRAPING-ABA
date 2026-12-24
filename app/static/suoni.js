@@ -7,7 +7,7 @@
 window.Suoni = (() => {
 const SR = 48000;
 // Quanto pesa ogni famiglia nel missaggio (le registrazioni sono già a un livello comune per famiglia)
-const VOLUME = { tasto: .9, spazio: .9, campanello: .9, penna: 1, tratto: .9, evidenziatore: 1, pagina: 1, tic: .9, tac: .9 };
+const VOLUME = { tasto: .9, spazio: .9, campanello: .9, penna: 1, tratto: .9, evidenziatore: 1, pagina: 1, tic: .9, tac: .9, scarta: 1, urlo: .9 };
 // Suoni continui: se ne suona un pezzo lungo quanto il gesto (gli altri sono colpi singoli, sempre interi)
 const STRISCE = new Set(["penna", "tratto", "evidenziatore"]);
 const AureaFrazione = .618034;

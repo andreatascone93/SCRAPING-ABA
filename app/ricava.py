@@ -66,7 +66,7 @@ RESA_BASE = {"scrittura": "mista", "pagina": True, "suoni": True}
 # Le registrazioni dei suoni: static/suoni/<famiglia>-NN.wav (quali famiglie esistono lo sa verticale.js)
 CARTELLA_STATICI = Path(__file__).resolve().parent / "static"
 CARTELLA_SUONI = CARTELLA_STATICI / "suoni"
-FAMIGLIE_SUONI = ("tasto", "spazio", "campanello", "penna", "tratto", "evidenziatore", "pagina", "tic", "tac")
+FAMIGLIE_SUONI = ("tasto", "spazio", "campanello", "penna", "tratto", "evidenziatore", "pagina", "tic", "tac", "scarta", "urlo")
 
 # --------------------------------------------------------------------------- #
 # Lo schema: i tipi di scena e i formati delle storie, con i loro campi
@@ -77,6 +77,7 @@ SIMBOLI = {"": "Nessuno", "domanda": "Domanda ?", "attenzione": "Attenzione !", 
            "su": "Freccia su", "giu": "Freccia giù"}
 SEGNI_ELENCO = {"falso": "✗ (non-esempi)", "vero": "✓ (esempi)", "numero": "Numeri", "punto": "Punti"}
 SEGNI_RIGA = {"": "Punto", "piu": "+", "meno": "−", "vero": "✓", "falso": "✗", "su": "↑", "giu": "↓"}
+ANIMAZIONI = {"regalo": "Il regalo scartato"}
 GRAFICI = {"aumento": "Un'abilità aumenta", "calo": "Un comportamento cala", "alternanza": "Disegno ABAB",
            "burst": "Esplosione da estinzione", "mantenimento": "Mantenimento (follow-up)",
            "criterio_variabile": "Criterio variabile"}
@@ -120,6 +121,12 @@ TIPI_SCENA: dict[str, dict] = {
         _OCCHIELLO, _c("da", "Prima (viene barrata)", max=40, serve=True), _c("a", "Dopo", max=90, serve=True, ev=True), _SIMBOLO]},
     "chiusura": {"nome": "Chiusura", "cosa": "Il rimando al carosello e le fonti.", "campi": [
         _c("titolo", "Frase", max=110, serve=True, ev=True), _c("fonti", "Fonti (separate da un punto in mezzo: ·)", max=160)]},
+    # Le scenette animate si scelgono a mano (a_mano: a Claude non vengono proposte): sono disegni fatti apposta
+    "vignetta": {"nome": "Vignetta animata", "a_mano": True,
+                 "cosa": "Una scenetta disegnata che si muove, con i suoi suoni: la figura apre il pacco, urla, poi dice la frase nel fumetto.", "campi": [
+        _OCCHIELLO, _c("animazione", "Scenetta", "scelta", opzioni=ANIMAZIONI, base="regalo"),
+        _c("frase", "Frase nel fumetto", max=30, serve=True), _c("urlo", "Urlo", max=8, vuoto="AAAH!"),
+        _c("uditorio", "Chi ascolta (il nome sulla sagoma tratteggiata)", max=12, vuoto="la zia")]},
 }
 
 
@@ -281,7 +288,7 @@ def pulisci_scena(d, usati=()) -> dict | None:
 
 def _vuota(x: dict) -> bool:
     return not any(v for k, v in x.items() if k not in ("id", "tipo", "formato", "durata", "simbolo", "segno", "conto",
-                                                        "grafico", "lato", "colore", "etichetta", "rimando"))
+                                                        "grafico", "animazione", "lato", "colore", "etichetta", "rimando"))
 
 
 def ritmo_base() -> float:
@@ -835,7 +842,8 @@ def prompt_reel(p: dict, formato: str, richiesta: str = "") -> str:
         + ISTRUZIONI_REEL
         + f"\nIL FORMATO SCELTO: {FORMATI_REEL[f]['nome']}\nTraccia: {FORMATI_REEL[f]['traccia']}. La traccia è una "
           "guida: se il carosello non ha materiale per una scena, quella scena si salta.\n"
-        + "\nI TIPI DI SCENA (i numeri sono caratteri; * = obbligatorio)\n" + _limiti(TIPI_SCENA) + "\n"
+        + "\nI TIPI DI SCENA (i numeri sono caratteri; * = obbligatorio)\n"
+        + _limiti({k: v for k, v in TIPI_SCENA.items() if not v.get("a_mano")}) + "\n"
         + dv.regole() + FORMATO_REEL)
 
 
