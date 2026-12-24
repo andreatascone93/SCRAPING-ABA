@@ -105,7 +105,7 @@
     <details class="mc-come"><summary>Come funziona</summary>
       <ul>
         <li>Funziona anche con il piano gratuito di Metricool, che però ha un tetto ai post in programma: se lo superi, Metricool rifiuta l'invio e Postilla riporta le sue parole.</li>
-        <li>Le slide le disegna Postilla. Metricool le accetta solo da un indirizzo pubblico, quindi passano per un'ora da un sito di passaggio (Litterbox; se non risponde, tmpfiles.org), a un indirizzo che conosce solo Metricool. Poi Metricool usa le sue copie.</li>
+        <li>Le slide le disegna Postilla. Metricool le accetta solo da un indirizzo pubblico, quindi passano per un'ora da un sito di passaggio (Litterbox; se non risponde, Catbox, dello stesso gestore, dove però i file non scadono e restano a un indirizzo che non si indovina), a un indirizzo che conosce solo Metricool. Poi Metricool usa le sue copie.</li>
         <li>Se sposti nel calendario un post già mandato, Postilla lo sposta anche su Metricool. Se lo togli dal calendario o lo cestini, prima lo ferma: su Metricool diventa una bozza e non esce.</li>
         <li>Se cambi testo o grafica dopo l'invio, il post è segnato «Cambiato dopo l'invio» finché non premi «Aggiorna su Metricool».</li>
         <li>Quando Metricool lo pubblica, in Postilla diventa «Pubblicato» da solo.</li>
@@ -126,7 +126,7 @@
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
 <script src="/static/carosello.js?v=10"></script>
-<script src="/static/metricool.js?v=2"></script>
+<script src="/static/metricool.js?v=3"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);

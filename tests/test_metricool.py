@@ -89,22 +89,17 @@ class MetricoolFinto:
         return Risposta(200, corpo)
 
     def get(self, url, **kw):                  # la scoperta degli indirizzi: come se non rispondesse
-        if url.startswith("https://tmpfiles.org/dl/"):       # il rimando all'indirizzo firmato del file
-            assert kw.get("allow_redirects") and "/dl/" in url
-            r = Risposta(200, {}, intestazioni={"Content-Type": "image/jpeg"})
-            r.url, r.close = url.replace("/dl/", "/dl/777.firma/"), lambda: None
-            return r
         return Risposta(404, {})
 
     def post_file(self, url, **kw):            # requests.post: il sito di passaggio
-        if self.cade_appoggio or (self.cade_litterbox and "catbox" in url):
+        if self.cade_appoggio or (self.cade_litterbox and "litterbox" in url):
             return Risposta(500, testo="giù")
-        if "tmpfiles.org" in url:
-            nome = kw["files"]["file"][0]
-            self.caricate.append(nome)
-            return Risposta(200, {"data": {"url": f"http://tmpfiles.org/abc{len(self.caricate)}/{nome}"}})
         nome = kw["files"]["fileToUpload"][0]
         assert kw["headers"]["User-Agent"].startswith("Postilla/")     # col nome predefinito Litterbox risponde 412
+        if url.startswith("https://catbox.moe/"):
+            u = f"https://files.catbox.moe/{len(self.caricate)}-{nome}"
+            self.caricate.append(u)
+            return Risposta(200, testo=u)
         assert kw["data"]["time"] == "1h"
         u = f"https://litter.catbox.moe/{len(self.caricate)}-{nome}"
         self.caricate.append(u)
@@ -318,13 +313,13 @@ class Metricool(unittest.TestCase):
         self.assertEqual(self.m.post, {})
 
     def test_sito_di_riserva_da_l_indirizzo_diretto(self):
-        """Con Litterbox giù si passa da tmpfiles.org: a Metricool va l'indirizzo firmato, non quello che rimanda."""
+        """Con Litterbox giù si passa da Catbox, che dà indirizzi diretti."""
         self.collegato()
         sid, pid, d = self.post_in_calendario()
         self.m.cade_litterbox = True
         self.assertEqual(self.manda(sid, pid, n=2)["stato"], "fatto")
-        self.assertEqual(self.m.post["u1"]["origine"], ["https://tmpfiles.org/dl/777.firma/abc1/slide-01.jpg",
-                                                        "https://tmpfiles.org/dl/777.firma/abc2/slide-02.jpg"])
+        self.assertEqual(self.m.post["u1"]["origine"], ["https://files.catbox.moe/0-slide-01.jpg",
+                                                        "https://files.catbox.moe/1-slide-02.jpg"])
 
     def test_rifiuto_di_metricool_con_le_sue_parole(self):
         self.collegato()

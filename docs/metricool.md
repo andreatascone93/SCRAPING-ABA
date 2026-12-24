@@ -33,7 +33,7 @@ Niente parte da solo: ogni invio passa dal tasto e dal riquadro di conferma.
 - Strumenti usati: `getBrandSettings`, `createScheduledPost`, `updateScheduledPost`, `getScheduledPosts`.
 - **Immagini.** Le slide le disegna il browser (`carosello.js`, JPEG 1080×1350) e le passa al server. Metricool
   accetta solo indirizzi pubblici: Postilla le carica su Litterbox con scadenza di un'ora (di riserva
-  tmpfiles.org); Metricool le copia subito nel suo archivio. `metricool.APPOGGI` è l'elenco dei siti di passaggio.
+  Catbox, dove non scadono; tmpfiles.org è stato tolto perché i suoi indirizzi rimandano a una pagina); Metricool le copia subito nel suo archivio. `metricool.APPOGGI` è l'elenco dei siti di passaggio.
 - Sul post resta `metricool`: `uuid`, `quando`, `impronta` (di testo e grafica), `media`, `link`. Lo stato che la
   pagina mostra si calcola da lì, senza rete (`stato_post`).
 - Limiti del piano di Metricool (per esempio il tetto ai post in programma): Postilla riporta il rifiuto di

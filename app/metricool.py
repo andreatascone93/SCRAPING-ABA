@@ -9,7 +9,7 @@ Come funziona, in breve:
   resta in `dati/metricool.json` (solo su questo computer) e si rinnova da solo.
 - Le slide le disegna il browser (static/carosello.js), come per «Immagini». Metricool però accetta le immagini
   solo da un indirizzo pubblico: Postilla le appoggia per un'ora su un sito di passaggio (Litterbox, e se non
-  risponde tmpfiles.org), Metricool se le copia subito nel suo archivio, e da lì in poi usa le sue copie.
+  risponde Catbox, dove però non scadono), Metricool se le copia subito nel suo archivio, e da lì in poi usa le sue copie.
 - Niente parte da solo: si manda un post alla volta, col tasto «Manda a Metricool», e solo se è approvato e ha
   giorno e ora nel calendario. Da quel momento Metricool lo pubblica all'ora scelta.
 - Sul post resta scritto cosa è stato mandato (`p["metricool"]`): così il calendario dice se è programmato, se il
@@ -48,7 +48,7 @@ PERMESSI = "mcp:read mcp:write"
 VERSIONE_MCP = "2025-06-18"
 ATTESA = 60                      # secondi per ogni chiamata a Metricool
 ATTESA_FILE = 300                # secondi per caricare un file sul sito di passaggio (un reel pesa qualche MB)
-MAX_VIDEO = 95 * 1024 * 1024     # tmpfiles.org, il sito di riserva, si ferma a 100 MB
+MAX_VIDEO = 95 * 1024 * 1024     # i siti di passaggio accettano file più grandi; un reel di Postilla pesa pochi MB
 MAX_STORIE_INSIEME = 6
 MAX_IMMAGINI = 20                # il limite di Instagram per un carosello
 MAX_JPEG = 8 * 1024 * 1024
@@ -393,29 +393,19 @@ def _litterbox(nome: str, b: bytes) -> str:
     return url
 
 
-def _tmpfiles(nome: str, b: bytes) -> str:
-    r = requests.post("https://tmpfiles.org/api/v1/upload", timeout=ATTESA_FILE, headers=CHI_SONO, files={"file": (nome, b, _tipo_file(nome))})
-    url = str(((r.json() or {}).get("data") or {}).get("url") or "")
-    if r.status_code != 200 or "tmpfiles.org/" not in url:
+def _catbox(nome: str, b: bytes) -> str:
+    """La riserva: stesso gestore di Litterbox, ma i file non scadono (restano a un indirizzo che non si indovina)."""
+    r = requests.post("https://catbox.moe/user/api.php", timeout=ATTESA_FILE, headers=CHI_SONO,
+                      data={"reqtype": "fileupload"}, files={"fileToUpload": (nome, b, _tipo_file(nome))})
+    url = (r.text or "").strip()
+    if r.status_code != 200 or not url.startswith("https://files.catbox.moe/"):
         raise ValueError(f"{r.status_code} {url[:120]}")
-    return url.replace("http://", "https://").replace("tmpfiles.org/", "tmpfiles.org/dl/", 1)
+    return url
 
 
-def _tmpfiles_diretto(url: str) -> str:
-    """L'indirizzo /dl/<codice>/ di tmpfiles.org rimanda a un altro, firmato, che è il file vero: Metricool rifiuta i
-    rimandi, quindi gli va dato quello. Dura pochi minuti: si chiede per ultimo, appena prima di programmare."""
-    r = requests.get(url, timeout=ATTESA, stream=True, allow_redirects=True)
-    try:
-        finale, tipo = str(r.url or ""), str(r.headers.get("Content-Type") or "")
-        if r.status_code != 200 or not finale.startswith("https://") or tipo.startswith("text/"):
-            raise ValueError(f"{r.status_code} {tipo} {finale[:120]}")
-        return finale
-    finally:
-        r.close()
-
-
-# nome, come si carica un file, come si ricava (alla fine) l'indirizzo diretto da dare a Metricool
-APPOGGI = (("Litterbox", _litterbox, None), ("tmpfiles.org", _tmpfiles, _tmpfiles_diretto))
+# nome, come si carica un file, come si ricava (alla fine) l'indirizzo diretto da dare a Metricool, se serve.
+# tmpfiles.org non c'è più: i suoi indirizzi rimandano sempre a una pagina, e Metricool i rimandi li rifiuta.
+APPOGGI = (("Litterbox", _litterbox, None), ("Catbox", _catbox, None))
 
 
 def appoggia(immagini: list[bytes], avanzamento=None, nomi: list[str] | None = None, cosa: str = "la slide") -> list[str]:
