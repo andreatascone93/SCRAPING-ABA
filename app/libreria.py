@@ -496,6 +496,7 @@ def aggiorna_articolo(cartella_rel: str, modifiche: dict) -> Path:
     meta = leggi_meta(cartella)
     # Un articolo "da verificare" esce dalla quarantena quando l'utente lo conferma.
     verificato = bool(meta.get("da_verificare")) and modifiche.get("da_verificare") is False
+    titolo_cambiato = "title" in modifiche and modifiche["title"] != meta.get("title")
     meta.update(modifiche)
     meta["topic"] = pulisci_nome(meta.get("topic") or TOPIC_DEFAULT)
 
@@ -523,7 +524,7 @@ def aggiorna_articolo(cartella_rel: str, modifiche: dict) -> Path:
 
     scrivi_meta(nuova, meta)
     registra(nuova, meta)
-    if verificato:
+    if verificato or (titolo_cambiato and not meta.get("da_verificare")):
         dopo_verifica(nuova)
     return nuova
 
@@ -556,11 +557,11 @@ def dopo_pdf(cartella: Path) -> None:
 
 
 def dopo_verifica(cartella: Path) -> None:
-    """Un articolo "da verificare" è stato confermato a mano: in ARTICOLI prende il nome col titolo, come gli altri.
-    Non deve mai far fallire la conferma."""
+    """Un articolo è stato confermato a mano o ha cambiato titolo: in ARTICOLI prende il nome col titolo.
+    Non deve mai far fallire la modifica."""
     try:
         import articoli
-        articoli.rinomina_dopo_verifica(cartella)
+        articoli.rinomina_col_titolo(cartella)
     except Exception:
         import logging
         logging.getLogger("articoli").exception("Rinomina in ARTICOLI non riuscita per %s", cartella)
