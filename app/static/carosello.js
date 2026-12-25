@@ -289,13 +289,14 @@ function copertina(c, p, col, tot) {
 
 // ---------------------------------------------------------------- vignette di copertina
 // Un disegno ironico sotto il titolo (campo «disegno» del post), a matita come il resto: contorno a inchiostro,
-// riempimenti a tratteggio pastello. Ogni vignetta è disegnata in un riquadro ideale di 900×480 e poi adattata.
-const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione };
+// riempimenti a tratteggio pastello. Ogni vignetta è disegnata in un riquadro ideale (900×480, salvo QUADRO_VIGNETTA) e poi adattata.
+const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo };
+const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640] };          // chi ha bisogno di un riquadro diverso da 900×480
 function vignetta(c, tipo, x, y, w, h, p) {
   if (!VIGNETTE[tipo] || h < 200) return;
-  const k = Math.min(w / 900, h / 480);
+  const [qw, qh] = QUADRO_VIGNETTA[tipo] || [900, 480], k = Math.min(w / qw, h / qh);
   c.save();
-  c.translate(x + (w - 900 * k) / 2, y + (h - 480 * k) / 2); c.scale(k, k);
+  c.translate(x + (w - qw * k) / 2, y + (h - qh * k) / 2); c.scale(k, k);
   c.lineCap = "round"; c.lineJoin = "round";
   VIGNETTE[tipo](c, p);
   c.restore();
@@ -543,6 +544,115 @@ function etichettaAlto(c, p, col) {
     { px: 26, fondo: l === "quadretti" ? "#fff" : col[1] });
   if (l === "poster") pillola(c, rubrica(p), 80, 64, { px: 26, fondo: INK, colore: "#fff" });
   else pillola(c, rubrica(p), l === "quaderno" ? 100 : 80, 64, { px: 26, fondo: l === "riquadro" || l === "rivista" ? "#fff" : col[0] });
+}
+
+// Bambino e adulta che giocano con le bolle di sapone, e lo sguardo che si incontra (un tratteggio lilla con una
+// stellina): la copertina del post sul contatto oculare. Le figure hanno le proporzioni di quella dei reel (testa
+// grande appoggiata sul busto, braccia a tubo). Riquadro 900×640.
+function vgViso(c, e, adulto) {
+  const carta = "#fffdf8", tra = (a, b, k) => a + (b - a) * k;
+  c.lineJoin = "round"; c.lineCap = "round"; c.strokeStyle = INK;
+  if (adulto) sagoma(c, () => c.arc(34, -132, 40, 0, 7), matita(c, "pesca"), 6);          // la crocchia
+  [-1, 1].forEach(d => sagoma(c, () => c.ellipse(d * 108, 8, 17, 27, 0, 0, 7), carta, 6));
+  sagoma(c, () => c.ellipse(0, 0, 108, 118, 0, 0, 7), carta, 7);
+  c.lineWidth = 6; c.beginPath();
+  if (adulto) { c.moveTo(-96, -52); c.quadraticCurveTo(-40, -70, 10, -112); c.quadraticCurveTo(50, -74, 100, -44); }
+  else { c.moveTo(-40, -110); c.quadraticCurveTo(-14, -152, 16, -124); c.moveTo(-8, -116); c.quadraticCurveTo(22, -160, 50, -118); }
+  c.stroke();
+  const oy = -18, r = 17, st = e.stretto || 0;
+  [-1, 1].forEach(d => {
+    const x = d * 42;
+    const occhio = () => { c.beginPath(); c.arc(x, oy, r, Math.PI, 0); c.quadraticCurveTo(x + r, oy + r * tra(.55, .1, st), x + r * .6, oy + r * tra(.8, .34, st));
+      c.quadraticCurveTo(x, oy + r * tra(1.2, 0, st), x - r * .6, oy + r * tra(.8, .34, st)); c.quadraticCurveTo(x - r, oy + r * tra(.55, .1, st), x - r, oy); c.closePath(); };
+    occhio(); c.fillStyle = "#fff"; c.fill();
+    c.save(); occhio(); c.clip(); c.beginPath(); c.arc(x + e.guarda[0], oy + e.guarda[1], 7.5, 0, 7); c.fillStyle = INK; c.fill(); c.restore();
+    occhio(); c.lineWidth = 5; c.stroke();
+    c.lineWidth = 7; c.beginPath(); c.moveTo(x + d * 25, oy - e.ciglia); c.quadraticCurveTo(x, oy - e.ciglia - 5, x - d * 21, oy - e.ciglia); c.stroke();
+  });
+  if (e.ride) {
+    const bocca = () => { c.beginPath(); c.moveTo(-36, 42); c.quadraticCurveTo(0, 50, 36, 42); c.bezierCurveTo(32, 100, -32, 100, -36, 42); c.closePath(); };
+    bocca(); c.fillStyle = INK; c.fill();
+    c.save(); bocca(); c.clip(); c.beginPath(); c.ellipse(0, 92, 20, 13, 0, 0, 7); c.fillStyle = COLORI.rosa[0]; c.fill(); c.restore();
+    bocca(); c.lineWidth = 6; c.stroke();
+  } else { c.lineWidth = 6; c.beginPath(); c.moveTo(-27, 46); c.quadraticCurveTo(0, 72, 27, 46); c.stroke(); }
+}
+// p = { x, y: centro della testa; k: scala; adulto; maglia; e: viso; mani: [sinistra, destra], ognuna { x, y: il polso;
+// g: gradi della mano; h: lunghezza dell'avambraccio; fuori } oppure null (appoggiata sul piano) }. Disegna busto e
+// braccia, e restituisce chi disegna le mani e la testa, da chiamare dopo gli oggetti.
+function vgPersona(c, p, terra) {
+  const carta = "#fffdf8", gl = (terra - p.y) / p.k, u = g => [Math.sin(g * Math.PI / 180), -Math.cos(g * Math.PI / 180)];
+  const mani = [-1, 1].map((d, j) => {
+    const m = p.mani && p.mani[j];
+    if (!m) return { x: d * 236, y: gl - 78, g: 180 - d * 5, ex: d * 268, ey: Math.max(232, gl - 256) };
+    const x = (m.x - p.x) / p.k, y = (m.y - p.y) / p.k, v = u(m.g), h = m.h || 120;
+    return { x, y, g: m.g, ex: x - v[0] * h + d * (m.fuori || 0), ey: y - v[1] * h };
+  });
+  const dentro = f => { c.save(); c.translate(p.x, p.y); c.scale(p.k, p.k); f(); c.restore(); };
+  dentro(() => {
+    c.lineJoin = "round"; c.lineCap = "round";
+    c.save(); c.beginPath(); c.rect(-200, 100, 400, gl - 100); c.clip();
+    c.beginPath(); tracciatoIn(c, -152, 150, 304, gl - 50, 78); c.fillStyle = carta; c.fill();
+    if (p.maglia) { c.fillStyle = matita(c, p.maglia); c.fill(); }
+    c.lineWidth = 7; c.strokeStyle = INK; c.stroke(); c.restore();
+    trattini(c, [[-42, 154, 0, 198], [0, 198, 42, 154]], 6);
+    if (p.adulto) {                                      // il cartellino al collo
+      trattini(c, [[-34, 164, -8, 262], [34, 164, 8, 262]], 4);
+      sagoma(c, () => tracciatoIn(c, -34, 258, 68, 84, 10), matita(c, "lilla"), 5);
+      trattini(c, [[-16, 300, 16, 300], [-16, 318, 8, 318]], 4);
+    }
+    mani.forEach((m, j) => {                             // il braccio: un tubo a contorni dalla spalla al polso
+      const d = j ? 1 : -1, v = u(m.g);
+      const via = () => { c.beginPath(); c.moveTo(d * 118, 180); c.quadraticCurveTo(m.ex, m.ey, m.x - v[0] * 8, m.y - v[1] * 8); };
+      via(); c.lineWidth = 42; c.strokeStyle = INK; c.stroke(); via(); c.lineWidth = 29; c.strokeStyle = carta; c.stroke();
+    });
+  });
+  return {
+    mano: j => dentro(() => {                            // una mano a manopola, palmo e pollice in una sagoma sola
+      const m = mani[j], lato = (Math.cos(m.g * Math.PI / 180) > 0 ? -1 : 1) * (j ? 1 : -1);
+      c.save(); c.translate(m.x, m.y); c.rotate(m.g * Math.PI / 180);
+      unione(c, [() => c.ellipse(lato * 25, -30, 10, 18, lato * .45, 0, 7), () => tracciatoIn(c, -25, -62, 50, 66, 21)], carta, 6.5);
+      c.restore();
+    }),
+    testa: () => dentro(() => { c.scale(1.18, 1.18); vgViso(c, p.e, p.adulto); }),
+    occhio: d => [p.x + p.k * 1.18 * d * 42, p.y + p.k * 1.18 * -18],
+  };
+}
+function vgBolla(c, x, y, r, tinta) {
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = "rgba(255,255,255,.75)"; c.fill();
+  c.save(); c.globalAlpha *= .8; c.fillStyle = matita(c, tinta, false); c.fill(); c.restore();
+  c.lineWidth = Math.max(3.5, r * .11); c.strokeStyle = INK; c.stroke();
+  c.lineWidth = Math.max(3, r * .1); c.strokeStyle = "#fff"; c.beginPath(); c.arc(x, y, r * .62, Math.PI * 1.08, Math.PI * 1.42); c.stroke();
+}
+function bolleSguardo(c) {
+  const TERRA = 1150;
+  c.save(); c.scale(.927, .927); c.translate(-34, -462);
+  const b = vgPersona(c, { x: 286, y: 790, k: .7, maglia: "menta", e: { guarda: [10, -6], ciglia: 54, stretto: .5, ride: true },
+    mani: [{ x: 112, y: 770, g: -8, h: 130 }, null] }, TERRA);
+  const a = vgPersona(c, { x: 772, y: 640, k: .82, adulto: true, e: { guarda: [-10, 6], ciglia: 42 },
+    mani: [{ x: 580, y: 980, g: -14, h: 46, fuori: 26 }, null] }, TERRA);
+  linea(c, [[70, TERRA], [1010, TERRA]], 6);
+  // il flacone sul piano e la bacchetta nella mano dell'adulta
+  sagoma(c, () => tracciatoIn(c, 760, TERRA - 102, 68, 104, 16), matita(c, "cielo"), 6);
+  sagoma(c, () => tracciatoIn(c, 770, TERRA - 132, 48, 32, 8), matita(c, "limone"), 6);
+  c.save(); c.translate(580, 940); c.rotate(-.2); c.lineCap = "round";
+  [[15, INK], [6, MATITA.rosa]].forEach(([sp, col]) => {
+    c.lineWidth = sp; c.strokeStyle = col;
+    c.beginPath(); c.moveTo(0, 26); c.lineTo(0, -92); c.stroke(); c.beginPath(); c.arc(0, -132, 40, 0, 7); c.stroke();
+  });
+  c.restore();
+  b.mano(1); a.mano(0); a.mano(1); b.testa(); a.testa();
+  // lo sguardo, da occhio a occhio
+  const A = b.occhio(1), B = a.occhio(-1); A[0] += 22; B[0] -= 24;
+  c.save(); c.setLineDash([16, 15]); c.lineCap = "round"; c.lineWidth = 8; c.strokeStyle = MATITA.lilla;
+  c.beginPath(); c.moveTo(...A); c.lineTo(...B); c.stroke(); c.restore();
+  [[452, 716, 40, "cielo"], [372, 632, 28, "rosa"], [498, 598, 46, "lilla"], [226, 668, 30, "limone"], [596, 640, 30, "menta"],
+    [96, 690, 36, "cielo"], [56, 820, 22, "rosa"]].forEach(q => vgBolla(c, ...q));
+  b.mano(0);
+  // la stellina, dove gli sguardi si incontrano
+  c.save(); c.translate((A[0] + B[0]) / 2, (A[1] + B[1]) / 2); c.rotate(.3);
+  sagoma(c, () => { for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, q = i % 2 ? 13 : 34; c.lineTo(Math.cos(g) * q, Math.sin(g) * q); } c.closePath(); }, COLORI.limone[0], 5);
+  c.restore();
+  c.restore();
 }
 
 // ---------------------------------------------------------------- tratto a mano
