@@ -248,7 +248,8 @@ function copertina(c, p, col, tot) {
     const conSimbolo = !!p.simbolo && l !== "grafico";
     const g = adatta(c, p.gancio, { peso: 800, fam: F_TIT, max: l === "margini" ? 104 : 118, min: 62, larg: W - x0 - 90 - (conSimbolo ? 150 : 0),
       alt: l === "grafico" ? 330 : vig ? 340 : 600, interlinea: 1.06 });
-    let y = l === "grafico" ? 220 : vig ? 205 : 250;       // con la vignetta il titolo sale, per darle più spazio
+    // con la vignetta il titolo sale, per darle più spazio (non nello schedario: finirebbe sulla riga rossa della scheda)
+    let y = l === "grafico" ? 220 : vig && l !== "schedario" ? 205 : 250;
     if (l === "quadretti") rettMosso(c, x0 - 30, y - 34, W - x0 - 30, g.r.length * g.px * 1.06 + 68, { fondo: "#fff", bordo: 7 });
     evidenzia(c, g, x0, y, 1.06, evid, true);
     if (conSimbolo) icona(c, p.simbolo, W - 160, y + 60, 64);
@@ -296,8 +297,9 @@ function copertina(c, p, col, tot) {
 // ---------------------------------------------------------------- vignette di copertina
 // Un disegno ironico sotto il titolo (campo «disegno» del post), a matita come il resto: contorno a inchiostro,
 // riempimenti a tratteggio pastello. Ogni vignetta è disegnata in un riquadro ideale (900×480, salvo QUADRO_VIGNETTA) e poi adattata.
-const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo, ordine_pizza: ordinePizza };
-const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430] };          // chi ha bisogno di un riquadro diverso da 900×480
+const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo, ordine_pizza: ordinePizza,
+  qui_prende: quiPrende };
+const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], qui_prende: [900, 440] };          // chi ha bisogno di un riquadro diverso da 900×480
 function vignetta(c, tipo, x, y, w, h, p) {
   if (!VIGNETTE[tipo] || h < 200) return;
   const [qw, qh] = QUADRO_VIGNETTA[tipo] || [900, 480], k = Math.min(w / qw, h / qh);
@@ -703,6 +705,60 @@ function ordinePizza(c) {
   c.lineWidth = 15; c.strokeStyle = INK; c.lineCap = "round";
   [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * 5, 34); c.quadraticCurveTo(d * 30, 46, d * 54, 24); c.stroke(); });
   c.restore();
+}
+
+// «Qui prende!»: affacciato alla finestra, il braccio fuori e in alto, il telefono che finalmente ha campo. È un
+// comportamento nuovo, nato per tentativi, e resta perché lì il telefono prende. La figura è quella di bolleSguardo
+// (vgPersona), da adulto: i capelli con la riga e la tazzina sul davanzale. Riquadro 900×440.
+function vgTacche(c, x, y, piene, k = 1) {       // le quattro tacche del segnale, da (x, y) in basso a sinistra
+  [0, 1, 2, 3].forEach(i => sagoma(c, () => tracciatoIn(c, x + i * 17 * k, y - (14 + i * 11) * k, 12 * k, (14 + i * 11) * k, 3 * k), piene ? COLORI.menta[0] : "#fffdf8", 4));
+}
+function quiPrende(c) {
+  const carta = "#fffdf8", FONDO = 430, PIANO = 330, X = 600, Y = 168, K = .5;
+  const riquadro = () => tracciatoIn(c, 8, 10, 884, FONDO - 10, 30);
+  c.beginPath(); riquadro(); c.fillStyle = carta; c.fill();
+  c.save(); c.beginPath(); riquadro(); c.clip();
+  // il muro: qualche mattone
+  trattini(c, [[52, 236, 118, 236], [206, 284, 276, 284], [92, 348, 168, 348], [286, 392, 352, 392], [776, 250, 846, 250], [806, 322, 866, 322], [748, 392, 800, 392]], 4);
+  // la finestra: il vano in ombra, le tende, il telaio
+  const vano = () => c.rect(420, 40, 280, PIANO - 40);
+  sagoma(c, vano, matita(c, "lilla"), 0);
+  c.save(); c.beginPath(); vano(); c.clip();
+  sagoma(c, () => { c.moveTo(416, 36); c.lineTo(540, 36); c.quadraticCurveTo(520, 110, 416, 146); c.closePath(); }, matita(c, "rosa"), 5);
+  sagoma(c, () => { c.moveTo(704, 36); c.lineTo(580, 36); c.quadraticCurveTo(600, 110, 704, 146); c.closePath(); }, matita(c, "rosa"), 5);
+  c.restore();
+  sagoma(c, vano, null, 7);
+  // chi telefona: una mano sul davanzale, l'altra fuori dalla finestra col telefono
+  const chi = vgPersona(c, { x: X, y: Y, k: K, maglia: "menta", e: { guarda: [8, -8], ciglia: 42, ride: true, capelli: false },
+    mani: [null, { x: 750, y: 126, g: 12, h: 96 }] }, PIANO);
+  sagoma(c, () => tracciatoIn(c, 398, PIANO, 324, 28, 10), carta, 6.5);          // il davanzale
+  // la tazzina, col suo fumo
+  c.lineWidth = 5; c.strokeStyle = INK; c.beginPath(); c.arc(434, 308, 11, Math.PI * .5, Math.PI * 1.5); c.stroke();
+  sagoma(c, () => tracciatoIn(c, 434, 288, 36, 42, 7), carta, 5);
+  c.fillStyle = COLORI.corallo[0]; c.fillRect(436.5, 300, 31, 10); trattini(c, [[436, 300, 468, 300], [436, 310, 468, 310]], 3.5);
+  c.lineWidth = 4; c.strokeStyle = INK;
+  [[444, -1], [460, 1]].forEach(([x, d]) => { c.beginPath(); c.moveTo(x, 278); c.bezierCurveTo(x + d * 9, 270, x - d * 9, 262, x, 252); c.stroke(); });
+  // il telefono, con le tacche piene e la stellina
+  c.save(); c.translate(758, 70); c.rotate(.2);
+  sagoma(c, () => tracciatoIn(c, -27, -50, 54, 100, 12), INK, 0);
+  sagoma(c, () => tracciatoIn(c, -20, -40, 40, 72, 6), matita(c, "cielo"), 0);
+  c.restore();
+  chi.mano(1); chi.mano(0); chi.testa();
+  // i capelli da adulto: una calotta con la riga da una parte
+  c.save(); c.translate(X, Y); c.scale(K * 1.18, K * 1.18);
+  sagoma(c, () => { c.ellipse(0, -4, 116, 126, 0, Math.PI * 1.11, Math.PI * 1.89); c.lineTo(100, -48); c.quadraticCurveTo(34, -84, -36, -96);
+    c.quadraticCurveTo(-66, -84, -100, -48); c.closePath(); }, matita(c, "pesca"), 9);
+  c.restore();
+  vgTacche(c, 806, 98, true, 1.1);
+  c.save(); c.translate(852, 128); c.rotate(.3);
+  sagoma(c, () => { for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, q = i % 2 ? 9 : 23; c.lineTo(Math.cos(g) * q, Math.sin(g) * q); } c.closePath(); }, COLORI.limone[0], 4.5);
+  c.restore();
+  // il fumetto
+  unione(c, [() => tracciatoIn(c, 30, 52, 344, 112, 40), () => { c.moveTo(326, 148); c.lineTo(514, 208); c.lineTo(366, 112); c.closePath(); }], carta, 5.5);
+  font(c, 800, 52, F_TIT); c.fillStyle = INK; c.textBaseline = "middle"; c.textAlign = "center";
+  c.fillText("Qui prende!", 202, 110); c.textAlign = "left"; c.textBaseline = "alphabetic";
+  c.restore();
+  c.beginPath(); riquadro(); c.lineWidth = 6.5; c.strokeStyle = INK; c.stroke();
 }
 
 // ---------------------------------------------------------------- tratto a mano
