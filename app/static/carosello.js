@@ -248,7 +248,8 @@ function copertina(c, p, col, tot) {
     const conSimbolo = !!p.simbolo && l !== "grafico";
     const g = adatta(c, p.gancio, { peso: 800, fam: F_TIT, max: l === "margini" ? 104 : 118, min: 62, larg: W - x0 - 90 - (conSimbolo ? 150 : 0),
       alt: l === "grafico" ? 330 : vig ? 340 : 600, interlinea: 1.06 });
-    let y = l === "grafico" ? 220 : vig ? 205 : 250;       // con la vignetta il titolo sale, per darle più spazio
+    // con la vignetta il titolo sale, per darle più spazio (non nello schedario: finirebbe sulla riga rossa della scheda)
+    let y = l === "grafico" ? 220 : vig && l !== "schedario" ? 205 : 250;
     if (l === "quadretti") rettMosso(c, x0 - 30, y - 34, W - x0 - 30, g.r.length * g.px * 1.06 + 68, { fondo: "#fff", bordo: 7 });
     evidenzia(c, g, x0, y, 1.06, evid, true);
     if (conSimbolo) icona(c, p.simbolo, W - 160, y + 60, 64);
@@ -296,8 +297,9 @@ function copertina(c, p, col, tot) {
 // ---------------------------------------------------------------- vignette di copertina
 // Un disegno ironico sotto il titolo (campo «disegno» del post), a matita come il resto: contorno a inchiostro,
 // riempimenti a tratteggio pastello. Ogni vignetta è disegnata in un riquadro ideale (900×480, salvo QUADRO_VIGNETTA) e poi adattata.
-const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo, ordine_pizza: ordinePizza };
-const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430] };          // chi ha bisogno di un riquadro diverso da 900×480
+const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo, ordine_pizza: ordinePizza,
+  porta_maniglia: portaManiglia };
+const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], porta_maniglia: [900, 440] };          // chi ha bisogno di un riquadro diverso da 900×480
 function vignetta(c, tipo, x, y, w, h, p) {
   if (!VIGNETTE[tipo] || h < 200) return;
   const [qw, qh] = QUADRO_VIGNETTA[tipo] || [900, 480], k = Math.min(w / qw, h / qh);
@@ -703,6 +705,66 @@ function ordinePizza(c) {
   c.lineWidth = 15; c.strokeStyle = INK; c.lineCap = "round";
   [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * 5, 34); c.quadraticCurveTo(d * 30, 46, d * 54, 24); c.stroke(); });
   c.restore();
+}
+
+// Davanti a una porta che non si apriva: nel pensiero i tentativi andati a vuoto (spingere, tirare, la chiave), ognuno
+// con la sua croce; poi la maniglia alzata, e la porta si apre. È la copertina del N°2 della serie «Principi del
+// comportamento» («Come nasce un comportamento nuovo, e perché resta»): le varianti e quella che viene selezionata.
+// La figura è quella di bolleSguardo (vgPersona), a mezzo busto dentro un riquadro da fumetto. Riquadro 900×440.
+function vgCroce(c, x, y, r) {
+  [[13, INK], [6, MATITA.corallo]].forEach(([sp, col]) => {
+    c.lineWidth = sp; c.strokeStyle = col; c.beginPath();
+    c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); c.stroke();
+  });
+}
+function vgFreccia(c, x0, x1, y, sp = 9) {            // una freccia orizzontale da x0 a x1
+  const d = x1 > x0 ? 1 : -1;
+  c.lineWidth = sp; c.strokeStyle = INK; c.beginPath();
+  c.moveTo(x0, y); c.lineTo(x1, y); c.moveTo(x1 - d * 20, y - 17); c.lineTo(x1, y); c.lineTo(x1 - d * 20, y + 17); c.stroke();
+}
+function portaManiglia(c) {
+  const carta = "#fffdf8", FONDO = 430;
+  const riquadro = () => tracciatoIn(c, 8, 10, 884, FONDO - 10, 30);
+  c.beginPath(); riquadro(); c.fillStyle = carta; c.fill();
+  c.save(); c.beginPath(); riquadro(); c.clip();
+  // la porta: il telaio, la luce che esce dallo spiraglio, il battente socchiuso con i suoi due specchi
+  sagoma(c, () => c.rect(616, 46, 256, 470), carta, 7);
+  sagoma(c, () => { c.moveTo(630, 60); c.lineTo(670, 70); c.lineTo(670, 520); c.lineTo(630, 520); c.closePath(); }, matita(c, "limone"), 5);
+  sagoma(c, () => { c.moveTo(670, 70); c.lineTo(858, 60); c.lineTo(858, 520); c.lineTo(670, 520); c.closePath(); }, matita(c, "pesca"), 7);
+  c.lineWidth = 5; c.strokeStyle = INK;
+  c.beginPath(); tracciatoIn(c, 738, 96, 96, 72, 12); c.stroke();
+  c.beginPath(); tracciatoIn(c, 738, 312, 96, 220, 12); c.stroke();
+  // la maniglia: la placca con la toppa, la leva alzata (a riposo era orizzontale: il tratteggio)
+  sagoma(c, () => tracciatoIn(c, 682, 262, 30, 108, 13), carta, 5);
+  sagoma(c, () => c.arc(697, 340, 6, 0, 7), INK, 0);
+  c.fillStyle = INK; c.fillRect(694.5, 340, 5, 16);
+  c.save(); c.setLineDash([9, 9]); c.lineWidth = 4; c.strokeStyle = INK; c.beginPath(); c.moveTo(712, 288); c.lineTo(782, 288); c.stroke(); c.restore();
+  [[20, INK], [9, COLORI.limone[0]]].forEach(([sp, col]) => { c.lineWidth = sp; c.strokeStyle = col; c.beginPath(); c.moveTo(697, 288); c.lineTo(764, 242); c.stroke(); });
+  curve(c, [[796, 284, 812, 258, 798, 230]], 5);                     // il movimento della leva
+  trattini(c, [[798, 230, 787, 245], [798, 230, 814, 237]], 5);
+  // chi apre: lo sguardo alla maniglia, una mano sotto la leva e l'altra lungo il fianco
+  const chi = vgPersona(c, { x: 524, y: 228, k: .62, maglia: "menta", e: { guarda: [11, 3], ciglia: 54, ride: true },
+    mani: [{ x: 434, y: 520, g: 180, h: 96 }, { x: 738, y: 314, g: -12, h: 64 }] }, FONDO + 60);
+  chi.mano(1); chi.testa();
+  sagoma(c, () => { c.moveTo(452, 140); c.bezierCurveTo(440, 158, 436, 172, 450, 174); c.bezierCurveTo(464, 172, 462, 158, 452, 140); c.closePath(); }, COLORI.cielo[0], 4);   // la goccia: c'è voluto un po'
+  // il pensiero: i tre tentativi scartati, ognuno con la sua croce
+  unione(c, [() => tracciatoIn(c, 30, 92, 372, 176, 66), () => c.arc(408, 252, 11, 0, 7), () => c.arc(425, 241, 6, 0, 7)], carta, 5.5);
+  c.lineCap = "round"; c.lineJoin = "round";
+  // spingere (la freccia verso la porta), tirare (la freccia che se ne allontana), la chiave
+  const portina = x => { sagoma(c, () => tracciatoIn(c, x, 157, 36, 76, 7), matita(c, "pesca"), 5); sagoma(c, () => c.arc(x + 9, 197, 3.5, 0, 7), INK, 0); };
+  portina(118); vgFreccia(c, 52, 104, 195);
+  portina(244); vgFreccia(c, 230, 178, 195);
+  [[18, INK], [8, COLORI.limone[0]]].forEach(([sp, col]) => {
+    c.lineWidth = sp; c.strokeStyle = col; c.beginPath();
+    c.arc(322, 195, 17, 0, 7); c.moveTo(339, 195); c.lineTo(382, 195); c.moveTo(364, 195); c.lineTo(364, 213); c.moveTo(380, 195); c.lineTo(380, 210); c.stroke();
+  });
+  vgCroce(c, 104, 128, 15); vgCroce(c, 228, 128, 15); vgCroce(c, 350, 128, 15);
+  // la stellina sulla maniglia: è la variante che resta
+  c.save(); c.translate(796, 204); c.rotate(.3);
+  sagoma(c, () => { for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, q = i % 2 ? 11 : 28; c.lineTo(Math.cos(g) * q, Math.sin(g) * q); } c.closePath(); }, COLORI.limone[0], 5);
+  c.restore();
+  c.restore();
+  c.beginPath(); riquadro(); c.lineWidth = 6.5; c.strokeStyle = INK; c.stroke();
 }
 
 // ---------------------------------------------------------------- tratto a mano
