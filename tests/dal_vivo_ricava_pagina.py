@@ -8,7 +8,8 @@ La prima volta il motore va scaricato: `uv run --with playwright python -m playw
 
 Avvia una seconda Postilla su una porta libera (solo le pagine: niente report, niente sorveglianza delle cartelle,
 niente Finder che si apre, Claude simulato) e fa quello che si fa a mano: dal Banco «Ricava reel», lo scheletro dal post, l'anteprima, il ritmo,
-le scritte che si scrivono e i loro suoni, l'esportazione del video riguardato nella pagina, le storie con le loro immagini,
+le scritte che si scrivono e i loro suoni, l'esportazione del video riguardato nella pagina, le storie con le loro immagini
+(la copia del post ha sempre una vignetta in copertina, così si prova anche la storia che la mette in grande),
 la pagina alle misure dell'iPad, e alla fine la scheda «Reel» di Divulgazione, dove il reel esportato si ritrova e si guarda
 (anche quando è rimasto con il solo video: allora la sua immagine è la copertina salvata accanto al video).
 I suoni si provano a volume zero: dal computer non esce niente.
@@ -55,6 +56,16 @@ VOCE_DELLA_RACCOLTA = """async s => { const el = document.querySelector(s), im =
             riempie: !!(q && b && q.width >= b.width - 10 && q.height >= b.height - 10),
             stato: el ? el.querySelector(".rc-stato").textContent.trim() : "",
             durata: el ? el.querySelector(".rc-durata").textContent.trim() : ""}; }"""
+# la storia «Vignetta» disegnata a grandezza piena, e la stessa su un post senza vignetta: il disegno deve esserci
+# (più inchiostro che con il solo testo) e niente deve restare tagliato
+STORIA_CON_LA_VIGNETTA = """storia => { const D = window.DIVULGA, V = window.Verticale;
+    const o = {colore: D.post.colore, post: D.post, pillola: D.testata.pillola, serie: D.testata.serie};
+    const inchiostro = cv => { const d = cv.getContext("2d", {willReadFrequently: true}).getImageData(0, 0, cv.width, cv.height).data;
+        let n = 0; for (let i = 0; i < d.length; i += 16) if (d[i] + d[i + 1] + d[i + 2] < 240) n++; return n; };
+    const con = document.createElement("canvas"), senza = document.createElement("canvas");
+    const r = V.disegnaStoria(con, storia, o, 1, {}), r2 = V.disegnaStoria(senza, storia, {...o, post: {...D.post, disegno: ""}}, 1, {});
+    return {misure: con.width + "×" + con.height, tagliato: r.tagliato, senza_vignetta: r.senza_vignetta,
+            inchiostro: inchiostro(con), col_solo_testo: inchiostro(senza), avviso_se_manca: r2.senza_vignetta}; }"""
 
 
 # --------------------------------------------------------------------------- #
@@ -355,10 +366,26 @@ class Prove:
             tasto.click()
             self.page.wait_for_timeout(250)
         r["aggiunte"] = self.page.locator(".v-storia header b").all_text_contents()
+        if r["aggiunte"][:1] != ["Vignetta"]:
+            note.append("il primo dei tasti «Aggiungi» non è la vignetta della copertina")
+        r["tasto_di_claude"] = " ".join(self.page.inner_text("#v-st-chiedi").split())
         self.page.click("#v-st-chiedi")                      # Claude è simulato: frasi di prova
         self.page.wait_for_selector("#v-st-proposta:not(.nascosto)", timeout=40000)
+        r["proposte"] = self.page.locator("#v-st-proposta .v-st-prop > .piccolo").all_text_contents()
         self.page.click("#v-st-proposta .btn.primario")      # «Tienile tutte»
         self.page.wait_for_timeout(900)
+        # la vignetta della copertina in grande: la riga di Claude ha preso il posto di quella del modello, e il disegno c'è
+        vignetta = next((x for x in self.stato().get("storie") or [] if x.get("formato") == "vignetta"), None)
+        if not vignetta:
+            note.append("tra le storie tenute non c'è quella con la vignetta")
+        else:
+            v = r["vignetta"] = {"riga": vignetta.get("testo"), **self.page.evaluate(STORIA_CON_LA_VIGNETTA, vignetta)}
+            if "prova" not in (v["riga"] or ""):
+                note.append("la vignetta aggiunta dal modello non ha preso la riga scritta da Claude")
+            if v["senza_vignetta"] or v["tagliato"] or v["misure"] != "1080×1920" or v["inchiostro"] < v["col_solo_testo"] + 500:
+                note.append("la storia con la vignetta esce senza il disegno, o tagliata")
+            if not v["avviso_se_manca"]:
+                note.append("su un post senza vignetta la storia non dice che il disegno manca")
         postilla = self.page.locator(".v-storia", has=self.page.locator("header b", has_text="Postilla")).locator(".v-campo.serve textarea")
         if postilla.count():                                 # la postilla si scrive a mano
             postilla.first.fill("Una frase di prova con l'[[evidenziatore]].")
@@ -575,6 +602,8 @@ def main() -> int:
         scelto = next((p for p in adatti if argomenti and p["id"] == argomenti[0]), adatti[0])
         for chiave in ("reel", "reel_prima", "reel_proposta", "reel_video", "storie", "storie_proposta"):
             scelto.pop(chiave, None)                         # si parte da un post senza reel né storie
+        if not scelto.get("disegno"):
+            scelto["disegno"] = "ordine_pizza"               # e con una vignetta in copertina: le storie provano anche quella
         (radice / "dati" / "divulgazione" / "bozze.json").write_text(json.dumps(tutte, ensure_ascii=False), encoding="utf-8")
         porta = porta_libera()
         base = f"http://127.0.0.1:{porta}"
