@@ -125,13 +125,19 @@ function testa(c, p) {
 function rubrica(p) {
   return ((p.rubrica_nome || "Dalla letteratura") + (p.numero ? ` · N°${p.numero}` : "")).toUpperCase();
 }
-// In copertina la rubrica sta accanto al profilo: se non c'entra (serie dal nome lungo) si rimpicciolisce
+// In copertina la rubrica sta accanto al profilo: se non c'entra (serie dal nome lungo) si rimpicciolisce.
+// Se non c'entra nemmeno in piccolo resta il nome della serie con il suo numero («OPERANTI VERBALI · N°1»):
+// prima la scritta veniva troncata proprio sul numero.
 function rubricaInCopertina(c, p, x, y, opz) {
   let spazio = W - 80 - x;
   if (D.profilo) { font(c, 700, 30, F_TIT); spazio -= c.measureText("@" + D.profilo).width + 36; }
-  const t = rubrica(p);
-  let px = opz.px || 28;
-  for (; px > 19; px--) { font(c, 700, px, F_TIT); if (c.measureText(t).width + px * 1.6 <= spazio) break; }
+  const entra = (t, px) => { font(c, 700, px, F_TIT); return c.measureText(t).width <= spazio - 2 * px; };   // la stessa misura di pillola()
+  const misura = t => { let px = opz.px || 28; while (px > 20 && !entra(t, px)) px--; return px; };
+  let t = rubrica(p), px = misura(t);
+  if (!entra(t, px) && t.includes(" · ") && p.numero) {
+    const corta = t.slice(t.indexOf(" · ") + 3), pxCorta = misura(corta);
+    if (entra(corta, pxCorta)) { t = corta; px = pxCorta; }
+  }
   return pillola(c, t, x, y, { ...opz, px, maxLarg: spazio });
 }
 const LAYOUT = ["riquadro", "quaderno", "poster", "matita", "quadretti", "margini", "grafico", "taccuino", "schedario", "appunto", "rivista"];
