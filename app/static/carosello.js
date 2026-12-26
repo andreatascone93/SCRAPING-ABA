@@ -828,43 +828,56 @@ function giraffeFoglie(c) {
   c.beginPath(); riquadro(); c.lineWidth = 6.5; c.strokeStyle = INK; c.stroke();
 }
 
-// «Qui prende!»: in piedi su uno sgabello, il braccio in alto, il telefono che finalmente ha campo. Per terra il giro
-// fatto prima, con le tacche vuote. È un comportamento nuovo, nato per tentativi, e resta perché lì il telefono prende.
-// La figura è quella di bolleSguardo (vgPersona). Riquadro 900×440.
+// «Qui prende!»: affacciato alla finestra, il braccio fuori e in alto, il telefono che finalmente ha campo. È un
+// comportamento nuovo, nato per tentativi, e resta perché lì il telefono prende. La figura è quella di bolleSguardo
+// (vgPersona), da adulto: i capelli con la riga e la tazzina sul davanzale. Riquadro 900×440.
 function vgTacche(c, x, y, piene, k = 1) {       // le quattro tacche del segnale, da (x, y) in basso a sinistra
   [0, 1, 2, 3].forEach(i => sagoma(c, () => tracciatoIn(c, x + i * 17 * k, y - (14 + i * 11) * k, 12 * k, (14 + i * 11) * k, 3 * k), piene ? COLORI.menta[0] : "#fffdf8", 4));
 }
 function quiPrende(c) {
-  const carta = "#fffdf8", FONDO = 430, PIANO = 352;
+  const carta = "#fffdf8", FONDO = 430, PIANO = 330, X = 600, Y = 168, K = .5;
   const riquadro = () => tracciatoIn(c, 8, 10, 884, FONDO - 10, 30);
   c.beginPath(); riquadro(); c.fillStyle = carta; c.fill();
   c.save(); c.beginPath(); riquadro(); c.clip();
-  // il giro fatto prima: un tratteggio per terra e due posti dove il telefono non prendeva
-  c.save(); c.setLineDash([13, 13]); c.lineWidth = 5; c.strokeStyle = INK;
-  c.beginPath(); c.moveTo(34, 392); c.bezierCurveTo(120, 346, 170, 420, 262, 384); c.bezierCurveTo(330, 356, 386, 408, 486, 398); c.stroke(); c.restore();
-  vgTacche(c, 92, 352, false); vgCroce(c, 176, 306, 13);
-  vgTacche(c, 268, 340, false); vgCroce(c, 352, 294, 13);
-  // lo sgabello
-  [[536, 18], [664, -18]].forEach(([x, dx]) => { [[20, INK], [9, COLORI.pesca[0]]].forEach(([sp, col]) => { c.lineWidth = sp; c.strokeStyle = col; c.beginPath(); c.moveTo(x, PIANO + 20); c.lineTo(x - dx, 470); c.stroke(); }); });
-  sagoma(c, () => tracciatoIn(c, 498, PIANO, 204, 30, 13), matita(c, "pesca"), 6.5);
-  // chi telefona: un braccio su col telefono, l'altro largo per non cadere
-  const chi = vgPersona(c, { x: 600, y: 172, k: .5, maglia: "lilla", e: { guarda: [8, -8], ciglia: 56, ride: true },
-    mani: [{ x: 492, y: 306, g: -148, h: 84 }, { x: 734, y: 126, g: 12, h: 96 }] }, PIANO);
+  // il muro: qualche mattone
+  trattini(c, [[52, 236, 118, 236], [206, 284, 276, 284], [92, 348, 168, 348], [286, 392, 352, 392], [776, 250, 846, 250], [806, 322, 866, 322], [748, 392, 800, 392]], 4);
+  // la finestra: il vano in ombra, le tende, il telaio
+  const vano = () => c.rect(420, 40, 280, PIANO - 40);
+  sagoma(c, vano, matita(c, "lilla"), 0);
+  c.save(); c.beginPath(); vano(); c.clip();
+  sagoma(c, () => { c.moveTo(416, 36); c.lineTo(540, 36); c.quadraticCurveTo(520, 110, 416, 146); c.closePath(); }, matita(c, "rosa"), 5);
+  sagoma(c, () => { c.moveTo(704, 36); c.lineTo(580, 36); c.quadraticCurveTo(600, 110, 704, 146); c.closePath(); }, matita(c, "rosa"), 5);
+  c.restore();
+  sagoma(c, vano, null, 7);
+  // chi telefona: una mano sul davanzale, l'altra fuori dalla finestra col telefono
+  const chi = vgPersona(c, { x: X, y: Y, k: K, maglia: "menta", e: { guarda: [8, -8], ciglia: 42, ride: true, capelli: false },
+    mani: [null, { x: 750, y: 126, g: 12, h: 96 }] }, PIANO);
+  sagoma(c, () => tracciatoIn(c, 398, PIANO, 324, 28, 10), carta, 6.5);          // il davanzale
+  // la tazzina, col suo fumo
+  c.lineWidth = 5; c.strokeStyle = INK; c.beginPath(); c.arc(434, 308, 11, Math.PI * .5, Math.PI * 1.5); c.stroke();
+  sagoma(c, () => tracciatoIn(c, 434, 288, 36, 42, 7), carta, 5);
+  c.fillStyle = COLORI.corallo[0]; c.fillRect(436.5, 300, 31, 10); trattini(c, [[436, 300, 468, 300], [436, 310, 468, 310]], 3.5);
+  c.lineWidth = 4; c.strokeStyle = INK;
+  [[444, -1], [460, 1]].forEach(([x, d]) => { c.beginPath(); c.moveTo(x, 278); c.bezierCurveTo(x + d * 9, 270, x - d * 9, 262, x, 252); c.stroke(); });
   // il telefono, con le tacche piene e la stellina
-  c.save(); c.translate(742, 70); c.rotate(.2);
+  c.save(); c.translate(758, 70); c.rotate(.2);
   sagoma(c, () => tracciatoIn(c, -27, -50, 54, 100, 12), INK, 0);
   sagoma(c, () => tracciatoIn(c, -20, -40, 40, 72, 6), matita(c, "cielo"), 0);
   c.restore();
   chi.mano(1); chi.mano(0); chi.testa();
-  vgTacche(c, 792, 96, true, 1.15);
-  curve(c, [[690, 40, 676, 62, 688, 86], [668, 26, 646, 62, 664, 100]], 4.5);          // le onde del segnale
-  c.save(); c.translate(846, 124); c.rotate(.3);
+  // i capelli da adulto: una calotta con la riga da una parte
+  c.save(); c.translate(X, Y); c.scale(K * 1.18, K * 1.18);
+  sagoma(c, () => { c.ellipse(0, -4, 116, 126, 0, Math.PI * 1.11, Math.PI * 1.89); c.lineTo(100, -48); c.quadraticCurveTo(34, -84, -36, -96);
+    c.quadraticCurveTo(-66, -84, -100, -48); c.closePath(); }, matita(c, "pesca"), 9);
+  c.restore();
+  vgTacche(c, 806, 98, true, 1.1);
+  c.save(); c.translate(852, 128); c.rotate(.3);
   sagoma(c, () => { for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, q = i % 2 ? 9 : 23; c.lineTo(Math.cos(g) * q, Math.sin(g) * q); } c.closePath(); }, COLORI.limone[0], 4.5);
   c.restore();
   // il fumetto
-  unione(c, [() => tracciatoIn(c, 46, 54, 372, 116, 40), () => { c.moveTo(372, 150); c.lineTo(486, 204); c.lineTo(404, 120); c.closePath(); }], carta, 5.5);
-  font(c, 800, 56, F_TIT); c.fillStyle = INK; c.textBaseline = "middle"; c.textAlign = "center";
-  c.fillText("Qui prende!", 232, 114); c.textAlign = "left"; c.textBaseline = "alphabetic";
+  unione(c, [() => tracciatoIn(c, 30, 52, 344, 112, 40), () => { c.moveTo(326, 148); c.lineTo(514, 208); c.lineTo(366, 112); c.closePath(); }], carta, 5.5);
+  font(c, 800, 52, F_TIT); c.fillStyle = INK; c.textBaseline = "middle"; c.textAlign = "center";
+  c.fillText("Qui prende!", 202, 110); c.textAlign = "left"; c.textBaseline = "alphabetic";
   c.restore();
   c.beginPath(); riquadro(); c.lineWidth = 6.5; c.strokeStyle = INK; c.stroke();
 }
