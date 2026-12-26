@@ -169,6 +169,8 @@ VIGNETTE: dict[str, str] = {
                     "fumante sulla pala",
     "qui_prende": "un adulto affacciato alla finestra, la tazzina sul davanzale e il braccio teso fuori con il telefono, che "
                   "ha tutte le tacche; nel fumetto «Qui prende!»",
+    "da_gennaio": "il 31 dicembre (lo dice il calendario al muro) un adulto in pigiama sul divano, con una fetta di panettone "
+                  "in mano; per terra la borsa della palestra, con la ragnatela tra i manici",
 }
 
 

@@ -298,8 +298,8 @@ function copertina(c, p, col, tot) {
 // Un disegno ironico sotto il titolo (campo «disegno» del post), a matita come il resto: contorno a inchiostro,
 // riempimenti a tratteggio pastello. Ogni vignetta è disegnata in un riquadro ideale (900×480, salvo QUADRO_VIGNETTA) e poi adattata.
 const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo, ordine_pizza: ordinePizza,
-  qui_prende: quiPrende };
-const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], qui_prende: [900, 440] };          // chi ha bisogno di un riquadro diverso da 900×480
+  qui_prende: quiPrende, da_gennaio: daGennaio };
+const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], qui_prende: [900, 440], da_gennaio: [900, 446] };          // chi ha bisogno di un riquadro diverso da 900×480
 function vignetta(c, tipo, x, y, w, h, p) {
   if (!VIGNETTE[tipo] || h < 200) return;
   const [qw, qh] = QUADRO_VIGNETTA[tipo] || [900, 480], k = Math.min(w / qw, h / qh);
@@ -776,6 +776,75 @@ function quiPrende(c) {
   c.fillText("Qui prende!", 202, 110); c.textAlign = "left"; c.textBaseline = "alphabetic";
   c.restore();
   c.beginPath(); riquadro(); c.lineWidth = 6.5; c.strokeStyle = INK; c.stroke();
+}
+
+// «Da gennaio, palestra»: il 31 dicembre sul divano, la fetta di panettone in mano, il calendario fermo sul 31 e la
+// borsa della palestra con la ragnatela tra i manici. È la copertina del post di Capodanno sull'autocontrollo: la
+// conseguenza piccola e immediata (il panettone) in mano, quella grande e ritardata per terra. La figura è quella di quiPrende
+// (vgPersona, da adulto). Riquadro 900×446.
+function vgCanditi(c, punti, r = 5) {     // uvetta e canditi: puntini pieni
+  punti.forEach(([x, y], i) => sagoma(c, () => c.arc(x, y, r, 0, 7), i % 2 ? COLORI.corallo[0] : INK, 0));
+}
+function vgPanettone(c, x, y, k) {        // il panettone intero, con la base in (x, y): il pirottino a pieghe e la cupola
+  sagoma(c, () => { c.moveTo(x - 50 * k, y - 46 * k); c.bezierCurveTo(x - 66 * k, y - 120 * k, x + 66 * k, y - 120 * k, x + 50 * k, y - 46 * k); c.closePath(); }, matita(c, "pesca"), 5.5);
+  vgCanditi(c, [[x - 22 * k, y - 70 * k], [x + 4 * k, y - 86 * k], [x + 26 * k, y - 66 * k]], 4.5 * k);
+  sagoma(c, () => { c.moveTo(x - 46 * k, y); c.lineTo(x - 52 * k, y - 50 * k); c.lineTo(x + 52 * k, y - 50 * k); c.lineTo(x + 46 * k, y); c.closePath(); }, matita(c, "limone"), 5.5);
+  trattini(c, [-26, 0, 26].map(d => [x + d * k, y - 6, x + d * 1.1 * k, y - 46 * k]), 3.5);
+}
+function daGennaio(c) {
+  const carta = "#fffdf8", TERRA = 432, SEDUTA = 322, X = 400, Y = 152, K = .5, tela = matita(c, "lilla");
+  linea(c, [[30, TERRA], [870, TERRA]], 6);
+  // il calendario al muro, fermo sul 31
+  c.save(); c.translate(740, 112); c.rotate(.05);
+  trattini(c, [[0, -96, 0, -74]], 4); sagoma(c, () => c.arc(0, -98, 6, 0, 7), INK, 0);
+  sagoma(c, () => tracciatoIn(c, -68, -76, 136, 156, 12), carta, 6);
+  c.save(); c.beginPath(); tracciatoIn(c, -68, -76, 136, 156, 12); c.clip();
+  c.fillStyle = COLORI.corallo[0]; c.fillRect(-68, -76, 136, 46); trattini(c, [[-68, -30, 68, -30]], 5); c.restore();
+  sagoma(c, () => tracciatoIn(c, -68, -76, 136, 156, 12), null, 6);
+  c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+  font(c, 800, 21, F_TIT); c.fillText("DICEMBRE", 0, -52);
+  font(c, 800, 88, F_TIT); c.fillText("31", 0, 28);
+  c.textAlign = "left"; c.textBaseline = "alphabetic";
+  c.restore();
+  // il divano: prima lo schienale, poi chi ci sta seduto, poi cuscino e braccioli
+  [[218, 0], [556, 0]].forEach(([x]) => sagoma(c, () => c.rect(x, TERRA - 26, 26, 24), INK, 0));
+  sagoma(c, () => tracciatoIn(c, 196, 176, 408, 220, 44), tela, 7);
+  const chi = vgPersona(c, { x: X, y: Y, k: K, maglia: "menta", e: { guarda: [9, -3], ciglia: 44, ride: true, capelli: false },
+    mani: [null, { x: 536, y: 250, g: 20, h: 84 }] }, SEDUTA);
+  sagoma(c, () => tracciatoIn(c, 232, SEDUTA, 336, 88, 20), tela, 7);
+  [164, 548].forEach(x => sagoma(c, () => tracciatoIn(c, x, 262, 88, 148, 34), tela, 7));
+  // le gambe del pigiama che scendono dal cuscino, e le pantofole
+  [356, 444].forEach(x => { arto(c, [[x, 330], [x, 404]], 30, matita(c, "menta")); sagoma(c, () => tracciatoIn(c, x - 24, 398, 62, 32, 15), matita(c, "corallo"), 5.5); });
+  // la fetta di panettone: la mollica coi canditi, la crosta in cima e un morso
+  c.save(); c.translate(556, 184); c.rotate(.22); c.scale(1.22, 1.22);
+  sagoma(c, () => { c.moveTo(-27, 46); c.lineTo(-25, -22); c.lineTo(22, -22); c.arc(32, -2, 16, Math.PI * 1.36, Math.PI * .72, true); c.lineTo(27, 46); c.closePath(); }, matita(c, "limone"), 5.5);
+  sagoma(c, () => { c.moveTo(-29, -20); c.bezierCurveTo(-34, -62, 34, -62, 25, -20); c.closePath(); }, matita(c, "pesca"), 5.5);
+  vgCanditi(c, [[-10, -2], [6, 16], [-12, 26]], 4.5);
+  c.restore();
+  chi.mano(1); chi.mano(0); chi.testa();
+  c.save(); c.translate(X, Y); c.scale(K * 1.18, K * 1.18);       // i capelli da adulto, come in quiPrende
+  sagoma(c, () => { c.ellipse(0, -4, 116, 126, 0, Math.PI * 1.11, Math.PI * 1.89); c.lineTo(100, -48); c.quadraticCurveTo(34, -84, -36, -96);
+    c.quadraticCurveTo(-66, -84, -100, -48); c.closePath(); }, matita(c, "pesca"), 9);
+  c.restore();
+  // il tavolino col panettone
+  trattini(c, [[84, 372, 84, TERRA], [60, TERRA, 108, TERRA]], 7);
+  sagoma(c, () => tracciatoIn(c, 22, 352, 124, 20, 9), carta, 6);
+  sagoma(c, () => c.ellipse(84, 350, 56, 9, 0, 0, 7), carta, 5);
+  vgPanettone(c, 84, 346, .92);
+  // la borsa della palestra: tra i manici, la ragnatela
+  const mx = 752, my = 352, mr = 50;
+  c.lineWidth = 3; c.strokeStyle = INK;
+  [200, 232, 270, 308, 340].forEach(g => { const a = g * Math.PI / 180; c.beginPath(); c.moveTo(mx, my); c.lineTo(mx + Math.cos(a) * mr, my + Math.sin(a) * mr); c.stroke(); });
+  [.36, .68].forEach(q => { c.beginPath();
+    [200, 232, 270, 308, 340].forEach((g, i, t) => { const a = g * Math.PI / 180, x = mx + Math.cos(a) * mr * q, y = my + Math.sin(a) * mr * q;
+      if (!i) c.moveTo(x, y); else { const b = (g + t[i - 1]) / 2 * Math.PI / 180; c.quadraticCurveTo(mx + Math.cos(b) * mr * q * .8, my + Math.sin(b) * mr * q * .8, x, y); } });
+    c.stroke(); });
+  [[16, INK], [7, COLORI.limone[0]]].forEach(([sp, col]) => { c.lineWidth = sp; c.strokeStyle = col; c.beginPath(); c.arc(mx, my, mr, Math.PI * 1.04, Math.PI * 1.96); c.stroke(); });
+  sagoma(c, () => tracciatoIn(c, 646, 346, 212, 86, 36), matita(c, "cielo"), 7);
+  trattini(c, [[676, 366, 828, 366]], 4);
+  sagoma(c, () => tracciatoIn(c, 684, 378, 136, 38, 8), carta, 4.5);
+  font(c, 800, 23, F_TIT); c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText("PALESTRA", 752, 398); c.textAlign = "left"; c.textBaseline = "alphabetic";
 }
 
 // ---------------------------------------------------------------- tratto a mano
