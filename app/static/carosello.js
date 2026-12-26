@@ -125,13 +125,19 @@ function testa(c, p) {
 function rubrica(p) {
   return ((p.rubrica_nome || "Dalla letteratura") + (p.numero ? ` · N°${p.numero}` : "")).toUpperCase();
 }
-// In copertina la rubrica sta accanto al profilo: se non c'entra (serie dal nome lungo) si rimpicciolisce
+// In copertina la rubrica sta accanto al profilo: se non c'entra (serie dal nome lungo) si rimpicciolisce.
+// Se non c'entra nemmeno in piccolo resta il nome della serie con il suo numero («OPERANTI VERBALI · N°1»):
+// prima la scritta veniva troncata proprio sul numero.
 function rubricaInCopertina(c, p, x, y, opz) {
   let spazio = W - 80 - x;
   if (D.profilo) { font(c, 700, 30, F_TIT); spazio -= c.measureText("@" + D.profilo).width + 36; }
-  const t = rubrica(p);
-  let px = opz.px || 28;
-  for (; px > 19; px--) { font(c, 700, px, F_TIT); if (c.measureText(t).width + px * 1.6 <= spazio) break; }
+  const entra = (t, px) => { font(c, 700, px, F_TIT); return c.measureText(t).width <= spazio - 2 * px; };   // la stessa misura di pillola()
+  const misura = t => { let px = opz.px || 28; while (px > 20 && !entra(t, px)) px--; return px; };
+  let t = rubrica(p), px = misura(t);
+  if (!entra(t, px) && t.includes(" · ") && p.numero) {
+    const corta = t.slice(t.indexOf(" · ") + 3), pxCorta = misura(corta);
+    if (entra(corta, pxCorta)) { t = corta; px = pxCorta; }
+  }
   return pillola(c, t, x, y, { ...opz, px, maxLarg: spazio });
 }
 const LAYOUT = ["riquadro", "quaderno", "poster", "matita", "quadretti", "margini", "grafico", "taccuino", "schedario", "appunto", "rivista"];
@@ -290,8 +296,8 @@ function copertina(c, p, col, tot) {
 // ---------------------------------------------------------------- vignette di copertina
 // Un disegno ironico sotto il titolo (campo «disegno» del post), a matita come il resto: contorno a inchiostro,
 // riempimenti a tratteggio pastello. Ogni vignetta è disegnata in un riquadro ideale (900×480, salvo QUADRO_VIGNETTA) e poi adattata.
-const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo };
-const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640] };          // chi ha bisogno di un riquadro diverso da 900×480
+const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo, ordine_pizza: ordinePizza };
+const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430] };          // chi ha bisogno di un riquadro diverso da 900×480
 function vignetta(c, tipo, x, y, w, h, p) {
   if (!VIGNETTE[tipo] || h < 200) return;
   const [qw, qh] = QUADRO_VIGNETTA[tipo] || [900, 480], k = Math.min(w / qw, h / qh);
@@ -552,11 +558,13 @@ function etichettaAlto(c, p, col) {
 function vgViso(c, e, adulto) {
   const carta = "#fffdf8", tra = (a, b, k) => a + (b - a) * k;
   c.lineJoin = "round"; c.lineCap = "round"; c.strokeStyle = INK;
-  if (adulto) sagoma(c, () => c.arc(34, -132, 40, 0, 7), matita(c, "pesca"), 6);          // la crocchia
+  const capelli = e.capelli !== false;                 // false: li copre un cappello (il pizzaiolo)
+  if (adulto && capelli) sagoma(c, () => c.arc(34, -132, 40, 0, 7), matita(c, "pesca"), 6);          // la crocchia
   [-1, 1].forEach(d => sagoma(c, () => c.ellipse(d * 108, 8, 17, 27, 0, 0, 7), carta, 6));
   sagoma(c, () => c.ellipse(0, 0, 108, 118, 0, 0, 7), carta, 7);
   c.lineWidth = 6; c.beginPath();
-  if (adulto) { c.moveTo(-96, -52); c.quadraticCurveTo(-40, -70, 10, -112); c.quadraticCurveTo(50, -74, 100, -44); }
+  if (!capelli) { /* niente */ }
+  else if (adulto) { c.moveTo(-96, -52); c.quadraticCurveTo(-40, -70, 10, -112); c.quadraticCurveTo(50, -74, 100, -44); }
   else { c.moveTo(-40, -110); c.quadraticCurveTo(-14, -152, 16, -124); c.moveTo(-8, -116); c.quadraticCurveTo(22, -160, 50, -118); }
   c.stroke();
   const oy = -18, r = 17, st = e.stretto || 0;
@@ -574,7 +582,7 @@ function vgViso(c, e, adulto) {
     bocca(); c.fillStyle = INK; c.fill();
     c.save(); bocca(); c.clip(); c.beginPath(); c.ellipse(0, 92, 20, 13, 0, 0, 7); c.fillStyle = COLORI.rosa[0]; c.fill(); c.restore();
     bocca(); c.lineWidth = 6; c.stroke();
-  } else { c.lineWidth = 6; c.beginPath(); c.moveTo(-27, 46); c.quadraticCurveTo(0, 72, 27, 46); c.stroke(); }
+  } else if (e.bocca !== false) { c.lineWidth = 6; c.beginPath(); c.moveTo(-27, 46); c.quadraticCurveTo(0, 72, 27, 46); c.stroke(); }
 }
 // p = { x, y: centro della testa; k: scala; adulto; maglia; e: viso; mani: [sinistra, destra], ognuna { x, y: il polso;
 // g: gradi della mano; h: lunghezza dell'avambraccio; fuori } oppure null (appoggiata sul piano) }. Disegna busto e
@@ -652,6 +660,48 @@ function bolleSguardo(c) {
   c.save(); c.translate((A[0] + B[0]) / 2, (A[1] + B[1]) / 2); c.rotate(.3);
   sagoma(c, () => { for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, q = i % 2 ? 13 : 34; c.lineTo(Math.cos(g) * q, Math.sin(g) * q); } c.closePath(); }, COLORI.limone[0], 5);
   c.restore();
+  c.restore();
+}
+
+// In pizzeria: chi ordina e il pizzaiolo che porge la margherita sulla pala. È la copertina del N°1 della serie
+// «Operanti verbali» («Una margherita, grazie»): la conseguenza arriva attraverso un'altra persona. Le figure sono
+// quelle di bolleSguardo (vgPersona). Riquadro 900×430.
+function vgMargherita(c, x, y, rx, ry) {
+  sagoma(c, () => c.ellipse(x, y, rx, ry, 0, 0, 7), matita(c, "pesca"), 6);                       // il cornicione
+  sagoma(c, () => c.ellipse(x, y - ry * .03, rx * .8, ry * .72, 0, 0, 7), matita(c, "corallo"), 4);   // il pomodoro
+  [[-.46, -.12, .2], [.1, -.36, .17], [.44, .1, .2], [-.12, .3, .19]].forEach(([dx, dy, r]) =>     // la mozzarella
+    sagoma(c, () => c.ellipse(x + dx * rx, y + dy * ry, r * rx, r * ry * 1.25, 0, 0, 7), "#fffdf8", 3.5));
+  [[-.14, -.08, -.5], [.24, .34, .6], [.56, -.2, .3]].forEach(([dx, dy, g]) =>                     // il basilico
+    sagoma(c, posa(c, x + dx * rx, y + dy * ry, g, () => c.ellipse(0, 0, rx * .1, ry * .17, 0, 0, 7)), COLORI.menta[0], 3));
+}
+function ordinePizza(c) {
+  const TERRA = 418, carta = "#fffdf8";
+  const cl = vgPersona(c, { x: 166, y: 204, k: .5, maglia: "cielo", e: { guarda: [10, 0], ciglia: 52, ride: true },
+    mani: [null, { x: 306, y: 244, g: 22, h: 84 }] }, TERRA);
+  const pz = vgPersona(c, { x: 722, y: 196, k: .55, e: { guarda: [-10, 4], ciglia: 44, capelli: false, bocca: false },
+    mani: [{ x: 606, y: 330, g: -86, h: 64 }, null] }, TERRA);
+  linea(c, [[30, TERRA], [870, TERRA]], 6);
+  // la giacca del pizzaiolo: due file di bottoni
+  [-1, 1].forEach(d => [0, 1, 2].forEach(i => sagoma(c, () => c.arc(722 + d * 20, 318 + i * 34, 5.5, 0, 7), INK, 0)));
+  // la pala con la margherita, e il fumo
+  [[18, INK], [8, COLORI.limone[0]]].forEach(([sp, col]) => { c.lineWidth = sp; c.strokeStyle = col; c.beginPath(); c.moveTo(644, 334); c.lineTo(520, 326); c.stroke(); });
+  sagoma(c, () => c.ellipse(432, 328, 134, 52, 0, 0, 7), matita(c, "limone"), 6);
+  vgMargherita(c, 432, 319, 108, 39);
+  c.lineWidth = 4.5; c.strokeStyle = INK;                   // il fumo: tre riccioli
+  [[388, 258, -1], [432, 250, 1], [476, 258, -1]].forEach(([x, y, d]) => { c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + d * 16, y - 14, x - d * 16, y - 26, x, y - 40); c.stroke(); });
+  // il fumetto di chi ordina, con dentro lo spicchio
+  unione(c, [() => tracciatoIn(c, 262, 28, 168, 110, 30), () => { c.moveTo(286, 130); c.lineTo(250, 170); c.lineTo(324, 134); c.closePath(); }], carta, 5.5);
+  sagoma(c, () => { c.moveTo(310, 60); c.quadraticCurveTo(346, 46, 382, 60); c.lineTo(346, 122); c.closePath(); }, matita(c, "corallo"), 4.5);
+  c.lineWidth = 11; c.strokeStyle = INK; c.beginPath(); c.moveTo(310, 60); c.quadraticCurveTo(346, 46, 382, 60); c.stroke();
+  c.lineWidth = 5; c.strokeStyle = MATITA.pesca; c.beginPath(); c.moveTo(310, 60); c.quadraticCurveTo(346, 46, 382, 60); c.stroke();
+  [[334, 76], [356, 84], [346, 102]].forEach(([x, y]) => sagoma(c, () => c.arc(x, y, 5.5, 0, 7), carta, 3));
+  cl.mano(1); pz.mano(0); pz.mano(1); cl.mano(0); cl.testa(); pz.testa();
+  // il cappello e i baffi del pizzaiolo, nelle misure della testa
+  c.save(); c.translate(722, 196); c.scale(.55 * 1.18, .55 * 1.18);
+  unione(c, [() => c.arc(-58, -176, 48, 0, 7), () => c.arc(0, -200, 58, 0, 7), () => c.arc(58, -176, 48, 0, 7), () => c.rect(-80, -170, 160, 60)], carta, 6);
+  sagoma(c, () => tracciatoIn(c, -90, -132, 180, 46, 12), carta, 6.5);
+  c.lineWidth = 15; c.strokeStyle = INK; c.lineCap = "round";
+  [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * 5, 34); c.quadraticCurveTo(d * 30, 46, d * 54, 24); c.stroke(); });
   c.restore();
 }
 
