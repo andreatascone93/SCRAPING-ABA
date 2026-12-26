@@ -298,8 +298,8 @@ function copertina(c, p, col, tot) {
 // Un disegno ironico sotto il titolo (campo «disegno» del post), a matita come il resto: contorno a inchiostro,
 // riempimenti a tratteggio pastello. Ogni vignetta è disegnata in un riquadro ideale (900×480, salvo QUADRO_VIGNETTA) e poi adattata.
 const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo, ordine_pizza: ordinePizza,
-  porta_maniglia: portaManiglia };
-const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], porta_maniglia: [900, 440] };          // chi ha bisogno di un riquadro diverso da 900×480
+  porta_maniglia: portaManiglia, giraffe_foglie: giraffeFoglie, qui_prende: quiPrende };
+const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], porta_maniglia: [900, 440], giraffe_foglie: [900, 440], qui_prende: [900, 440] };          // chi ha bisogno di un riquadro diverso da 900×480
 function vignetta(c, tipo, x, y, w, h, p) {
   if (!VIGNETTE[tipo] || h < 200) return;
   const [qw, qh] = QUADRO_VIGNETTA[tipo] || [900, 480], k = Math.min(w / qw, h / qh);
@@ -763,6 +763,108 @@ function portaManiglia(c) {
   c.save(); c.translate(796, 204); c.rotate(.3);
   sagoma(c, () => { for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, q = i % 2 ? 11 : 28; c.lineTo(Math.cos(g) * q, Math.sin(g) * q); } c.closePath(); }, COLORI.limone[0], 5);
   c.restore();
+  c.restore();
+  c.beginPath(); riquadro(); c.lineWidth = 6.5; c.strokeStyle = INK; c.stroke();
+}
+
+// Tre giraffe sotto le foglie: i colli sono diversi (la variazione), le foglie stanno in alto (l'ambiente che seleziona),
+// mangia chi ci arriva. È la logica dell'evoluzione che il selezionismo porta nel comportamento. Viste di fronte, solo
+// testa e collo che spuntano dal fondo di un riquadro da fumetto. Riquadro 900×440.
+function vgGiraffa(c, x, y, e) {            // (x, y): il centro della testa; e: { guarda, bocca: "giu" | "o" | "mangia", felice }
+  const giallo = matita(c, "limone"), muso = COLORI.limone[1], macchia = COLORI.pesca[0];
+  // il collo con le macchie
+  sagoma(c, () => c.rect(x - 27, y + 30, 54, 500), giallo, 6);
+  c.save(); c.beginPath(); c.rect(x - 27, y + 30, 54, 500); c.clip();
+  [[-13, 92, 24, 30], [9, 138, 26, 34], [-22, 186, 26, 30], [6, 232, 24, 32], [-16, 282, 26, 30]].forEach(([dx, dy, w, h]) =>
+    sagoma(c, () => tracciatoIn(c, x + dx, y + dy, w, h, 10), macchia, 3.5));
+  c.restore();
+  // i cornetti e le orecchie
+  [-1, 1].forEach(d => {
+    [[15, INK], [6, COLORI.limone[0]]].forEach(([sp, col]) => { c.lineWidth = sp; c.strokeStyle = col; c.beginPath(); c.moveTo(x + d * 17, y - 44); c.lineTo(x + d * 22, y - 76); c.stroke(); });
+    sagoma(c, () => c.arc(x + d * 23, y - 82, 9, 0, 7), macchia, 4.5);
+    sagoma(c, () => c.ellipse(x + d * 54, y - 22, 23, 12, -d * .45, 0, 7), giallo, 5.5);
+  });
+  // la testa e il muso
+  sagoma(c, () => tracciatoIn(c, x - 40, y - 54, 80, 86, 34), giallo, 6);
+  sagoma(c, () => c.ellipse(x, y + 32, 50, 34, 0, 0, 7), muso, 6);
+  [-1, 1].forEach(d => sagoma(c, () => c.ellipse(x + d * 15, y + 20, 3.5, 5, 0, 0, 7), INK, 0));
+  // gli occhi
+  [-1, 1].forEach(d => {
+    const ox = x + d * 19, oy = y - 20;
+    if (e.felice) { c.lineWidth = 5.5; c.strokeStyle = INK; c.beginPath(); c.arc(ox, oy + 4, 10, Math.PI * 1.12, Math.PI * 1.88); c.stroke(); return; }
+    sagoma(c, () => c.arc(ox, oy, 12, 0, 7), "#fff", 4.5);
+    c.fillStyle = INK; c.beginPath(); c.arc(ox + e.guarda[0], oy + e.guarda[1], 5.5, 0, 7); c.fill();
+    if (e.bocca === "giu") trattini(c, [[ox - d * 12, oy - 22, ox + d * 9, oy - 17]], 5);        // le sopracciglia di chi resta a guardare
+  });
+  // la bocca
+  c.lineWidth = 5; c.strokeStyle = INK;
+  if (e.bocca === "giu") { c.beginPath(); c.moveTo(x - 15, y + 49); c.quadraticCurveTo(x, y + 40, x + 15, y + 49); c.stroke(); }
+  else if (e.bocca === "o") sagoma(c, () => c.ellipse(x, y + 46, 7, 8, 0, 0, 7), INK, 0);
+  else { c.beginPath(); c.moveTo(x - 20, y + 40); c.quadraticCurveTo(x, y + 60, x + 20, y + 40); c.stroke(); }
+}
+function vgFoglia(c, x, y, rad, k = 1) {
+  sagoma(c, posa(c, x, y, rad, () => { c.moveTo(-20, 0); c.quadraticCurveTo(0, -17, 20, 0); c.quadraticCurveTo(0, 17, -20, 0); c.closePath(); }, k), COLORI.menta[0], 4);
+  c.lineWidth = 3; c.strokeStyle = INK; c.beginPath(); posa(c, x, y, rad, () => { c.moveTo(-13, 0); c.lineTo(13, 0); }, k)(); c.stroke();
+}
+function giraffeFoglie(c) {
+  const carta = "#fffdf8", FONDO = 430;
+  const riquadro = () => tracciatoIn(c, 8, 10, 884, FONDO - 10, 30);
+  c.beginPath(); riquadro(); c.fillStyle = carta; c.fill();
+  c.save(); c.beginPath(); riquadro(); c.clip();
+  // la chioma: tutta in alto
+  unione(c, [[30, 14, 84], [170, 4, 96], [318, 18, 88], [462, 0, 100], [606, 16, 90], [748, 0, 104], [880, 18, 86]].map(([x, y, r]) => () => c.arc(x, y, r, 0, 7)),
+    matita(c, "menta"), 6);
+  [[92, 70, -.5], [236, 76, .4], [392, 80, -.3], [532, 74, .5], [654, 88, .2], [826, 78, -.4], [150, 30, .3], [470, 38, -.6], [770, 36, .5]].forEach(q => vgFoglia(c, ...q));
+  // chi non ci arriva, chi quasi, chi mangia
+  vgGiraffa(c, 176, 338, { guarda: [3, -5], bocca: "giu" });
+  vgGiraffa(c, 440, 248, { guarda: [1, -6], bocca: "o" });
+  vgFoglia(c, 440, 132, 1.25, .9);                                      // la foglia che resta a un soffio dal naso
+  sagoma(c, () => { c.moveTo(356, 176); c.bezierCurveTo(346, 192, 342, 204, 354, 206); c.bezierCurveTo(366, 204, 364, 192, 356, 176); c.closePath(); }, COLORI.cielo[0], 4);
+  vgGiraffa(c, 706, 150, { felice: true, bocca: "mangia" });
+  vgFoglia(c, 744, 196, .5, 1.05); vgFoglia(c, 668, 198, 2.5, .9);          // le foglie in bocca
+  vgFoglia(c, 792, 262, 1.1, .7); vgFoglia(c, 640, 286, -.8, .6);          // e quelle che cadono
+  trattini(c, [[776, 150, 798, 142], [780, 172, 804, 174]], 4.5);
+  c.restore();
+  c.beginPath(); riquadro(); c.lineWidth = 6.5; c.strokeStyle = INK; c.stroke();
+}
+
+// «Qui prende!»: in piedi su uno sgabello, il braccio in alto, il telefono che finalmente ha campo. Per terra il giro
+// fatto prima, con le tacche vuote. È un comportamento nuovo, nato per tentativi, e resta perché lì il telefono prende.
+// La figura è quella di bolleSguardo (vgPersona). Riquadro 900×440.
+function vgTacche(c, x, y, piene, k = 1) {       // le quattro tacche del segnale, da (x, y) in basso a sinistra
+  [0, 1, 2, 3].forEach(i => sagoma(c, () => tracciatoIn(c, x + i * 17 * k, y - (14 + i * 11) * k, 12 * k, (14 + i * 11) * k, 3 * k), piene ? COLORI.menta[0] : "#fffdf8", 4));
+}
+function quiPrende(c) {
+  const carta = "#fffdf8", FONDO = 430, PIANO = 352;
+  const riquadro = () => tracciatoIn(c, 8, 10, 884, FONDO - 10, 30);
+  c.beginPath(); riquadro(); c.fillStyle = carta; c.fill();
+  c.save(); c.beginPath(); riquadro(); c.clip();
+  // il giro fatto prima: un tratteggio per terra e due posti dove il telefono non prendeva
+  c.save(); c.setLineDash([13, 13]); c.lineWidth = 5; c.strokeStyle = INK;
+  c.beginPath(); c.moveTo(34, 392); c.bezierCurveTo(120, 346, 170, 420, 262, 384); c.bezierCurveTo(330, 356, 386, 408, 486, 398); c.stroke(); c.restore();
+  vgTacche(c, 92, 352, false); vgCroce(c, 176, 306, 13);
+  vgTacche(c, 268, 340, false); vgCroce(c, 352, 294, 13);
+  // lo sgabello
+  [[536, 18], [664, -18]].forEach(([x, dx]) => { [[20, INK], [9, COLORI.pesca[0]]].forEach(([sp, col]) => { c.lineWidth = sp; c.strokeStyle = col; c.beginPath(); c.moveTo(x, PIANO + 20); c.lineTo(x - dx, 470); c.stroke(); }); });
+  sagoma(c, () => tracciatoIn(c, 498, PIANO, 204, 30, 13), matita(c, "pesca"), 6.5);
+  // chi telefona: un braccio su col telefono, l'altro largo per non cadere
+  const chi = vgPersona(c, { x: 600, y: 172, k: .5, maglia: "lilla", e: { guarda: [8, -8], ciglia: 56, ride: true },
+    mani: [{ x: 492, y: 306, g: -148, h: 84 }, { x: 734, y: 126, g: 12, h: 96 }] }, PIANO);
+  // il telefono, con le tacche piene e la stellina
+  c.save(); c.translate(742, 70); c.rotate(.2);
+  sagoma(c, () => tracciatoIn(c, -27, -50, 54, 100, 12), INK, 0);
+  sagoma(c, () => tracciatoIn(c, -20, -40, 40, 72, 6), matita(c, "cielo"), 0);
+  c.restore();
+  chi.mano(1); chi.mano(0); chi.testa();
+  vgTacche(c, 792, 96, true, 1.15);
+  curve(c, [[690, 40, 676, 62, 688, 86], [668, 26, 646, 62, 664, 100]], 4.5);          // le onde del segnale
+  c.save(); c.translate(846, 124); c.rotate(.3);
+  sagoma(c, () => { for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, q = i % 2 ? 9 : 23; c.lineTo(Math.cos(g) * q, Math.sin(g) * q); } c.closePath(); }, COLORI.limone[0], 4.5);
+  c.restore();
+  // il fumetto
+  unione(c, [() => tracciatoIn(c, 46, 54, 372, 116, 40), () => { c.moveTo(372, 150); c.lineTo(486, 204); c.lineTo(404, 120); c.closePath(); }], carta, 5.5);
+  font(c, 800, 56, F_TIT); c.fillStyle = INK; c.textBaseline = "middle"; c.textAlign = "center";
+  c.fillText("Qui prende!", 232, 114); c.textAlign = "left"; c.textBaseline = "alphabetic";
   c.restore();
   c.beginPath(); riquadro(); c.lineWidth = 6.5; c.strokeStyle = INK; c.stroke();
 }
