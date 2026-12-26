@@ -1438,7 +1438,8 @@ function suoni(reel, o = {}) {
 // ---------------------------------------------------------------- le storie (ferme)
 const _copertine = new Map();
 function copertinaDi(p) {
-  const k = JSON.stringify([p.id, p.gancio, p.sottotitolo, p.colore, p.layout, p.simbolo, p.rubrica_nome, p.numero, p.chiusura_scura, p.foto || null]);
+  const k = JSON.stringify([p.id, p.gancio, p.sottotitolo, p.colore, p.layout, p.simbolo, p.rubrica_nome, p.numero, p.chiusura_scura, p.foto || null,
+    p.disegno || "", !!p.fondo_pieno, p.etichetta_copertina || ""]);
   if (!_copertine.has(k)) {
     if (_copertine.size > 12) _copertine.clear();
     const cv = document.createElement("canvas");
@@ -1449,7 +1450,25 @@ function copertinaDi(p) {
   return _copertine.get(k);
 }
 const Y_STORIA = 300, FONDO_STORIA = H - ZONE.storia.basso;
+let SENZA_VIGNETTA = false;                 // la storia «Vignetta» di un post che non ha (più) una vignetta in copertina
 const STORIE = {
+  // La vignetta della copertina in grande: sopra il titolo, sotto una riga (un annuncio, o la domanda di un richiamo).
+  // Il disegno è quello del carosello (Carosello.vignettaDi): se il post non ne ha una resta il testo, e la pagina lo dice.
+  vignetta(c, s, o) {
+    carta(c);
+    pillola(c, (s.etichetta || "Nuovo sul profilo").toUpperCase(), X, Y_STORIA, { fondo: o.col[1], px: 32 });
+    const larg = W - 2 * X, q = o.post ? C.vignettaDi(c, o.post, 0, 0, larg, 640, true) : null;
+    if (!q) SENZA_VIGNETTA = true;
+    pila(k => {
+      const alt = q ? q.h * Math.min(1, k / .84) : 0;   // se il testo è lungo si stringono le scritte; il disegno solo dopo, e di poco
+      return [
+        s.titolo && T(c, s.titolo, { max: 100 * k, min: 44, righe: 3 }, { tinta: o.tinta }),
+        q && { alt, prima: 70, dis: y => C.vignettaDi(c, o.post, X, y, larg, alt) },
+        s.testo && T(c, s.testo, corpo(56 * k), { tinta: o.tinta }, 70),
+        s.nota && T(c, s.nota, corpo(44 * k, { colore: GRIGIO }), {}, 28),
+      ];
+    }, { y0: 440, y1: FONDO_STORIA, centro: true });
+  },
   // La copertina vera del carosello, appuntata sulla carta con due pezzi di nastro
   nuovo(c, s, o) {
     carta(c);
@@ -1562,10 +1581,10 @@ const STORIE = {
 };
 function disegnaStoria(canvas, s, o = {}, scala = 1, opz = {}) {
   const c = tela(canvas, scala), nome = COLORI[s.colore] ? s.colore : COLORI[o.colore] ? o.colore : "lilla";
-  FIRMA = []; TAGLIATO = false;
+  FIRMA = []; TAGLIATO = false; SENZA_VIGNETTA = false;
   (STORIE[s.formato] || STORIE.domanda)(c, s, { ...o, tinta: nome, col: COLORI[nome] });
   if (opz.zone) zone(c, "storia");
-  return { tagliato: TAGLIATO };
+  return { tagliato: TAGLIATO, senza_vignetta: SENZA_VIGNETTA };
 }
 
 // ---------------------------------------------------------------- immagini

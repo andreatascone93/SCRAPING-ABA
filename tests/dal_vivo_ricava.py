@@ -1,17 +1,19 @@
 """Prova dal vivo di «Ricava reel» e «Ricava storie»: Claude vero e l'ffmpeg di questo computer, su una COPIA delle
 bozze (i post veri non vengono toccati) e con una cartella Divulgazione provvisoria (niente finisce accanto alle slide).
 
-    uv run python tests/dal_vivo_ricava.py [id del post] [--senza-claude] [--bozze /percorso/di/un/bozze.json]
+    uv run python tests/dal_vivo_ricava.py [id del post] [--senza-claude] [--solo-storie] [--bozze /percorso/di/un/bozze.json]
 
 1. il video: quale ffmpeg e quale codificatore usa l'app qui; monta dieci secondi di fotogrammi di prova 1080×1920
    passando dalle stesse funzioni che usa la pagina, poi legge dal file che cosa è uscito e quanto ci ha messo
    (i fotogrammi di prova si comprimono peggio di quelli veri: tempo e peso sono un tetto);
 2. il copione del reel chiesto a Claude: secondi, scene, caratteri; la risposta deve leggersi come copione e
    «Usa questo copione» deve metterla sul post;
-3. le storie chieste a Claude: quante e di che tipo; «Tienile tutte» deve metterle sul post.
+3. le storie chieste a Claude: quante e di che tipo; «Tienile tutte» deve metterle sul post. Se il post ha una
+   vignetta in copertina tra le storie ci deve essere quella che la mette in grande, con la sua riga sotto.
 
 Non è una prova automatica (il nome non comincia per `test`): costa due richieste del piano Claude, nessuna con
-`--senza-claude`.
+`--senza-claude`, una sola con `--solo-storie` (salta il video e il copione). Con `--bozze` si può dare anche il
+file di una settimana (`2026-W52.json`), per provare su un post che è già in calendario.
 """
 from __future__ import annotations
 
@@ -180,9 +182,17 @@ def prova_storie(pid: str) -> dict:
         storie = prop.get("storie") or []
         r.update(risposta=prop.get("risposta"), storie=[{k: v for k, v in s.items() if k != "id"} for s in storie])
         tipi = {(s.get("formato"), s.get("lato", "")) for s in storie}
-        note += [f"manca la storia «{formato}{' ' + lato if lato else ''}»"
-                 for formato, lato in (("domanda", ""), ("risposta", ""), ("scheda", "fronte"), ("scheda", "retro"))
-                 if (formato, lato) not in tipi]
+        attese = [("domanda", ""), ("risposta", ""), ("scheda", "fronte"), ("scheda", "retro")]
+        r["vignetta_in_copertina"] = ricava.vignetta_di(post(pid)) or "nessuna"
+        if ricava.vignetta_di(post(pid)):              # la storia con la vignetta in grande: Claude scrive la riga sotto
+            attese.insert(0, ("vignetta", ""))
+            riga = next((s.get("testo") or "" for s in storie if s.get("formato") == "vignetta"), "")
+            limite = next(c["max"] for c in ricava.FORMATI_STORIA["vignetta"]["campi"] if c["k"] == "testo")
+            if ("vignetta", "") in tipi and not riga:
+                note.append("la storia con la vignetta è tornata senza la riga sotto")
+            elif len(riga.replace("[[", "").replace("]]", "")) > limite:
+                note.append(f"la riga sotto la vignetta supera i {limite} caratteri")
+        note += [f"manca la storia «{formato}{' ' + lato if lato else ''}»" for formato, lato in attese if (formato, lato) not in tipi]
         note += rivolte(storie)
         prima = len(post(pid).get("storie") or [])
         try:
@@ -206,7 +216,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         copia = Path(tmp) / "divulgazione"
         copia.mkdir()
-        shutil.copy(sorgente, copia / "bozze.json")
+        dati = json.loads(sorgente.read_text(encoding="utf-8"))
+        dati["id"] = SID                           # anche il file di una settimana, nella copia, fa da contenitore delle bozze
+        (copia / "bozze.json").write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
         with (mock.patch.object(dv, "cartella", lambda: copia),
               mock.patch.object(dv, "cartella_immagini", lambda: Path(tmp) / "Divulgazione"),
               mock.patch.object(impostazioni, "salva", lambda *_a, **_k: None)):       # il ritmo scelto resta com'è
@@ -227,9 +239,12 @@ def main() -> int:
             versione = subprocess.run([claude, "--version"], capture_output=True, text=True, timeout=30).stdout.strip() if claude else "?"
             scrivi({"post": pid, "titolo": p.get("gancio"), "schede": len(p["slide"]), "reel_consigliato": ricava.consigliato(p),
                     "modello": dv.modello_scrittura(), "claude_code": versione, "lavoro_su": str(copia)})
-            esiti = [prova_video(pid, Path(tmp))]
-            if "--senza-claude" not in sys.argv:
-                esiti += [prova_reel(pid), prova_storie(pid)]
+            if "--solo-storie" in sys.argv:        # una sola richiesta del piano: le storie
+                esiti = [prova_storie(pid)]
+            else:
+                esiti = [prova_video(pid, Path(tmp))]
+                if "--senza-claude" not in sys.argv:
+                    esiti += [prova_reel(pid), prova_storie(pid)]
     buone = sum(e["esito"] == "ok" for e in esiti)
     print(f"\nRIASSUNTO: {buone} prove su {len(esiti)} a posto. "
           + ", ".join(f"{e['prova']}: {e.get('secondi', e.get('secondi_per_montare', '?'))} s" for e in esiti))

@@ -584,8 +584,13 @@ function telaStoria(s, larg) {
 function schedaStoria(s, i) {
   const f = D.formati_storia[s.formato];
   const { cv, disegna: dis } = telaStoria(s, 210);
-  const avviso = h("div", { class: "v-avviso nascosto", text: "Il testo non entra nella pagina: va accorciato." });
-  const ridisegna = () => avviso.classList.toggle("nascosto", !dis().tagliato);
+  const avviso = h("div", { class: "v-avviso nascosto" });
+  const ridisegna = () => {
+    const r = dis();
+    avviso.textContent = r.senza_vignetta ? "Questo post non ha una vignetta in copertina: la storia esce con il solo testo."
+      : "Il testo non entra nella pagina: va accorciato.";
+    avviso.classList.toggle("nascosto", !r.tagliato && !r.senza_vignetta);
+  };
   ridisegni.push(ridisegna);
   const suCambio = struttura => { salva("storie"); if (struttura && f.campi.some(c => c.se)) return disegnaStorie(); ridisegna(); };
   const colore = h("select", { "aria-label": "Colore della storia", class: "v-st-colore" }, h("option", { value: "", text: "Colore del post" }),
@@ -612,7 +617,7 @@ function disegnaStorie() {
   $("#v-n-storie").textContent = storie.length ? ` · ${storie.length}` : "";
   $("#v-st-esporta").disabled = !storie.length;
   $("#v-st-nuove").replaceChildren(h("span", { class: "etichetta", text: "Aggiungi" }),
-    ...Object.entries(D.gruppi_storia).map(([k, nome]) => h("button", { type: "button", class: "btn piccolo", text: "+ " + nome, onclick: () => {
+    ...D.gruppi_storia.filter(([k]) => (D.modelli_storie[k] || []).length).map(([k, nome]) => h("button", { type: "button", class: "btn piccolo", text: "+ " + nome, onclick: () => {
       const nuove = copiaDi(D.modelli_storie[k] || []).map(x => ({ ...x, id: nuovoId() }));
       if (storie.length + nuove.length > LIM.storie) return toast(`Per un post si tengono al massimo ${LIM.storie} storie.`, 4000);
       ricorda(); storie.push(...nuove); salva("storie"); disegnaStorie();
@@ -625,7 +630,7 @@ async function chiediStorie() {
   b.disabled = true;
   try {
     await manda();
-    const { lavoro } = await api(base + "/storie/chiedi", { quali: ["richiamo", "scheda"], richiesta: $("#v-st-richiesta").value });
+    const { lavoro } = await api(base + "/storie/chiedi", { quali: D.storie_claude, richiesta: $("#v-st-richiesta").value });
     await seguiLavoro(lavoro, $("#v-st-av"), { suggerimento: "Le storie di Claude arrivano come proposta: si tengono o si scartano una per una." });
     storieProposta = (await api(base, undefined, "GET")).storie_proposta; $("#v-st-richiesta").value = "";
     disegnaStorieProposte();

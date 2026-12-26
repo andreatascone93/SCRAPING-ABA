@@ -134,9 +134,13 @@
       <p class="muto v-partenza-dice">Immagini verticali ferme, da pubblicare nei giorni intorno al post. Si aggiungono qui sotto e si correggono come le scene del reel. Sondaggi e adesivi si mettono dall'app di Instagram.</p>
       <div class="v-st-nuove" id="v-st-nuove"></div>
       <label class="d-campo v-richiesta"><span>Indicazioni per Claude <span class="muto">· facoltative</span></span>
-        <textarea id="v-st-richiesta" rows="2" placeholder="Per esempio: «la domanda sul secondo esempio», «la scheda sul termine operante»"></textarea></label>
+        <textarea id="v-st-richiesta" rows="2" placeholder="Per esempio: «la domanda sul secondo esempio», «la scheda sul termine operante»{% if con_vignetta %}, «la vignetta per il richiamo»{% endif %}"></textarea></label>
       <div class="d-scegli-tasti">
+        {% if con_vignetta %}
+        <button type="button" class="btn primario" id="v-st-chiedi" title="Claude scrive la riga sotto la vignetta della copertina, sceglie un'idea del carosello e scrive la domanda con la risposta e una scheda del glossario">{{ icon('scintilla') }}Fai scrivere a Claude vignetta, richiamo e scheda</button>
+        {% else %}
         <button type="button" class="btn primario" id="v-st-chiedi" title="Claude sceglie un'idea del carosello e scrive la domanda con la risposta e una scheda del glossario">{{ icon('scintilla') }}Fai scrivere a Claude richiamo e scheda</button>
+        {% endif %}
         <button type="button" class="btn" id="v-st-esporta" disabled>{{ icon('scarica') }}Immagini delle storie</button>
       </div>
     </div>
@@ -150,9 +154,9 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=13"></script>
-<script src="/static/verticale.js?v=5"></script>
+<script src="/static/carosello.js?v=14"></script>
+<script src="/static/verticale.js?v=6"></script>
 <script src="/static/suoni.js?v=2"></script>
-<script src="/static/ricava.js?v=7"></script>
+<script src="/static/ricava.js?v=8"></script>
 <script src="/static/metricool.js?v=3"></script>
 {% endblock %}

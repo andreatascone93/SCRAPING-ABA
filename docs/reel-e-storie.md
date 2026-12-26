@@ -148,15 +148,22 @@ alto, 280 in basso) e vanno ricontrollate ogni tanto su un telefono.
 Nella scheda «Storie» si aggiungono le storie di partenza, già compilate con quello che dal post si ricava da
 solo (etichette, numero della rubrica, fonte):
 
+- **Vignetta**: la vignetta della copertina in grande, con il titolo sopra e una riga sotto. C'è solo per i
+  caroselli che hanno una vignetta in copertina, ed è il primo dei tasti. Esce già scritta con titolo e
+  sottotitolo del post; la riga sotto si può cambiare, o diventare la domanda di un richiamo.
 - **Nuovo post**: la copertina del carosello appuntata sulla carta, per il giorno dell'uscita.
 - **Richiamo** (due storie): una domanda sul contenuto del post e, subito dopo, la risposta. Per due giorni dopo
   l'uscita: ripescare un'idea dalla memoria aiuta a ricordarla.
 - **Scheda** (due storie): fronte e retro di una scheda del glossario.
 - **Postilla**: un passo di quello che si sta leggendo, con la nota a margine.
 
-«Fai scrivere a Claude richiamo e scheda» prepara domanda, risposta, fronte e retro. Anche qui è una proposta:
-«Tieni» su una storia o «Tienile tutte». Una storia tenuta va a riempire quella dello stesso tipo ancora vuota,
-se c'è; altrimenti si aggiunge in fondo (al massimo 12 storie per post). Ogni storia può avere il suo colore.
+«Fai scrivere a Claude richiamo e scheda» prepara domanda, risposta, fronte e retro. Se il carosello ha una
+vignetta in copertina il tasto diventa «Fai scrivere a Claude vignetta, richiamo e scheda»: Claude sa che cosa
+mostra il disegno e scrive anche la riga che gli va sotto. Nelle indicazioni gli si può chiedere di usare la
+vignetta come richiamo: la riga diventa la domanda e la storia «domanda» non serve. Anche qui è una proposta:
+«Tieni» su una storia o «Tienile tutte». Una storia tenuta va a riempire quella dello stesso tipo ancora vuota
+(per la vignetta: ancora con le parole del post), se c'è; altrimenti si aggiunge in fondo (al massimo 12 storie
+per post). Ogni storia può avere il suo colore.
 Sondaggi, adesivi e link si aggiungono dall'app di Instagram al momento di pubblicare.
 
 ## Esportare
@@ -232,6 +239,16 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
   un campo si vede. Il prompt del reel ha un blocco suo, `ISTRUZIONI_VIGNETTA`, e nella risposta i momenti sono
   `<momento chi="altro" come="dice" viso="curioso">…</momento>`. Per aggiungere un oggetto: una voce in `OGGETTI`
   e una in `ricava.OGGETTI_SCENA`; per un viso, una in `ESPRESSIONI` e una in `ricava.VISI`.
+- **La vignetta nelle storie.** La vignetta di copertina è il campo `disegno` del post: la disegna `carosello.js`
+  (`VIGNETTE`) e la storia `vignetta` di `verticale.js` la mette in grande con `Carosello.vignettaDi(c, post, x, y,
+  w, h)`, che la centra nel riquadro dato con le linee di terra dritte. Se il testo è lungo si stringono prima le
+  scritte, poi (poco) il disegno. `disegnaStoria` restituisce anche `senza_vignetta`: vero quando la storia è su un
+  post che la vignetta non ce l'ha, e la pagina lo scrive sotto la storia. In `ricava.py` `VIGNETTE` dice a parole
+  che cosa mostra ogni disegno: entra nel prompt tra `<vignetta>` e `</vignetta>`, perché Claude il disegno non lo
+  vede. `STORIE_PER_CLAUDE` tiene insieme, per ogni gruppo che Claude sa scrivere, come si scrive e il formato della
+  risposta: nel prompt entrano solo i gruppi chiesti, e `storie_di_claude(post)` toglie la vignetta ai post che non
+  ne hanno una. Per una vignetta nuova: il disegno in `carosello.js` e una riga in `ricava.VIGNETTE` con la stessa
+  chiave (una prova controlla che le due liste coincidano).
 - `app/static/ricava.js` e `ricava.css`: la pagina (`templates/divulgazione_ricava.html`).
 - **Claude** risponde a etichette (`<scena tipo="…">`, `<storia formato="…">`), come nel banco. I prompt portano i
   segni `FORMATO_DIVULGA_REEL` e `FORMATO_DIVULGA_STORIE`; il motore simulato risponde con un copione di prova.
@@ -259,10 +276,13 @@ Prove dal vivo, da lanciare a mano sul Mac dopo un cambiamento importante. Lavor
 post veri e la cartella Divulgazione non vengono toccati.
 
 - `uv run python tests/dal_vivo_ricava.py [id del post]`: l'ffmpeg del computer monta un video di prova, poi
-  Claude vero scrive un copione e le storie (due richieste del piano; nessuna con `--senza-claude`).
+  Claude vero scrive un copione e le storie (due richieste del piano; nessuna con `--senza-claude`, una sola con
+  `--solo-storie`). Su un post con la vignetta in copertina controlla che tra le storie ci sia quella con la
+  vignetta e la sua riga; con `--bozze` si può dare il file di una settimana, per un post già in calendario.
 - `uv run --with playwright python tests/dal_vivo_ricava_pagina.py [id del post]`: la pagina in un browser vero,
   di serie il motore di Safari (la prima volta va scaricato con `uv run --with playwright python -m playwright
-  install webkit`). Fa il giro completo, dal Banco al video esportato e alle immagini delle storie, fino alla
+  install webkit`). Fa il giro completo, dal Banco al video esportato e alle immagini delle storie (alla copia
+  del post mette una vignetta in copertina, se non ce l'ha, così prova anche la storia «Vignetta»), fino alla
   scheda «Reel» dove il reel esportato si ritrova e si guarda (anche rimasto con il solo video, con la copertina
   salvata al posto di quella disegnata), e lascia le schermate nella cartella indicata con `--scatti`. Prova anche i suoni (registrazioni caricate, anteprima al
   passo dell'audio, traccia nel video), ma a volume zero: dal Mac non esce niente.

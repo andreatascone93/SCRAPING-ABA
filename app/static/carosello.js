@@ -309,6 +309,23 @@ function vignetta(c, tipo, x, y, w, h, p) {
   VIGNETTE[tipo](c, p);
   c.restore();
 }
+// La vignetta di un post fuori dalla sua copertina: la storia «Vignetta» di verticale.js la mette in grande. Sta nel
+// riquadro dato, al centro, con le linee di terra dritte, uguale a ogni disegno. Restituisce il riquadro che occupa
+// (null se il post non ha una vignetta); con «misura» lo calcola soltanto, senza disegnare.
+function vignettaDi(c, p, x, y, w, h, misura = false) {
+  const tipo = p && p.disegno;
+  if (!VIGNETTE[tipo]) return null;
+  const [qw, qh] = QUADRO_VIGNETTA[tipo] || [900, 480], k = Math.min(w / qw, h / qh);
+  const dove = { x: x + (w - qw * k) / 2, y: y + (h - qh * k) / 2, w: qw * k, h: qh * k };
+  if (misura) return dove;
+  const mosso = MOSSO;
+  MOSSO = false;
+  c.save();
+  c.translate(dove.x, dove.y); c.scale(k, k);
+  c.lineCap = "round"; c.lineJoin = "round";
+  try { VIGNETTE[tipo](c, p); } finally { c.restore(); MOSSO = mosso; }
+  return dove;
+}
 // Una forma chiusa: riempimento (tinta piena o tratteggio) e contorno a inchiostro
 function sagoma(c, traccia, fondo, spessore = 6) {
   c.beginPath(); traccia();
@@ -1822,7 +1839,7 @@ function disegnaVisivo(canvas, tipo, colore = "lilla") {
   }
 }
 
-return { W, H, chiusura, disegna, elencoSlide, anteprima, immagini, esporta, pronto, NOMI_VISIVI, NOMI_SIMBOLI, LAYOUT, disegnaVisivo, VIGNETTE,
+return { W, H, chiusura, disegna, elencoSlide, anteprima, immagini, esporta, pronto, NOMI_VISIVI, NOMI_SIMBOLI, LAYOUT, disegnaVisivo, VIGNETTE, vignettaDi,
   caricaFoto, fotoUrl, conFoto, chiaveFoto,           // le foto di «Con te presente» (presenza_foto.js)
   COLORI, MATITA, GRAFICI, F_TIT, F_TXT, matita,       // la tavolozza e la matita servono anche a reel e storie (verticale.js)
   PEZZI: { sagoma, tracciatoIn, maglioneRenne } };     // i pezzi delle vignette che i reel animano
