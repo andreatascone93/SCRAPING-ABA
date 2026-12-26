@@ -298,8 +298,8 @@ function copertina(c, p, col, tot) {
 // Un disegno ironico sotto il titolo (campo «disegno» del post), a matita come il resto: contorno a inchiostro,
 // riempimenti a tratteggio pastello. Ogni vignetta è disegnata in un riquadro ideale (900×480, salvo QUADRO_VIGNETTA) e poi adattata.
 const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo, ordine_pizza: ordinePizza,
-  porta_maniglia: portaManiglia, giraffe_foglie: giraffeFoglie, qui_prende: quiPrende };
-const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], porta_maniglia: [900, 440], giraffe_foglie: [900, 440], qui_prende: [900, 440] };          // chi ha bisogno di un riquadro diverso da 900×480
+  qui_prende: quiPrende };
+const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], qui_prende: [900, 440] };          // chi ha bisogno di un riquadro diverso da 900×480
 function vignetta(c, tipo, x, y, w, h, p) {
   if (!VIGNETTE[tipo] || h < 200) return;
   const [qw, qh] = QUADRO_VIGNETTA[tipo] || [900, 480], k = Math.min(w / qw, h / qh);
@@ -705,127 +705,6 @@ function ordinePizza(c) {
   c.lineWidth = 15; c.strokeStyle = INK; c.lineCap = "round";
   [-1, 1].forEach(d => { c.beginPath(); c.moveTo(d * 5, 34); c.quadraticCurveTo(d * 30, 46, d * 54, 24); c.stroke(); });
   c.restore();
-}
-
-// Davanti a una porta che non si apriva: nel pensiero i tentativi andati a vuoto (spingere, tirare, la chiave), ognuno
-// con la sua croce; poi la maniglia alzata, e la porta si apre. È la copertina del N°2 della serie «Principi del
-// comportamento» («Come nasce un comportamento nuovo, e perché resta»): le varianti e quella che viene selezionata.
-// La figura è quella di bolleSguardo (vgPersona), a mezzo busto dentro un riquadro da fumetto. Riquadro 900×440.
-function vgCroce(c, x, y, r) {
-  [[13, INK], [6, MATITA.corallo]].forEach(([sp, col]) => {
-    c.lineWidth = sp; c.strokeStyle = col; c.beginPath();
-    c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); c.stroke();
-  });
-}
-function vgFreccia(c, x0, x1, y, sp = 9) {            // una freccia orizzontale da x0 a x1
-  const d = x1 > x0 ? 1 : -1;
-  c.lineWidth = sp; c.strokeStyle = INK; c.beginPath();
-  c.moveTo(x0, y); c.lineTo(x1, y); c.moveTo(x1 - d * 20, y - 17); c.lineTo(x1, y); c.lineTo(x1 - d * 20, y + 17); c.stroke();
-}
-function portaManiglia(c) {
-  const carta = "#fffdf8", FONDO = 430;
-  const riquadro = () => tracciatoIn(c, 8, 10, 884, FONDO - 10, 30);
-  c.beginPath(); riquadro(); c.fillStyle = carta; c.fill();
-  c.save(); c.beginPath(); riquadro(); c.clip();
-  // la porta: il telaio, la luce che esce dallo spiraglio, il battente socchiuso con i suoi due specchi
-  sagoma(c, () => c.rect(616, 46, 256, 470), carta, 7);
-  sagoma(c, () => { c.moveTo(630, 60); c.lineTo(670, 70); c.lineTo(670, 520); c.lineTo(630, 520); c.closePath(); }, matita(c, "limone"), 5);
-  sagoma(c, () => { c.moveTo(670, 70); c.lineTo(858, 60); c.lineTo(858, 520); c.lineTo(670, 520); c.closePath(); }, matita(c, "pesca"), 7);
-  c.lineWidth = 5; c.strokeStyle = INK;
-  c.beginPath(); tracciatoIn(c, 738, 96, 96, 72, 12); c.stroke();
-  c.beginPath(); tracciatoIn(c, 738, 312, 96, 220, 12); c.stroke();
-  // la maniglia: la placca con la toppa, la leva alzata (a riposo era orizzontale: il tratteggio)
-  sagoma(c, () => tracciatoIn(c, 682, 262, 30, 108, 13), carta, 5);
-  sagoma(c, () => c.arc(697, 340, 6, 0, 7), INK, 0);
-  c.fillStyle = INK; c.fillRect(694.5, 340, 5, 16);
-  c.save(); c.setLineDash([9, 9]); c.lineWidth = 4; c.strokeStyle = INK; c.beginPath(); c.moveTo(712, 288); c.lineTo(782, 288); c.stroke(); c.restore();
-  [[20, INK], [9, COLORI.limone[0]]].forEach(([sp, col]) => { c.lineWidth = sp; c.strokeStyle = col; c.beginPath(); c.moveTo(697, 288); c.lineTo(764, 242); c.stroke(); });
-  curve(c, [[796, 284, 812, 258, 798, 230]], 5);                     // il movimento della leva
-  trattini(c, [[798, 230, 787, 245], [798, 230, 814, 237]], 5);
-  // chi apre: lo sguardo alla maniglia, una mano sotto la leva e l'altra lungo il fianco
-  const chi = vgPersona(c, { x: 524, y: 228, k: .62, maglia: "menta", e: { guarda: [11, 3], ciglia: 54, ride: true },
-    mani: [{ x: 434, y: 520, g: 180, h: 96 }, { x: 738, y: 314, g: -12, h: 64 }] }, FONDO + 60);
-  chi.mano(1); chi.testa();
-  sagoma(c, () => { c.moveTo(452, 140); c.bezierCurveTo(440, 158, 436, 172, 450, 174); c.bezierCurveTo(464, 172, 462, 158, 452, 140); c.closePath(); }, COLORI.cielo[0], 4);   // la goccia: c'è voluto un po'
-  // il pensiero: i tre tentativi scartati, ognuno con la sua croce
-  unione(c, [() => tracciatoIn(c, 30, 92, 372, 176, 66), () => c.arc(408, 252, 11, 0, 7), () => c.arc(425, 241, 6, 0, 7)], carta, 5.5);
-  c.lineCap = "round"; c.lineJoin = "round";
-  // spingere (la freccia verso la porta), tirare (la freccia che se ne allontana), la chiave
-  const portina = x => { sagoma(c, () => tracciatoIn(c, x, 157, 36, 76, 7), matita(c, "pesca"), 5); sagoma(c, () => c.arc(x + 9, 197, 3.5, 0, 7), INK, 0); };
-  portina(118); vgFreccia(c, 52, 104, 195);
-  portina(244); vgFreccia(c, 230, 178, 195);
-  [[18, INK], [8, COLORI.limone[0]]].forEach(([sp, col]) => {
-    c.lineWidth = sp; c.strokeStyle = col; c.beginPath();
-    c.arc(322, 195, 17, 0, 7); c.moveTo(339, 195); c.lineTo(382, 195); c.moveTo(364, 195); c.lineTo(364, 213); c.moveTo(380, 195); c.lineTo(380, 210); c.stroke();
-  });
-  vgCroce(c, 104, 128, 15); vgCroce(c, 228, 128, 15); vgCroce(c, 350, 128, 15);
-  // la stellina sulla maniglia: è la variante che resta
-  c.save(); c.translate(796, 204); c.rotate(.3);
-  sagoma(c, () => { for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, q = i % 2 ? 11 : 28; c.lineTo(Math.cos(g) * q, Math.sin(g) * q); } c.closePath(); }, COLORI.limone[0], 5);
-  c.restore();
-  c.restore();
-  c.beginPath(); riquadro(); c.lineWidth = 6.5; c.strokeStyle = INK; c.stroke();
-}
-
-// Tre giraffe sotto le foglie: i colli sono diversi (la variazione), le foglie stanno in alto (l'ambiente che seleziona),
-// mangia chi ci arriva. È la logica dell'evoluzione che il selezionismo porta nel comportamento. Viste di fronte, solo
-// testa e collo che spuntano dal fondo di un riquadro da fumetto. Riquadro 900×440.
-function vgGiraffa(c, x, y, e) {            // (x, y): il centro della testa; e: { guarda, bocca: "giu" | "o" | "mangia", felice }
-  const giallo = matita(c, "limone"), muso = COLORI.limone[1], macchia = COLORI.pesca[0];
-  // il collo con le macchie
-  sagoma(c, () => c.rect(x - 27, y + 30, 54, 500), giallo, 6);
-  c.save(); c.beginPath(); c.rect(x - 27, y + 30, 54, 500); c.clip();
-  [[-13, 92, 24, 30], [9, 138, 26, 34], [-22, 186, 26, 30], [6, 232, 24, 32], [-16, 282, 26, 30]].forEach(([dx, dy, w, h]) =>
-    sagoma(c, () => tracciatoIn(c, x + dx, y + dy, w, h, 10), macchia, 3.5));
-  c.restore();
-  // i cornetti e le orecchie
-  [-1, 1].forEach(d => {
-    [[15, INK], [6, COLORI.limone[0]]].forEach(([sp, col]) => { c.lineWidth = sp; c.strokeStyle = col; c.beginPath(); c.moveTo(x + d * 17, y - 44); c.lineTo(x + d * 22, y - 76); c.stroke(); });
-    sagoma(c, () => c.arc(x + d * 23, y - 82, 9, 0, 7), macchia, 4.5);
-    sagoma(c, () => c.ellipse(x + d * 54, y - 22, 23, 12, -d * .45, 0, 7), giallo, 5.5);
-  });
-  // la testa e il muso
-  sagoma(c, () => tracciatoIn(c, x - 40, y - 54, 80, 86, 34), giallo, 6);
-  sagoma(c, () => c.ellipse(x, y + 32, 50, 34, 0, 0, 7), muso, 6);
-  [-1, 1].forEach(d => sagoma(c, () => c.ellipse(x + d * 15, y + 20, 3.5, 5, 0, 0, 7), INK, 0));
-  // gli occhi
-  [-1, 1].forEach(d => {
-    const ox = x + d * 19, oy = y - 20;
-    if (e.felice) { c.lineWidth = 5.5; c.strokeStyle = INK; c.beginPath(); c.arc(ox, oy + 4, 10, Math.PI * 1.12, Math.PI * 1.88); c.stroke(); return; }
-    sagoma(c, () => c.arc(ox, oy, 12, 0, 7), "#fff", 4.5);
-    c.fillStyle = INK; c.beginPath(); c.arc(ox + e.guarda[0], oy + e.guarda[1], 5.5, 0, 7); c.fill();
-    if (e.bocca === "giu") trattini(c, [[ox - d * 12, oy - 22, ox + d * 9, oy - 17]], 5);        // le sopracciglia di chi resta a guardare
-  });
-  // la bocca
-  c.lineWidth = 5; c.strokeStyle = INK;
-  if (e.bocca === "giu") { c.beginPath(); c.moveTo(x - 15, y + 49); c.quadraticCurveTo(x, y + 40, x + 15, y + 49); c.stroke(); }
-  else if (e.bocca === "o") sagoma(c, () => c.ellipse(x, y + 46, 7, 8, 0, 0, 7), INK, 0);
-  else { c.beginPath(); c.moveTo(x - 20, y + 40); c.quadraticCurveTo(x, y + 60, x + 20, y + 40); c.stroke(); }
-}
-function vgFoglia(c, x, y, rad, k = 1) {
-  sagoma(c, posa(c, x, y, rad, () => { c.moveTo(-20, 0); c.quadraticCurveTo(0, -17, 20, 0); c.quadraticCurveTo(0, 17, -20, 0); c.closePath(); }, k), COLORI.menta[0], 4);
-  c.lineWidth = 3; c.strokeStyle = INK; c.beginPath(); posa(c, x, y, rad, () => { c.moveTo(-13, 0); c.lineTo(13, 0); }, k)(); c.stroke();
-}
-function giraffeFoglie(c) {
-  const carta = "#fffdf8", FONDO = 430;
-  const riquadro = () => tracciatoIn(c, 8, 10, 884, FONDO - 10, 30);
-  c.beginPath(); riquadro(); c.fillStyle = carta; c.fill();
-  c.save(); c.beginPath(); riquadro(); c.clip();
-  // la chioma: tutta in alto
-  unione(c, [[30, 14, 84], [170, 4, 96], [318, 18, 88], [462, 0, 100], [606, 16, 90], [748, 0, 104], [880, 18, 86]].map(([x, y, r]) => () => c.arc(x, y, r, 0, 7)),
-    matita(c, "menta"), 6);
-  [[92, 70, -.5], [236, 76, .4], [392, 80, -.3], [532, 74, .5], [654, 88, .2], [826, 78, -.4], [150, 30, .3], [470, 38, -.6], [770, 36, .5]].forEach(q => vgFoglia(c, ...q));
-  // chi non ci arriva, chi quasi, chi mangia
-  vgGiraffa(c, 176, 338, { guarda: [3, -5], bocca: "giu" });
-  vgGiraffa(c, 440, 248, { guarda: [1, -6], bocca: "o" });
-  vgFoglia(c, 440, 132, 1.25, .9);                                      // la foglia che resta a un soffio dal naso
-  sagoma(c, () => { c.moveTo(356, 176); c.bezierCurveTo(346, 192, 342, 204, 354, 206); c.bezierCurveTo(366, 204, 364, 192, 356, 176); c.closePath(); }, COLORI.cielo[0], 4);
-  vgGiraffa(c, 706, 150, { felice: true, bocca: "mangia" });
-  vgFoglia(c, 744, 196, .5, 1.05); vgFoglia(c, 668, 198, 2.5, .9);          // le foglie in bocca
-  vgFoglia(c, 792, 262, 1.1, .7); vgFoglia(c, 640, 286, -.8, .6);          // e quelle che cadono
-  trattini(c, [[776, 150, 798, 142], [780, 172, 804, 174]], 4.5);
-  c.restore();
-  c.beginPath(); riquadro(); c.lineWidth = 6.5; c.strokeStyle = INK; c.stroke();
 }
 
 // «Qui prende!»: affacciato alla finestra, il braccio fuori e in alto, il telefono che finalmente ha campo. È un
