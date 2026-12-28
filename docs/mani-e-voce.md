@@ -50,8 +50,9 @@ secondi e mezzo; sotto si sente piano una matita sul foglio. In «Tagli» si sce
   evidenziatore pastello per cerchiare e riempire.
 - **Stampatello, grande**: lettere di almeno un centimetro e mezzo, non più di tre parole per riga, una ventina di
   parole in tutto il foglio.
-- **Il quarto in alto e il quarto in basso restano vuoti**: lì vanno il cartellino del titolo, i sottotitoli e i
-  tasti di Instagram. Si scrive nella metà centrale.
+- **Il quarto in alto e il terzo in basso restano vuoti**: lì vanno il cartellino del titolo, i sottotitoli e i
+  tasti di Instagram. Si scrive nella fascia centrale (nel reel i sottotitoli stanno a due terzi dell'altezza: la
+  prova con un foglio disegnato fino in fondo li ha visti coprire l'ultima riga dello schema).
 - Telefono in verticale sopra il foglio, a piombo; fuoco ed esposizione bloccati; luce dal lato opposto alla mano
   che scrive.
 - Per ogni scena: avvia, due secondi fermo, disegna, togli le mani, due secondi fermo, ferma.
