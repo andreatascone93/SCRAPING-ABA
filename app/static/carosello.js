@@ -1397,7 +1397,7 @@ function blocchi(c, s, { w, y, fondo, maxT, minT, interT, dopoT, pesoB = 500, ma
   const t = adatta(c, s.titolo || "", { peso: 800, fam: F_TIT, max: maxT, min: minT, larg: w - (ico ? 170 : 0), alt: 300, interlinea: interT });
   const ht = Math.max(t.r.length * t.px * interT, ico ? 130 : 0);
   const yb = y + ht + dopoT, hv = graf ? ALT_GRAFICO + 40 : 0;
-  const b = adatta(c, s.testo || "", { peso: pesoB, fam: F_TXT, max: maxB, min: minB, larg: w, alt: fondo - yb - hv, interlinea: interB });
+  const b = adatta(c, s.testo || "", { peso: pesoB, fam: F_TXT, max: maxB, min: minB, larg: w, alt: fondo - RISERVA - yb - hv, interlinea: interB });
   return { t, b, ico, graf, yb, hb: b.r.length * b.px * interB, ht };
 }
 function disegnaBlocchi(c, s, k, x, y, w, col, { interT, interB, coloreB = "#2b2833", fondoGrafico = "#fff", evid = null, tutte = true }) {
@@ -1554,15 +1554,39 @@ function contenuto(c, p, col, s, n, tot) {
 // nel layout Poster, e Andrea non capiva perché (20/12). Senza la scelta salvata vale la vecchia regola.
 function chiusura(p) { return ["In sintesi", "Da ricordare"].includes(p.titolo_chiusura) ? p.titolo_chiusura : "In pratica"; }
 function scura(p) { return typeof p.chiusura_scura === "boolean" ? p.chiusura_scura : layout(p) === "poster"; }
+// La pillola «Salvala per ripassare» in fondo alla slide di chiusura (Andrea, 27-28/12/2026: i primi dati di
+// Metricool davano zero salvataggi). C'è sempre, tranne se il post ha pillola_salva: false. Il testo della slide
+// si stringe di RISERVA pixel per lasciarle il posto.
+let RISERVA = 0;
+const SALVA = "Salvala per ripassare", ALT_SALVA = 82, RISERVA_SALVA = 130;
+const conSalva = p => p.pillola_salva !== false && !!p.in_pratica;
+function pillolaSalva(c, chiaro) {
+  font(c, 800, 34, F_TIT);
+  const h = ALT_SALVA, w = c.measureText(SALVA).width + 160, x = (W - w) / 2, y = H - 168 - h;
+  if (MOSSO) rettMosso(c, x, y, w, h, { fondo: "#ffe57f", bordo: 5, amp: 2.4 });
+  else scatola(c, x, y, w, h, { fondo: "#ffe57f", r: h / 2, ombra: chiaro ? 0 : 7, bordo: 5 });
+  const bx = x + 42, by = y + 20, bw = 30, bh = 42;       // il segnalibro, come l'icona «salva» di Instagram
+  c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + bw, by); c.lineTo(bx + bw, by + bh); c.lineTo(bx + bw / 2, by + bh - 12);
+  c.lineTo(bx, by + bh); c.closePath();
+  c.fillStyle = "#fff"; c.fill(); c.lineWidth = 4.5; c.lineJoin = "round"; c.strokeStyle = INK; c.stroke();
+  font(c, 800, 34, F_TIT); c.fillStyle = INK; c.textBaseline = "middle"; c.fillText(SALVA, bx + bw + 26, y + h / 2 + 2);
+  c.textBaseline = "alphabetic";
+}
 function pratica(c, p, col, n, tot) {
+  const salva = conSalva(p);
+  RISERVA = salva ? RISERVA_SALVA : 0;
+  try { praticaSola(c, p, col, n, tot); } finally { RISERVA = 0; }
+  if (salva) pillolaSalva(c, scura(p));
+}
+function praticaSola(c, p, col, n, tot) {
   const l = layout(p);
   const simb = ICONE.includes(p.simbolo_pratica) ? p.simbolo_pratica : "idea";
   if (!scura(p) && (l === "quaderno" || l === "rivista" || A_MANO.includes(l))) return contenuto(c, p, col, { titolo: chiusura(p), testo: p.in_pratica, simbolo: simb }, n, tot);
   if (scura(p)) {
     c.fillStyle = INK; c.fillRect(0, 0, W, H);
     pillola(c, chiusura(p).toUpperCase(), 80, 64, { px: 28, fondo: col[0] });
-    const t = adatta(c, p.in_pratica || "", { peso: 800, fam: F_TIT, max: 92, min: 50, larg: W - 160, alt: 900, interlinea: 1.12 });
-    const yt = Math.max(260, (H - t.r.length * t.px * 1.12) / 2);
+    const t = adatta(c, p.in_pratica || "", { peso: 800, fam: F_TIT, max: 92, min: RISERVA ? 40 : 50, larg: W - 160, alt: 900 - RISERVA, interlinea: 1.12 });
+    const yt = Math.max(260, (H - RISERVA - t.r.length * t.px * 1.12) / 2);
     icona(c, simb, 80 + 56, yt - 100, 56, true);
     scrivi(c, t, 80, yt, 1.12, "#fff");
     return piede(c, p, n, tot, "#fff");
@@ -1570,8 +1594,8 @@ function pratica(c, p, col, n, tot) {
   c.fillStyle = col[0]; c.fillRect(0, 0, W, H);
   pillola(c, chiusura(p).toUpperCase(), 80, 64, { fondo: INK, colore: "#fff", px: 28 });
   const x = 80, w = W - 160, pad = 70;
-  const t = adatta(c, p.in_pratica || "", { peso: 700, fam: F_TIT, max: 80, min: 46, larg: w - 2 * pad, alt: 820, interlinea: 1.18 });
-  const h = t.r.length * t.px * 1.18 + 2 * pad, y = Math.max(200, (H - h) / 2 - 20);
+  const t = adatta(c, p.in_pratica || "", { peso: 700, fam: F_TIT, max: 80, min: RISERVA ? 36 : 46, larg: w - 2 * pad, alt: 820 - RISERVA, interlinea: 1.18 });
+  const h = t.r.length * t.px * 1.18 + 2 * pad, y = Math.max(200, (H - RISERVA - h) / 2 - 20);
   riquadro(c, x, y, w, h, { r: 40, ombra: 16 });
   icona(c, simb, x + w - 20, y - 10, 54);
   scrivi(c, t, x + pad, y + pad, 1.18);

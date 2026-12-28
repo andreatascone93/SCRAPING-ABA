@@ -90,6 +90,8 @@ sez.querySelectorAll(".d-colore").forEach(b => b.addEventListener("click", () =>
 }));
 const scura = $("k-scura");
 if (scura) scura.addEventListener("change", () => { p.chiusura_scura = scura.checked; cambia("chiusura_scura", scura.checked); ridisegna(); });
+const pillSalva = $("k-salva");
+if (pillSalva) pillSalva.addEventListener("change", () => { p.pillola_salva = pillSalva.checked; cambia("pillola_salva", pillSalva.checked); ridisegna(); });
 
 function impaginazioni() {
   const box = $("k-impaginazioni"); if (!box) return;
