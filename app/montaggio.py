@@ -38,7 +38,11 @@ PASSO = 0.02                 # la finestra con cui si ascolta la voce, in second
 TAGLI = {"pausa": 0.6,       # una pausa più lunga di così viene accorciata
          "prima": 0.12,      # quanto si tiene prima dell'attacco della voce
          "dopo": 0.18,       # e dopo il rilascio
-         "stacco": 1.07}     # quanto si stringe l'inquadratura a ogni stacco (1 = niente)
+         "stacco": 1.07,     # quanto si stringe l'inquadratura a ogni stacco (1 = niente)
+         "veloci": 0,        # «mani e voce»: i tratti senza voce tra due pezzi della stessa ripresa non si tagliano,
+                             # scorrono a questa velocità (0 = si tagliano, come nel reel con il volto)
+         "tetto": 2.5,       # e comunque uno di quei tratti nel video non dura più di così
+         "soglia": 0.3}      # sotto questa durata un tratto senza voce si taglia e basta
 RESE = ("carta", "pastello", "inchiostro", "naturale")
 CARTA = (1.0, 0.992, 0.973)                  # #fffdf8
 INCHIOSTRO = (0.090, 0.082, 0.110)           # #17151c
@@ -129,6 +133,19 @@ def sonda(file: Path) -> dict:
     s = leggi_sonda(r.stderr)
     if not s["video"] or s["durata"] <= 0:
         raise NonSiPuo(f"«{Path(file).name}» non sembra un video che ffmpeg sa leggere.")
+    return s
+
+
+def sonda_voce(file: Path) -> dict:
+    """Una registrazione della sola voce (WAV, M4A, MP3…): basta che abbia l'audio e una durata."""
+    try:
+        r = subprocess.run([exe(), "-hide_banner", "-i", str(file)], capture_output=True, text=True, errors="replace",
+                           timeout=120)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise NonSiPuo(f"Non riesco a leggere {Path(file).name}: {e}")
+    s = leggi_sonda(r.stderr)
+    if not s["audio"] or s["durata"] <= 0:
+        raise NonSiPuo(f"«{Path(file).name}» non sembra una registrazione audio che ffmpeg sa leggere.")
     return s
 
 
@@ -482,14 +499,31 @@ def piano(battute: list[dict], clip: list[dict], stato: dict, opzioni: dict | No
             u["pezzi"].append(p)
         else:
             unita.append({"clip": p["clip"], "t0": p["t0"], "t1": p["t1"], "pezzi": [p]})
-    fot, zoom = 0, 1.0
+    if o["veloci"]:
+        # «mani e voce»: tra due pezzi della stessa ripresa, in avanti nel tempo, la mano continua a scrivere. Quel
+        # tratto resta nel video, accelerato: così il disegno non salta. Dove la ripresa torna indietro si taglia.
+        con_veloci = []
+        for u in unita:
+            prima = con_veloci[-1] if con_veloci else None
+            if prima and prima["clip"] == u["clip"] and u["t0"] - prima["t1"] >= o["soglia"]:
+                vuoto = u["t0"] - prima["t1"]
+                passo = round(max(float(o["veloci"]), vuoto / o["tetto"]), 3)
+                con_veloci.append({"clip": u["clip"], "t0": prima["t1"], "t1": u["t0"], "pezzi": [], "passo": passo})
+            con_veloci.append(u)
+        unita = con_veloci
+    fot, zoom, veloci = 0, 1.0, []
     for k, u in enumerate(unita):
-        if k and unita[k - 1]["clip"] == u["clip"]:
+        prima = unita[k - 1] if k else None
+        if u.get("passo") or (prima and prima.get("passo")):
+            zoom = 1.0                                         # nessuno stacco: il girato scorre di seguito
+        elif prima and prima["clip"] == u["clip"]:
             zoom = 1.0 if zoom > 1 else o["stacco"]            # stacco dentro la stessa ripresa: cambia l'inquadratura
         else:
             zoom = 1.0
-        u["n"] = max(3, round((u["t1"] - u["t0"]) * FPS))
+        u["n"] = max(3, round((u["t1"] - u["t0"]) / (u.get("passo") or 1) * FPS))
         u["o0"], u["zoom"] = round(fot / FPS, 4), zoom
+        if u.get("passo"):
+            veloci.append({"o0": u["o0"], "o1": round((fot + u["n"]) / FPS, 4), "passo": u["passo"]})
         fot += u["n"]
     fuori = {}
     for u in unita:
@@ -537,7 +571,8 @@ def piano(battute: list[dict], clip: list[dict], stato: dict, opzioni: dict | No
             parole = nuove
         uscita.append({"id": bid, "o0": round(b["o0"], 3), "o1": round(b["o1"], 3), "parole": parole,
                        "testo": (testi.get(bid) or {}).get("testo", "")})
-    return {"unita": unita, "battute": uscita, "mancanti": mancanti, "fotogrammi": fot, "durata": round(fot / FPS, 3)}
+    return {"unita": unita, "battute": uscita, "mancanti": mancanti, "fotogrammi": fot, "durata": round(fot / FPS, 3),
+            "veloci": veloci}
 
 
 # ------------------------------------------------------------------ il colore
@@ -684,11 +719,15 @@ def correzione_luce(media: float | None) -> float:
 
 # ------------------------------------------------------------------ dal girato al video montato
 
-def ritaglio(c: dict, inq: dict | None, zoom: float = 1.0) -> tuple[int, int, int, int]:
+def ritaglio(c: dict, inq: dict | None, zoom: float = 1.0, intera: bool = False) -> tuple:
     """Il rettangolo 9:16 da prendere nel girato (larghezza, altezza, x, y): il più grande che ci sta, stretto
-    dallo zoom, centrato sul punto scelto e spinto dentro i bordi."""
+    dallo zoom, centrato sul punto scelto e spinto dentro i bordi. Con `intera` si prende tutto il girato (lo
+    schermo dell'iPad, un foglio ripreso in orizzontale): il quinto valore dice al filtro di non riempire il
+    formato ma di starci dentro, con la carta sopra e sotto."""
     inq = inq or {}
     sw, sh = c["larghezza"], c["altezza"]
+    if intera:
+        return sw // 2 * 2, sh // 2 * 2, 0, 0, "intera"
     cw, ch = (sh * W / H, sh) if sw / sh > W / H else (sw, sw * H / W)
     z = max(1.0, float(inq.get("zoom") or 1)) * max(1.0, zoom)
     cw, ch = cw / z, ch / z
@@ -701,8 +740,13 @@ def ritaglio(c: dict, inq: dict | None, zoom: float = 1.0) -> tuple[int, int, in
 def _filtro_video(c: dict, rit: tuple, cubo_nome: str, larg: int = W, alt: int = H) -> str:
     entra = f":in_color_matrix={c.get('matrice') or 'bt709'}:in_range={'pc' if c.get('pieno') else 'tv'}"
     rgb = "gbrp10le" if c.get("bit", 8) > 8 else "gbrp"
-    return (f"crop={rit[0]}:{rit[1]}:{rit[2]}:{rit[3]},scale={larg}:{alt}:flags=lanczos{entra},setsar=1,format={rgb},"
-            f"lut3d=file={cubo_nome}:interp=tetrahedral,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
+    lw, la, carta = larg, alt, ""
+    if len(rit) > 4:                                           # intera: sta dentro il formato, il resto è carta
+        k = min(larg / rit[0], alt / rit[1])
+        lw, la = max(2, round(rit[0] * k / 2) * 2), max(2, round(rit[1] * k / 2) * 2)
+        carta = f"pad={larg}:{alt}:(ow-iw)/2:(oh-ih)/2:color=0xfffdf8,"
+    return (f"crop={rit[0]}:{rit[1]}:{rit[2]}:{rit[3]},scale={lw}:{la}:flags=lanczos{entra},setsar=1,format={rgb},"
+            f"lut3d=file={cubo_nome}:interp=tetrahedral,{carta}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
             "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv")
 
 
@@ -714,6 +758,8 @@ def chiave_unita(c: dict, u: dict, rit: tuple, cubo_nome: str) -> str:
     except OSError:
         impronta = [0, 0]
     dati = [VERSIONE, c["file"], impronta, round(u["t0"], 3), u["n"], list(rit), cubo_nome]
+    if u.get("passo"):
+        dati.append(["veloce", round(u["t1"], 3), u["passo"]])
     return "u-" + hashlib.sha1(json.dumps(dati).encode()).hexdigest()[:16] + ".mov"
 
 
@@ -724,8 +770,23 @@ def rendi_unita(c: dict, u: dict, rit: tuple, cubo_nome: str, lavoro: Path, nome
     if dove.exists() and dove.stat().st_size > 1000:
         return dove
     durata = u["n"] / FPS
-    video = f"[0:v:0]fps={FPS},{_filtro_video(c, rit, cubo_nome)},tpad=stop_mode=clone:stop_duration=2[v]"
-    if c.get("audio", True):
+    passo = float(u.get("passo") or 0)
+    corre = f"setpts=(PTS-STARTPTS)/{passo:.4f}," if passo else ""
+    video = f"[0:v:0]{corre}fps={FPS},{_filtro_video(c, rit, cubo_nome)},tpad=stop_mode=clone:stop_duration=2[v]"
+    if passo:
+        # un tratto accelerato non porta la sua voce (sarebbero parole storpiate): sotto c'è la matita sul foglio,
+        # piano, la stessa registrazione dei reel disegnati; se manca, silenzio
+        matita = Path(__file__).parent / "static" / "suoni" / "penna-01.wav"
+        if matita.exists():
+            ingressi = ["-stream_loop", "-1", "-i", str(matita)]
+            sfuma = min(.15, durata / 3)
+            audio = (f"[1:a]aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo,volume=0.5,"
+                     f"atrim=end={durata:.5f},afade=t=in:d={sfuma:.3f},"
+                     f"afade=t=out:st={max(0, durata - sfuma):.5f}:d={sfuma:.3f},apad=whole_dur={durata:.5f}[a]")
+        else:
+            ingressi = ["-f", "lavfi", "-t", f"{durata:.5f}", "-i", "anullsrc=r=48000:cl=stereo"]
+            audio = "[1:a]anull[a]"
+    elif c.get("audio", True):
         ingressi = []
         audio = (f"[0:a:0]aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo,afade=t=in:d=0.008,"
                  f"apad=whole_dur={durata:.5f},atrim=end={durata:.5f},"
@@ -736,7 +797,8 @@ def rendi_unita(c: dict, u: dict, rit: tuple, cubo_nome: str, lavoro: Path, nome
     f = ricava.ffmpeg()
     qualita = ["-preset", "veryfast", "-crf", "14", "-bf", "0"] if f["video"] == "libx264" else ["-b:v", "24M"]
     tmp = lavoro / ("tmp-" + nome)
-    _esegui([f["exe"], "-y", "-loglevel", "error", "-ss", f"{u['t0']:.3f}", "-t", f"{durata + .5:.3f}", "-i", c["file"],
+    quanto = (u["t1"] - u["t0"]) if passo else durata
+    _esegui([f["exe"], "-y", "-loglevel", "error", "-ss", f"{u['t0']:.3f}", "-t", f"{quanto + .5:.3f}", "-i", c["file"],
              *ingressi, "-filter_complex", video + ";" + audio, "-map", "[v]", "-map", "[a]",
              "-frames:v", str(u["n"]), "-c:v", f["video"], *qualita, "-g", str(FPS), "-pix_fmt", "yuv420p",
              "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", tmp.name],
@@ -745,14 +807,155 @@ def rendi_unita(c: dict, u: dict, rit: tuple, cubo_nome: str, lavoro: Path, nome
     return dove
 
 
-def unisci(nomi: list[str], lavoro: Path, uscita: Path) -> None:
+def chiave_voce(c: dict, u: dict) -> str:
+    try:
+        st = Path(c["file"]).stat()
+        impronta = [st.st_size, int(st.st_mtime)]
+    except OSError:
+        impronta = [0, 0]
+    return "v-" + hashlib.sha1(json.dumps([VERSIONE, c["file"], impronta, round(u["t0"], 3), u["n"]]).encode()).hexdigest()[:16] + ".wav"
+
+
+def rendi_voce(c: dict, u: dict, lavoro: Path, nome: str) -> Path:
+    """Un pezzo della voce registrata a parte: lungo esattamente quanto i suoi fotogrammi, con due dissolvenze
+    di pochi millisecondi perché il taglio non faccia «clic»."""
+    dove = lavoro / nome
+    if dove.exists() and dove.stat().st_size > 100:
+        return dove
+    durata = u["n"] / FPS
+    tmp = lavoro / ("tmp-" + nome)
+    _esegui([exe(), "-y", "-loglevel", "error", "-ss", f"{u['t0']:.3f}", "-t", f"{durata + .5:.3f}", "-i", c["file"],
+             "-vn", "-map", "0:a:0", "-af",
+             f"aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo,afade=t=in:d=0.008,"
+             f"apad=whole_dur={durata:.5f},atrim=end={durata:.5f},afade=t=out:st={max(0, durata - .012):.5f}:d=0.012",
+             "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", "-f", "wav", tmp.name],
+            cwd=lavoro, cosa=f"Il taglio della voce di «{Path(c['file']).name}»")
+    tmp.replace(dove)
+    return dove
+
+
+def mani_sulla_voce(scene: list[dict], clip: list[dict], fotogrammi: int) -> list[dict]:
+    """«Mani e voce» con la voce registrata a parte: quale pezzo di quale video delle mani sta sotto ogni tratto
+    del parlato. `scene`: quelle che hanno voce, in ordine ({id, t0, t1} nel tempo del video finito); `clip`: i
+    video delle mani in ordine ({id, durata, da, a, scene: [prima, ultima] o niente}).
+
+    Un video copre una o più scene di fila. Chi ha le sue scene indicate le tiene (la prima indicazione vince);
+    gli altri si prendono, in ordine, le scene rimaste scoperte: una a testa, e l'ultimo tutte quelle che restano.
+    Una scena rimasta senza video si attacca al video vicino. Dentro il suo tratto il video scorre tutto, dalla
+    partenza alla fine scelte, alla velocità che serve per finire insieme alla voce; se è più corto della voce
+    scorre al naturale e poi resta fermo sull'ultima immagine (il disegno finito)."""
+    if not scene or not clip:
+        return []
+    indice = {s["id"]: k for k, s in enumerate(scene)}
+    di = [None] * len(scene)
+    liberi = []
+    for c in clip:
+        sc = c.get("scene") if isinstance(c.get("scene"), list) and len(c["scene"]) == 2 else None
+        if sc and sc[0] in indice and sc[1] in indice:
+            a, b = sorted((indice[sc[0]], indice[sc[1]]))
+            presi = [k for k in range(a, b + 1) if di[k] is None]
+            for k in presi:
+                di[k] = c["id"]
+            if presi:
+                continue
+        elif sc:
+            continue                                           # scene che non ci sono più: quel video resta fuori
+        else:
+            liberi.append(c)
+    scoperte = [k for k in range(len(scene)) if di[k] is None]
+    for n, c in enumerate(liberi):
+        if not scoperte:
+            break
+        if n == len(liberi) - 1:
+            # l'ultimo si prende le scene rimaste, finché sono di fila
+            k0 = scoperte.pop(0)
+            di[k0] = c["id"]
+            while scoperte and scoperte[0] == k0 + 1:
+                k0 = scoperte.pop(0)
+                di[k0] = c["id"]
+        else:
+            di[scoperte.pop(0)] = c["id"]
+    if all(x is None for x in di):
+        return []
+    for k in range(len(di)):                                    # le scene senza video: quello di prima, o quello dopo
+        if di[k] is None:
+            di[k] = di[k - 1] if k and di[k - 1] is not None else next(x for x in di[k:] if x is not None)
+    per_id = {c["id"]: c for c in clip}
+    tratti: list[dict] = []
+    for k, s in enumerate(scene):
+        if tratti and tratti[-1]["clip"] == di[k] and tratti[-1]["fine"] == k - 1:
+            tratti[-1]["fine"] = k
+            tratti[-1]["scene"].append(s["id"])
+        else:
+            tratti.append({"clip": di[k], "inizio": k, "fine": k, "scene": [s["id"]]})
+    out, viste = [], {}
+    for n, t in enumerate(tratti):
+        c = per_id[t["clip"]]
+        f0 = 0 if n == 0 else round(scene[t["inizio"]]["t0"] * FPS)
+        f1 = fotogrammi if n == len(tratti) - 1 else round(scene[t["fine"]]["t1"] * FPS)
+        if f1 - f0 < 3:
+            continue
+        da = min(max(0.0, float(c.get("da") or 0)), max(0.0, c["durata"] - .2))
+        a = float(c.get("a") or 0)
+        a = min(c["durata"], a) if a > da + .2 else c["durata"]
+        # lo stesso video tornato una seconda volta (due tratti staccati) riparte da dove era arrivato
+        da = max(da, viste.get(c["id"], da))
+        if a - da < .2:
+            da = max(0.0, a - .2)
+        durata = (f1 - f0) / FPS
+        passo = max(1.0, (a - da) / durata)
+        viste[c["id"]] = a
+        out.append({"clip": c["id"], "t0": round(da, 3), "t1": round(a, 3), "n": f1 - f0, "o0": round(f0 / FPS, 4),
+                    "passo": round(passo, 4), "fermo": round(max(0.0, durata - (a - da)), 3), "scene": t["scene"]})
+    return out
+
+
+def chiave_mani(c: dict, g: dict, rit: tuple, cubo_nome: str) -> str:
+    try:
+        st = Path(c["file"]).stat()
+        impronta = [st.st_size, int(st.st_mtime)]
+    except OSError:
+        impronta = [0, 0]
+    dati = [VERSIONE, "mani", c["file"], impronta, g["t0"], g["t1"], g["n"], g["passo"], list(rit), cubo_nome]
+    return "m-" + hashlib.sha1(json.dumps(dati).encode()).hexdigest()[:16] + ".mov"
+
+
+def rendi_mani(c: dict, g: dict, rit: tuple, cubo_nome: str, lavoro: Path, nome: str) -> Path:
+    """Un tratto del video delle mani, senza audio: in verticale, colorato, alla velocità che lo fa finire con la
+    voce. Se finisce prima resta fermo sull'ultima immagine."""
+    dove = lavoro / nome
+    if dove.exists() and dove.stat().st_size > 1000:
+        return dove
+    f = ricava.ffmpeg()
+    qualita = ["-preset", "veryfast", "-crf", "14", "-bf", "0"] if f["video"] == "libx264" else ["-b:v", "24M"]
+    durata = g["n"] / FPS
+    video = (f"[0:v:0]setpts=(PTS-STARTPTS)/{g['passo']:.4f},fps={FPS},{_filtro_video(c, rit, cubo_nome)},"
+             f"tpad=stop_mode=clone:stop_duration={durata + 2:.3f}[v]")
+    tmp = lavoro / ("tmp-" + nome)
+    _esegui([f["exe"], "-y", "-loglevel", "error", "-ss", f"{g['t0']:.3f}", "-t", f"{g['t1'] - g['t0']:.3f}", "-i", c["file"],
+             "-filter_complex", video, "-map", "[v]", "-an", "-frames:v", str(g["n"]), "-c:v", f["video"], *qualita,
+             "-g", str(FPS), "-pix_fmt", "yuv420p", tmp.name],
+            cwd=lavoro, cosa=f"Il video delle mani «{Path(c['file']).name}»")
+    tmp.replace(dove)
+    return dove
+
+
+def unisci(nomi: list[str], lavoro: Path, uscita: Path, voce: list[str] | None = None) -> None:
     """I pezzi in fila in un solo video (le immagini non si ricomprimono), con la voce portata al volume giusto
-    per i social (-16 LUFS) in due passate: prima si misura, poi si corregge senza pompare."""
+    per i social (-16 LUFS) in due passate: prima si misura, poi si corregge senza pompare. Con `voce` l'audio
+    non viene dai pezzi del video ma da quelli della voce registrata a parte, messi in fila allo stesso modo."""
     (lavoro / "lista.txt").write_text("".join(f"file '{n}'\n" for n in nomi), encoding="utf-8")
     ingresso = ["-f", "concat", "-safe", "0", "-i", "lista.txt"]
+    mappa = []
+    if voce:
+        (lavoro / "lista-voce.txt").write_text("".join(f"file '{n}'\n" for n in voce), encoding="utf-8")
+        suono = ["-f", "concat", "-safe", "0", "-i", "lista-voce.txt"]
+        mappa = ["-map", "0:v:0", "-map", "1:a:0"]
+    else:
+        suono = ingresso
     filtro = "highpass=f=70"
     try:
-        r = subprocess.run([exe(), "-hide_banner", *ingresso, "-vn", "-af",
+        r = subprocess.run([exe(), "-hide_banner", *suono, "-vn", "-af",
                             "highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"],
                            cwd=str(lavoro), capture_output=True, text=True, errors="replace", timeout=900)
         m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", r.stderr, re.S)
@@ -765,7 +968,8 @@ def unisci(nomi: list[str], lavoro: Path, uscita: Path) -> None:
     except (OSError, subprocess.SubprocessError, ValueError, KeyError):
         pass                                                   # senza misura il volume resta quello del girato
     tmp = uscita.with_name("tmp-" + uscita.name)
-    _esegui([exe(), "-y", "-loglevel", "error", *ingresso, "-c:v", "copy", "-af", filtro + ",aresample=48000",
+    _esegui([exe(), "-y", "-loglevel", "error", *ingresso, *(suono if voce else []), *mappa, "-c:v", "copy",
+             "-af", filtro + ",aresample=48000",
              "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(tmp)],
             cwd=lavoro, cosa="L'unione dei pezzi")
     tmp.replace(uscita)

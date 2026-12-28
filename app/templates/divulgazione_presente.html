@@ -4,13 +4,13 @@
 {% block contenuto %}
 <link rel="stylesheet" href="/static/divulgazione.css?v=24">
 <link rel="stylesheet" href="/static/ricava.css?v=3">
-<link rel="stylesheet" href="/static/presenza.css?v=3">
+<link rel="stylesheet" href="/static/presenza.css?v=4">
 <div class="pagina divulga presente">
   <div class="intestazione">
     <div class="titoli">
       <div class="sopratitolo">Instagram{% if pref.profilo %} · @{{ pref.profilo }}{% endif %}</div>
       <h1>Con te presente</h1>
-      <div class="sottotitolo">I contenuti in cui ci sei tu. Per un reel Postilla scrive lo script, tu ti riprendi come ti viene, e tagli, colore, sottotitoli e schemi li mette lei. Per un post o un carosello dice che foto farti e le impagina con la veste del profilo. Alla fine si rivede tutto prima di pubblicare.</div>
+      <div class="sottotitolo">I contenuti in cui ci sei tu. Per un reel Postilla scrive lo script, tu ti riprendi come ti viene, e tagli, colore, sottotitoli e schemi li mette lei. Per un reel di mani e voce dice anche che cosa disegnare, e mette il video delle mani a tempo con la voce. Per un post o un carosello dice che foto farti e le impagina con la veste del profilo. Alla fine si rivede tutto prima di pubblicare.</div>
     </div>
   </div>
   {% include "_divulga_nav.html" %}
@@ -22,6 +22,7 @@
       <div class="etichetta">1 · Che cosa</div>
       <div class="p-scelte" id="p-tipo" role="radiogroup" aria-label="Che cosa creare">
         <button type="button" role="radio" data-tipo="reel" class="acceso" aria-checked="true">{{ icon('video') }}<b>Reel</b><span>Tu che parli. Dallo script al video montato, con sottotitoli e schemi che compaiono mentre li spieghi.</span></button>
+        <button type="button" role="radio" data-tipo="mani" aria-checked="false">{{ icon('matita') }}<b>Mani e voce</b><span>Senza volto: le tue mani che disegnano lo schema sul foglio e la tua voce, registrata a parte con il microfono.</span></button>
         <button type="button" role="radio" data-tipo="singolo" aria-checked="false">{{ icon('volto') }}<b>Post singolo</b><span>Una tua foto con il titolo su un cartellino; il contenuto sta nella didascalia.</span></button>
         <button type="button" role="radio" data-tipo="carosello" aria-checked="false">{{ icon('documento') }}<b>Carosello</b><span>Le tue foto in copertina e dove servono, tra le schede disegnate.</span></button>
       </div>
@@ -64,7 +65,7 @@
     {% for x in produzioni %}
     <article class="p-voce" data-id="{{ x.id }}" style="--d-colore: var(--{{ x.colore }}); --d-tenue: var(--{{ x.colore }}-tenue)">
       <a class="p-voce-corpo" href="{{ x.link or '/divulgazione/presente/' ~ x.id }}">
-        <span class="p-voce-tipo">{{ icon('video' if x.tipo == 'reel' else 'volto') }}{{ x.tipo_nome }}</span>
+        <span class="p-voce-tipo">{{ icon('matita' if x.formato == 'mani' else 'video' if x.tipo == 'reel' else 'volto') }}{{ x.tipo_nome }}</span>
         <b>{{ x.titolo }}</b>
         <span class="muto piccolo">{{ x.cosa }}</span>
       </a>
@@ -80,5 +81,5 @@
 {% endblock %}
 {% block script %}
 <script>window.PRESENTE = {{ dati_js|tojson }};</script>
-<script src="/static/presenza.js?v=3"></script>
+<script src="/static/presenza.js?v=4"></script>
 {% endblock %}

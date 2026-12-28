@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% from "_macro.html" import icon %}
+{% set a_mano = pr.formato == 'mani' %}
 {% block titolo %}{{ pr.titolo or 'Reel' }} · Con te presente · Postilla{% endblock %}
 {% block contenuto %}
 <link rel="stylesheet" href="/static/divulgazione.css?v=24">
 <link rel="stylesheet" href="/static/ricava.css?v=3">
-<link rel="stylesheet" href="/static/presenza.css?v=3">
+<link rel="stylesheet" href="/static/presenza.css?v=4">
 <div class="pagina divulga banco ricava presente" id="p-pagina" style="--d-colore: var(--{{ pr.colore or 'lilla' }}); --d-tenue: var(--{{ pr.colore or 'lilla' }}-tenue)">
   <div class="intestazione">
     <div class="titoli">
-      <div class="sopratitolo"><a href="/divulgazione">Divulgazione</a> · <a href="/divulgazione/presente">Con te presente</a> · Reel</div>
+      <div class="sopratitolo"><a href="/divulgazione">Divulgazione</a> · <a href="/divulgazione/presente">Con te presente</a> · {{ 'Mani e voce' if a_mano else 'Reel' }}</div>
       <h1 class="k-titolo" id="p-titolo">{{ pr.titolo or 'Reel' }}</h1>
       <div class="d-etichette">
         <span class="badge p-tempo" id="p-tempo" data-tempo="{{ tempo }}"></span>
@@ -55,7 +56,7 @@
         <div class="riquadro v-partenza compatta p-claude">
           <div class="v-p-chiedi">
             <label class="d-campo v-richiesta"><span>Indicazioni per Claude <span class="muto">· facoltative</span></span>
-              <textarea id="p-richiesta" rows="2" maxlength="4000" placeholder="Per esempio: «più corto, sui trenta secondi», «apri con l'esempio della cintura», «togli lo schema e parla e basta»"></textarea></label>
+              <textarea id="p-richiesta" rows="2" maxlength="4000" placeholder="{{ 'Per esempio: «più corto, sui trenta secondi», «meno parole da scrivere», «uno schema solo, la catena»' if a_mano else 'Per esempio: «più corto, sui trenta secondi», «apri con l\'esempio della cintura», «togli lo schema e parla e basta»' }}"></textarea></label>
             <div class="d-scegli-tasti">
               <button type="button" class="btn primario" id="p-chiedi">{{ icon('scintilla') }}<span id="p-chiedi-dice">Riscrivi lo script</span></button>
               <button type="button" class="btn leggero nascosto" id="p-prima" title="Lo script che c'era prima dell'ultima riscrittura">Torna alla versione di prima</button>
@@ -65,7 +66,11 @@
           <div class="p-risposta nascosto" id="p-risposta"></div>
         </div>
 
+        {% if a_mano %}
+        <div class="v-nota p-come">Tutto il video è <b>un foglio solo che si riempie</b>. Ogni scena dice che cosa aggiungono le mani («Che cosa fanno le mani») e che cosa si sente intanto (le battute). La voce la registri a parte, con il microfono: puoi ripetere una battuta finché non ti convince, Postilla tiene l'ultima venuta bene. Le mani le riprendi dopo, con calma: il video viene accelerato quanto serve perché il disegno finisca insieme alle parole. <b>«Guida al disegno»</b>, qui sotto, mette in fila che cosa scrivere, con il modello di ogni schema.</div>
+        {% else %}
         <div class="v-nota p-come">Ogni scena è quello che si vede mentre dici le sue battute. Le battute sono le frasi da dire: mentre registri puoi ripeterne una finché non ti convince e cambiare qualche parola, Postilla tiene l'ultima venuta bene.</div>
+        {% endif %}
         <div class="v-scene" id="p-scene"></div>
         <div class="v-aggiungi">
           <select id="p-nuova-tipo" aria-label="Tipo della scena da aggiungere">{% for k, t in dati_js.tipi.items() %}<option value="{{ k }}" {{ 'selected' if k == 'volto' }}>{{ t.nome }}</option>{% endfor %}</select>
@@ -73,21 +78,27 @@
           <span class="muto piccolo" id="p-nuova-cosa"></span>
         </div>
         <div class="p-avanti">
-          <button type="button" class="btn" id="p-gobbo" title="Lo script a caratteri grandi che scorre da solo, da leggere mentre ti riprendi">{{ icon('occhio') }}Gobbo</button>
+          {% if a_mano %}<button type="button" class="btn" id="p-guida" title="Scena per scena: che cosa disegnare, il modello da copiare e quanto dura la voce">{{ icon('matita') }}Guida al disegno</button>{% endif %}
+          <button type="button" class="btn" id="p-gobbo" title="Lo script a caratteri grandi che scorre da solo, da leggere mentre {{ 'registri la voce' if a_mano else 'ti riprendi' }}">{{ icon('occhio') }}Gobbo</button>
           <button type="button" class="btn" id="p-copia-script" title="Lo script come testo semplice, da incollare dove vuoi">{{ icon('copia') }}Copia lo script</button>
           <span class="d-spazio"></span>
-          <button type="button" class="btn primario" id="p-registrato">{{ icon('video') }}Video registrato</button>
+          <button type="button" class="btn primario" id="p-registrato">{{ icon('video') }}{{ 'Voce e video registrati' if a_mano else 'Video registrato' }}</button>
         </div>
       </div>
 
       {# ------------------------------------------------------------ 2 · il girato #}
       <div class="p-vista nascosto" data-vista="girato">
         <div class="riquadro p-girato">
+          {% if a_mano %}
+          <h2>La voce e i video delle mani</h2>
+          <p class="muto v-partenza-dice">Servono due cose. <b>La voce</b>: la registrazione fatta con il microfono (wav, m4a, mp3), anche con ripetizioni e pause: Postilla ritrova le battute, tiene l'ultima venuta bene e taglia il resto. <b>Le mani</b>: uno o più video del foglio ripreso dall'alto, meglio uno per scena. Ogni video viene steso sotto le sue scene e accelerato quanto serve per finire insieme alla voce. Se invece parli mentre scrivi basta il video: Postilla prende la voce da lì.</p>
+          {% else %}
           <h2>I video che hai girato</h2>
           <p class="muto v-partenza-dice">Vanno bene uno o più video, anche con ripetizioni, pause e battute dette in un altro ordine. Postilla ascolta la voce, ritrova le battute dello script, tiene per ciascuna l'ultima venuta bene e taglia il resto.</p>
+          {% endif %}
           <div class="d-scegli-tasti">
-            <button type="button" class="btn primario nascosto" id="p-scegli">{{ icon('cartella') }}Scegli i video</button>
-            <label class="btn" id="p-carica-tasto">{{ icon('carica') }}<span id="p-carica-dice">Carica i video</span><input type="file" id="p-carica" accept="video/*,.mov,.mp4,.m4v,.mkv" multiple hidden></label>
+            <button type="button" class="btn primario nascosto" id="p-scegli">{{ icon('cartella') }}{{ 'Scegli voce e video' if a_mano else 'Scegli i video' }}</button>
+            <label class="btn" id="p-carica-tasto">{{ icon('carica') }}<span id="p-carica-dice">Carica i video</span><input type="file" id="p-carica" accept="video/*,.mov,.mp4,.m4v,.mkv{{ ',audio/*,.wav,.m4a,.mp3,.aac,.flac,.aif,.aiff,.caf' if a_mano }}" multiple hidden></label>
             <span class="muto piccolo" id="p-scegli-nota"></span>
           </div>
           <div class="avanzamento nascosto" id="p-carica-av"></div>
@@ -119,6 +130,15 @@
 
         <div class="p-pannello" data-pannello="tagli">
           <p class="muto p-dice">Per ogni battuta la ripresa scelta. Se l'hai detta più volte si può passare a un'altra; «prima» e «dopo» allargano o stringono il taglio; quello che non serve si spegne.</p>
+          {% if a_mano %}
+          <div class="p-riga-opzioni p-mani-pause nascosto" id="p-mani-pause">
+            <label class="d-campo">Quando scrivi senza parlare
+              <select id="p-pause"><option value="veloci">Il video scorre veloce</option><option value="tagliate">Si taglia</option></select></label>
+            <label class="d-campo p-fuoco" title="Quante volte più veloce del vero scorrono i tratti in cui scrivi senza parlare">Velocità <output id="p-passo-dice"></output>
+              <input type="range" id="p-passo" min="1.5" max="8" step="0.5"></label>
+          </div>
+          <div class="p-mani-fatto muto piccolo nascosto" id="p-mani-fatto"></div>
+          {% endif %}
           <div id="p-tagli"></div>
           <details class="v-testata nascosto" id="p-avanzi"><summary>Detto ma non usato</summary><div id="p-avanzi-elenco"></div></details>
         </div>
@@ -130,12 +150,13 @@
                 {% for c in colori %}<button type="button" class="d-colore" data-colore="{{ c }}" style="background:var(--{{ c }})" aria-label="{{ c }}" title="{{ c|capitalize }}"></button>{% endfor %}
               </div></div>
             <label class="spunta v-spunta"><input type="checkbox" id="p-sottotitoli"><span>Sottotitoli</span></label>
-            <label class="d-campo p-fuoco" title="Quando la pagina è dello schema il volto sta in un riquadro: qui si sceglie che parte dell'inquadratura si vede">Il viso nel riquadro
+            <label class="d-campo p-fuoco {{ 'nascosto' if a_mano }}" title="Quando la pagina è dello schema il volto sta in un riquadro: qui si sceglie che parte dell'inquadratura si vede">Il viso nel riquadro
               <input type="range" id="p-fuoco" min="0.15" max="0.85" step="0.01"></label>
-            <label class="d-campo p-fuoco" title="Dove stanno titolo, parola chiave e chiusura quando sei a tutto schermo: a sinistra in alto, sopra la testa; a destra più in basso, fin sopra i sottotitoli">Titolo e parola chiave
+            {% if a_mano %}<label class="spunta v-spunta" title="Il cartellino «» ×3» che compare in alto a destra quando il video delle mani scorre più veloce del vero"><input type="checkbox" id="p-segno-veloce"><span>Segno «veloce»</span></label>{% endif %}
+            <label class="d-campo p-fuoco" title="{{ 'Dove stanno titolo, parola chiave e chiusura sopra il foglio: a sinistra in alto; a destra più in basso, fin sopra i sottotitoli' if a_mano else 'Dove stanno titolo, parola chiave e chiusura quando sei a tutto schermo: a sinistra in alto, sopra la testa; a destra più in basso, fin sopra i sottotitoli' }}">Titolo e parola chiave
               <input type="range" id="p-alto" min="0" max="1" step="0.02"></label>
           </div>
-          <p class="muto p-dice">Le stesse scene dello script, senza le battute. Le voci di uno schema compaiono quando le nomini: con ◂ e ▸ si anticipano o si ritardano.</p>
+          <p class="muto p-dice">{{ 'Le stesse scene dello script, senza le battute. Qui contano solo i testi dei cartellini (titolo, parola chiave, chiusura): gli schemi sono quelli che hai disegnato tu.' if a_mano else 'Le stesse scene dello script, senza le battute. Le voci di uno schema compaiono quando le nomini: con ◂ e ▸ si anticipano o si ritardano.' }}</p>
           <div class="v-scene" id="p-grafiche"></div>
         </div>
 
@@ -148,6 +169,7 @@
             <label class="d-campo">Calore <input type="range" id="p-calore" min="-1" max="1" step="0.05"></label>
           </div>
           <label class="spunta v-spunta"><input type="checkbox" id="p-uniforma"><span>Pareggia la luce tra un video e l'altro</span></label>
+          {% if a_mano %}<label class="spunta v-spunta" title="Per la registrazione dello schermo dell'iPad o un foglio ripreso in orizzontale: si vede tutto, con la carta sopra e sotto, invece di riempire lo schermo tagliando i bordi"><input type="checkbox" id="p-intera"><span>Tieni l'inquadratura intera, con la carta sopra e sotto</span></label>{% endif %}
           <div class="v-blocco">
             <div class="v-riga-titolo"><span class="etichetta">Inquadratura</span><span class="muto piccolo">che parte di ogni video entra nel formato verticale</span></div>
             <div class="p-inquadrature" id="p-inquadrature"></div>
@@ -190,11 +212,51 @@
   </div>
   <div class="p-gobbo-testo" id="p-gobbo-testo"></div>
 </div>
+{% if a_mano %}
+{# la guida al disegno: scena per scena che cosa fanno le mani, con il modello degli schemi; si può stampare #}
+<div class="p-guida nascosto" id="p-guida-velo" role="dialog" aria-label="Guida al disegno">
+  <div class="p-gobbo-barra p-guida-barra">
+    <b>Guida al disegno</b>
+    <span class="d-spazio"></span>
+    <button type="button" class="btn piccolo" id="p-guida-stampa">{{ icon('documento') }}Stampa</button>
+    <button type="button" class="btn piccolo leggero" id="p-guida-chiudi">Chiudi</button>
+  </div>
+  <div class="p-guida-corpo">
+    <h2 id="p-guida-titolo"></h2>
+    <details class="p-guida-consigli" open>
+      <summary>Prima di cominciare: come si fa</summary>
+      <div class="p-guida-due">
+        <div><h3>La voce</h3><ul>
+          <li>Registrala <b>per prima</b>, leggendo dal Gobbo: così sai quanto dura ogni scena.</li>
+          <li>Un file solo va bene. Una battuta venuta male si ripete subito: vale l'ultima detta per intero.</li>
+          <li>Microfono a un palmo dalla bocca, un po' di lato; stanza con tende, tappeto o libri, niente eco.</li>
+          <li>Una pausa di un secondo tra una battuta e l'altra aiuta i tagli.</li>
+        </ul></div>
+        <div><h3>Il foglio e il pennarello</h3><ul>
+          <li><b>Un foglio A4 bianco in verticale</b>, fermato al tavolo con due pezzi di nastro: non deve muoversi.</li>
+          <li><b>Pennarello nero a punta media</b> (1-2 mm): la penna a sfera non si legge su un telefono. Un evidenziatore pastello per cerchiare e riempire richiama i caroselli.</li>
+          <li>Scrivi <b>in stampatello e grande</b>: lettere alte almeno un centimetro e mezzo, non più di tre parole per riga.</li>
+          <li>Lascia liberi <b>il quarto in alto</b> del foglio (ci va il cartellino del titolo) e <b>il quarto in basso</b> (sottotitoli e tasti di Instagram): si scrive nella metà centrale. Due segni leggeri a matita sul bordo aiutano a ricordarselo.</li>
+        </ul></div>
+        <div><h3>La ripresa</h3><ul>
+          <li>Telefono <b>in verticale, sopra il foglio, a piombo</b>: un braccio da tavolo, un treppiede con la colonna rovesciata, o una pila di libri con il telefono che sporge.</li>
+          <li>Il foglio riempie lo schermo, con un dito di margine. Blocca fuoco ed esposizione (tieni premuto sullo schermo).</li>
+          <li>Luce da una finestra <b>dal lato opposto alla mano che scrive</b>, così l'ombra della mano cade fuori dalle parole.</li>
+          <li><b>Un video per scena</b>, senza spostare niente tra uno e l'altro: avvia, due secondi fermo, disegna, togli le mani, due secondi fermo, ferma.</li>
+          <li>Non serve andare a tempo con la voce: scrivi con calma e bene. Postilla accelera il video quanto serve.</li>
+          <li>Hai sbagliato? Foglio nuovo e si rifà la scena (o tutte: dipende da quanto era avanti il disegno).</li>
+        </ul></div>
+      </div>
+    </details>
+    <div id="p-guida-scene"></div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 {% block script %}
 <script>window.PRESENTE = {{ dati_js|tojson }};</script>
 <script src="/static/carosello.js?v=15"></script>
 <script src="/static/verticale.js?v=6"></script>
-<script src="/static/parlato.js?v=1"></script>
-<script src="/static/presenza.js?v=3"></script>
+<script src="/static/parlato.js?v=2"></script>
+<script src="/static/presenza.js?v=4"></script>
 {% endblock %}
