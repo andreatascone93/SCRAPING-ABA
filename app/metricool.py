@@ -438,6 +438,8 @@ def impronta(p: dict) -> str:
         campi["foto"] = p["foto"]                # impronte dei post già mandati restano quelle
     if p.get("solo_copertina"):
         campi["solo_copertina"] = True
+    if "pillola_salva" in p:                     # la pillola «Salvala per ripassare» (27/12): conta solo se scelta
+        campi["pillola_salva"] = p["pillola_salva"]
     return hashlib.sha1(json.dumps(campi, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
 
 

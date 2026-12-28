@@ -245,7 +245,7 @@ def prepara(p: dict, grezze: list[dict]) -> tuple[list[dict], list[str]]:
         elif tipo == "chiusura":
             c = {}
             if g.get("testo") is not None and dv._pulisci(g["testo"], dv.MAX_CHIUSURA):
-                c["in_pratica"] = dv._pulisci(g["testo"], dv.MAX_CHIUSURA)
+                c["in_pratica"] = dv._testo_slide(g["testo"], dv.MAX_CHIUSURA)
             titolo = next((t for t in dv.CHIUSURE if t.lower() == str(g.get("titolo") or "").strip(" «»\"").lower()), None)
             if titolo and titolo != dv.titolo_chiusura(p):
                 c["titolo_chiusura"] = titolo

@@ -188,6 +188,7 @@
         <div class="etichetta">Impaginazione</div>
         <div class="k-impaginazioni" id="k-impaginazioni" role="radiogroup" aria-label="Impaginazione" data-nomi='{{ layout_nomi|tojson }}'></div>
         <label class="spunta k-scura"><input type="checkbox" id="k-scura" {{ 'checked' if p.chiusura_scura }}><span>Slide finale su fondo scuro</span></label>
+        <label class="spunta k-scura"><input type="checkbox" id="k-salva" {{ 'checked' if p.pillola_salva != false }}><span>«Salvala per ripassare» sulla slide finale</span></label>
       </section>
 
       <section class="k-pannello nascosto" data-pannello="didascalia">

@@ -151,11 +151,13 @@ STRUTTURA = (
     "5. Una slide verso la fine è critica: un limite preciso dello studio o una domanda etica concreta "
     "(per esempio l'assenso, la generalizzazione, chi decide il comportamento target), non una frase di rito.\n"
     "6. Slide finale: «In pratica», una conclusione operativa per chi lavora, se il post dà indicazioni operative; "
-    "«In sintesi», l'idea centrale in una o due frasi, se il post spiega un concetto o corregge un fraintendimento.\n"
+    "«In sintesi», se il post spiega un concetto o corregge un fraintendimento. È la slide da salvare per ripassare "
+    "(sotto c'è la scritta «Salvala per ripassare»): l'idea centrale in 3-5 punti brevi, uno per riga, che si capiscano "
+    "anche senza le altre slide.\n"
     "7. Didascalia: prima riga che riprende il gancio; poi 2-4 frasi che contestualizzano e dicono cosa aggiunge "
-    "il post; poi il limite principale; chiude con una domanda aperta e impersonale che inviti studenti e "
-    "professionisti al confronto nei commenti (per esempio «Nella pratica clinica, dove si rischia di applicarla "
-    "in modo meccanico?»).\n"
+    "il post; poi il limite principale; chiude con una riga che ricorda la slide finale da salvare (per esempio "
+    "«🔖 Alla slide 10 trovi la sintesi: salva il post per ripassarla.», con il numero giusto). Niente inviti a "
+    "commentare: ad Andrea non piacciono.\n"
     "8. Prima di rispondere rileggi: i titoli in fila raccontano la storia? Ci sono «tu», «voi» o imperativi? "
     "Ogni numero è nel materiale? Ogni sigla è sciolta? Correggi, poi rispondi.\n")
 
@@ -920,7 +922,7 @@ def formato_uscita(max_slide: int = 6) -> str:
         "\"sottotitolo\": al massimo 18 parole, cosa si capisce leggendo il carosello; "
         f"\"slide\": da 4 a {max_slide} oggetti {{\"titolo\": una frase informativa di al massimo 9 parole, \"testo\": 25-45 "
         "parole in 2-3 frasi complete, " + _descrizione_visivi() +
-        "\"in_pratica\": il testo della slide finale, al massimo 30 parole; "
+        "\"in_pratica\": il testo della slide finale, al massimo 50 parole (in punti brevi, uno per riga, se è «In sintesi»); "
         "\"titolo_chiusura\": il titolo della slide finale, «In pratica» se il post dà indicazioni operative (una "
         "procedura, uno studio applicato), «In sintesi» se spiega un concetto o corregge un fraintendimento: in quel "
         "caso il testo riassume l'idea centrale, senza consigli operativi; "
@@ -1016,7 +1018,7 @@ def _testo_post(dati: dict, motore) -> dict:
             hashtag.append(h)
     return {"idea": _pulisci(dati.get("idea"), 300),
             "gancio": _pulisci(dati["gancio"], MAX_GANCIO), "sottotitolo": _pulisci(dati.get("sottotitolo"), MAX_SOTTOTITOLO),
-            "slide": slide, "in_pratica": _pulisci(dati.get("in_pratica"), MAX_CHIUSURA),
+            "slide": slide, "in_pratica": _testo_slide(dati.get("in_pratica"), MAX_CHIUSURA),
             **({"titolo_chiusura": dati["titolo_chiusura"]} if dati.get("titolo_chiusura") in CHIUSURE else {}),
             **{k: dati[k] for k in ("simbolo", "simbolo_pratica") if dati.get(k) in simboli()},
             "didascalia": str(dati.get("didascalia") or "").strip()[:2000], "hashtag": hashtag[:15],
@@ -1871,10 +1873,11 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
                 p["argomento"] = _pulisci(d["argomento"], 120)
             if isinstance(d.get("uids"), list):
                 p["uids"] = [u for u in dict.fromkeys(str(x) for x in d["uids"]) if lib.articolo(u)][:MAX_DEL_GRUPPO]
-        for campo, massimo in (("gancio", MAX_GANCIO), ("sottotitolo", MAX_SOTTOTITOLO), ("in_pratica", MAX_CHIUSURA),
-                               ("idea", 300)):
+        for campo, massimo in (("gancio", MAX_GANCIO), ("sottotitolo", MAX_SOTTOTITOLO), ("idea", 300)):
             if campo in d:
                 p[campo] = _pulisci(d[campo], massimo)
+        if "in_pratica" in d:                         # con gli a capo: la sintesi da salvare è un elenco (27/12)
+            p["in_pratica"] = _testo_slide(d["in_pratica"], MAX_CHIUSURA)
         for campo in ("obiettivo", "struttura"):          # il percorso scelto per il post (strutture.py)
             if campo in d:
                 p[campo] = _pulisci(d[campo], 60)
@@ -1912,6 +1915,8 @@ def modifica(sid: str, pid: str, d: dict) -> dict:
                 p.pop("titolo_chiusura", None)
         if "chiusura_scura" in d:            # la slide «In pratica» su fondo scuro: scelta per ogni carosello
             p["chiusura_scura"] = bool(d["chiusura_scura"])
+        if "pillola_salva" in d:             # la pillola «Salvala per ripassare» sulla slide finale (c'è se non è False)
+            p["pillola_salva"] = bool(d["pillola_salva"])
         if "stato" in d:
             if d["stato"] not in STATI:
                 raise NonSiPuo("Stato non valido")
