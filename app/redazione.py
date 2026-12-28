@@ -113,6 +113,9 @@ def nuovo_post(d: dict) -> dict:
     with dv._blocco:
         b = bozze.bozze()
         p = _idea(d, se["rubrica"] if se and rub not in dv.FORMATI_SERIE else rub, argomento, d.get("colore") or _colore_libero(b))
+        import gioco
+        if isinstance(d.get("gioco"), dict) or gioco.e_gioco(p):      # il carosello-gioco: scene, risposte, soluzione
+            gioco.prepara_idea(p, d)
         if se:
             usati = dv.episodi_usati().get(se["id"], {})
             k = next((i for i, e in enumerate(se["episodi"]) if i not in usati and e.lower() == argomento.lower()), None)
@@ -264,6 +267,9 @@ def prepara_scaletta(pid: str, avanzamento=None, poi_scrivi: bool = False) -> di
     p = dv._trova(b, pid)
     if p.get("stato") != "idea":
         raise NonSiPuo("Questo post è già scritto: per cambiarlo usa «Chiedi a Claude».")
+    import gioco
+    if gioco.e_gioco(p):                 # il gioco non passa dalla scaletta: Claude scrive scene e soluzioni
+        return gioco.scrivi(pid, avanzamento)
     fonti = fonti_di(p)
     motore = dv._motore()
     if avanzamento:
@@ -383,8 +389,11 @@ def scrivo_io(pid: str, struttura: str = "") -> dict:
     schede vengono dalla scaletta, se Claude l'ha già preparata, altrimenti dallo scheletro della struttura scelta;
     senza struttura, una scheda vuota. Poi Andrea scrive a mano, o chiede a Claude scheda per scheda."""
     import bozze
+    import gioco
     import schede
     import strutture
+    if not struttura and gioco.e_gioco(dv._trova(bozze.bozze(), pid)):
+        return gioco.scrivo_io(pid)
     with dv._blocco:
         b = bozze.bozze()
         p = dv._trova(b, pid)
@@ -430,6 +439,9 @@ def scrivi_da_scaletta(pid: str, avanzamento=None, inizio: float = 0.1) -> dict:
     p = dv._trova(b, pid)
     if p.get("stato") != "idea":
         raise NonSiPuo("Questo post è già scritto.")
+    import gioco
+    if gioco.e_gioco(p):
+        return gioco.scrivi(pid, avanzamento)
     if not p.get("scaletta"):
         return prepara_scaletta(pid, avanzamento, poi_scrivi=True)
     fonti = p.get("fonti_scaletta") or []
@@ -572,6 +584,7 @@ def crea_router(pagina, lavoro, solo_mac):
         return pagina(request, "divulgazione_nuovo.html", attivo="divulgazione", scheda="nuovo", serie=elenco,
                       serie_scelta=serie, formati_serie=dv.FORMATI_SERIE, master=master.stato(), **c,
                       dati_js={"profilo": c["pref"]["profilo"], "percorsi": strutture.per_pagina(), "argomenti": bozze._argomenti(),
+                               "gioco": __import__("gioco").per_pagina(),
                                "layout_rubriche": {k: dv.LAYOUT_VECCHI.get(v["layout"], v["layout"]) for k, v in dv.RUBRICHE.items()}})
 
     @r.get("/divulgazione/impostazioni", response_class=HTMLResponse)
@@ -640,6 +653,7 @@ def crea_router(pagina, lavoro, solo_mac):
         if subito in ("scaletta", "scrivi"):
             return {"post": pid, "lavoro": lavoro(prepara_scaletta, pid, poi_scrivi=subito == "scrivi",
                                                   ia_info=info("Dossier e scaletta di un post Instagram" if subito == "scaletta"
+                                                               else "Un carosello-gioco per Instagram" if d.get("gioco")
                                                                else "Un post Instagram nuovo"))}
         return {"post": pid}
 

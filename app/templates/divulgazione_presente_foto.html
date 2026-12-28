@@ -3,7 +3,7 @@
 {% set singolo = d.tipo == 'singolo' %}
 {% block titolo %}{{ d.post.gancio or d.post.appunto or 'Post' }} · Con te presente · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=24">
+<link rel="stylesheet" href="/static/divulgazione.css?v=27">
 <link rel="stylesheet" href="/static/ricava.css?v=3">
 <link rel="stylesheet" href="/static/presenza.css?v=3">
 <div class="pagina divulga banco presente" id="f-pagina" style="--d-colore: var(--{{ d.post.colore or 'lilla' }}); --d-tenue: var(--{{ d.post.colore or 'lilla' }}-tenue)">
@@ -119,6 +119,6 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=15"></script>
+<script src="/static/carosello.js?v=16"></script>
 <script src="/static/presenza_foto.js?v=1"></script>
 {% endblock %}

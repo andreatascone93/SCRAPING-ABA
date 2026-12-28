@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}Nuovo contenuto · Divulgazione · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=24">
+<link rel="stylesheet" href="/static/divulgazione.css?v=27">
 <div class="pagina divulga nuovo">
   <div class="intestazione">
     <div class="titoli">
@@ -18,6 +18,7 @@
       <div class="nv-tipo" role="radiogroup" aria-label="Cosa crei">
         <button type="button" class="d-lay acceso" data-tipo="post">Un post</button>
         <button type="button" class="d-lay" data-tipo="serie">Una serie di post</button>
+        <button type="button" class="d-lay" data-tipo="gioco" title="Si legge una scena, si sceglie la risposta e si sfoglia per la soluzione">Un carosello-gioco</button>
       </div>
 
       <div class="nv-sezione">
@@ -44,7 +45,27 @@
         </div>
       </div>
 
-      <div class="nv-sezione">
+      <div class="nv-sezione solo-gioco nascosto">
+        <div class="nv-num">2</div>
+        <div class="nv-campi">
+          <h2>Il gioco</h2>
+          <div class="muto piccolo nv-sotto">Chi sfoglia legge una scena, sceglie una risposta nei riquadri e trova la soluzione nella slide dopo, con il riquadro giusto segnato. Parti da un gioco pronto o scrivi il tuo.</div>
+          <div class="k-obiettivi" id="g-pronti">{% for g in dati_js.gioco.predefiniti %}<button type="button" class="k-ob" data-gioco="{{ g.id }}">{{ g.nome }}</button>{% endfor %}</div>
+          <div class="b-nuova-campi">
+            <label class="d-campo">La domanda di ogni scena
+              <input type="text" id="g-domanda" maxlength="80" placeholder="Quale funzione?"></label>
+            <label class="d-campo nv-corto">Scene
+              <select id="g-scene">{% for n in range(dati_js.gioco.min, dati_js.gioco.max + 1) %}<option value="{{ n }}" {{ 'selected' if n == dati_js.gioco.scene }}>{{ n }}</option>{% endfor %}</select></label>
+          </div>
+          <label class="d-campo">Risposte tra cui scegliere, una per riga (da 2 a {{ dati_js.gioco.max_scelte }})
+            <textarea id="g-scelte" rows="4" placeholder="Attenzione&#10;Fuga&#10;Accesso a tangibili&#10;Rinforzo automatico"></textarea></label>
+          <label class="d-campo">Il filo comune delle scene <span class="muto piccolo">· facoltativo</span>
+            <textarea id="g-filo" rows="2" placeholder="Per esempio: in tutte le scene Sara si alza dalla scrivania, dice «torno subito» e va in cucina"></textarea></label>
+          <div class="muto piccolo" id="g-conto"></div>
+        </div>
+      </div>
+
+      <div class="nv-sezione non-gioco">
         <div class="nv-num">2</div>
         <div class="nv-campi">
           <h2>Il percorso <span class="muto piccolo">· facoltativo</span></h2>
@@ -96,7 +117,7 @@
           </div>
           <div class="b-nuova-campi">
             <label class="spunta"><input type="checkbox" id="n-scura"><span>Slide finale («In pratica») su fondo scuro</span></label>
-            <label class="d-campo nv-corto">Slide di contenuto
+            <label class="d-campo nv-corto non-gioco">Slide di contenuto
               <select id="n-slide"><option value="0">Le decide il percorso, o Claude</option>{% for n in range(4, 13) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></label>
           </div>
           <div class="nv-anteprime" id="nv-anteprime" aria-hidden="true"></div>
@@ -109,6 +130,11 @@
         <button type="button" class="btn" data-subito="scrivi" title="Claude prepara dossier e scaletta e scrive subito il carosello">{{ icon('scintilla') }}Fai scrivere il carosello</button>
         <button type="button" class="btn leggero" data-subito="" title="Resta nelle bozze come spunto, da riprendere quando vuoi">{{ icon('cartella') }}Tieni come spunto</button>
       </div>
+      <div class="d-scegli-tasti nv-tasti solo-gioco nascosto">
+        <button type="button" class="btn primario" data-subito="scrivi" title="Claude legge le fonti e scrive scene e soluzioni: poi le rivedi scheda per scheda">{{ icon('scintilla') }}Fai scrivere il gioco</button>
+        <button type="button" class="btn" data-subito="io" title="Vai al banco con le schede del gioco da riempire: scene e soluzioni a coppie, con i riquadri delle risposte già al loro posto">{{ icon('matita') }}Scrivo io</button>
+        <button type="button" class="btn leggero" data-subito="" title="Resta nelle bozze come spunto, da riprendere quando vuoi">{{ icon('cartella') }}Tieni come spunto</button>
+      </div>
       <div class="d-scegli-tasti nv-tasti solo-serie nascosto">
         <button type="button" class="btn primario" id="n-crea-serie">{{ icon('scintilla') }}Crea la serie nelle bozze</button>
         <span class="muto piccolo">Un'idea per episodio, con queste specifiche e fonti. Poi per ognuna prepari la scaletta dalle bozze.</span>
@@ -117,7 +143,7 @@
     </section>
 
     <aside class="nv-lato">
-      <section class="riquadro">
+      <section class="riquadro non-gioco">
         <h2>Quattro modi di partire</h2>
         <ul class="nv-passi nv-modi">
           <li><b>Scrivo io.</b> Vai al banco con le schede dello scheletro, ognuna con la nota di cosa deve dire. Scrivi tu e componi la grafica; Claude interviene solo dove glielo chiedi.</li>
@@ -126,7 +152,7 @@
           <li><b>Spunto.</b> Resta nelle bozze «in costruzione» mentre aggiungi bibliografia sull'argomento.</li>
         </ul>
       </section>
-      <section class="riquadro">
+      <section class="riquadro non-gioco">
         <h2>Come lavora Claude</h2>
         <ol class="nv-passi">
           <li><b>Dossier.</b> Legge le fonti intere e tiene solo quello che serve: definizioni, dati, passi della procedura, limiti, questioni etiche, i tuoi esempi. Ogni punto con la sua fonte.</li>
@@ -134,6 +160,16 @@
           <li><b>Carosello.</b> Scrive seguendo la scaletta e usando solo il dossier, con la tua voce (<a href="/divulgazione/impostazioni#voce">come scrivi</a>).</li>
         </ol>
         <div class="muto piccolo">Ogni passo dura un paio di minuti. Puoi cambiare pagina: ti avviso quando ha finito. Il modello si sceglie nelle <a href="/divulgazione/impostazioni">impostazioni</a>.</div>
+      </section>
+      <section class="riquadro solo-gioco nascosto">
+        <h2>Com'è fatto un gioco</h2>
+        <ol class="nv-passi">
+          <li><b>Come si gioca.</b> Il filo comune delle scene e i riquadri delle risposte.</li>
+          <li><b>Scena.</b> La situazione con gli indizi, la domanda e i riquadri tra cui scegliere.</li>
+          <li><b>Risposta.</b> Nella slide dopo: gli stessi riquadri con quello giusto segnato, e da quali indizi si capisce.</li>
+          <li><b>Che cosa insegna.</b> La regola comune e lo sguardo critico: nella pratica la risposta si ricava dai dati.</li>
+        </ol>
+        <div class="muto piccolo">Le scene le inventa Claude, di tutti i giorni e con adulti; definizioni e criteri vengono dalle fonti che scegli e dalle slide del master. Ci mette un paio di minuti. Nel banco ogni scheda ha i suoi riquadri: lì cambi le risposte, scegli quella giusta o li togli, e con «+ risposte» li aggiungi a una scheda qualsiasi.</div>
       </section>
       {% if serie %}
       <section class="riquadro">
@@ -148,7 +184,7 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=15"></script>
+<script src="/static/carosello.js?v=16"></script>
 <script src="/static/bozze.js?v=4"></script>
-<script src="/static/nuovo.js?v=2"></script>
+<script src="/static/nuovo.js?v=3"></script>
 {% endblock %}

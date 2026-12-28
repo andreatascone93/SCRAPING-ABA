@@ -1448,9 +1448,10 @@ function blocchi(c, s, { w, y, fondo, maxT, minT, interT, dopoT, pesoB = 500, ma
   const ico = ICONE.includes(s.simbolo) || ICONE.includes(s.visivo), graf = GRANDE(s.visivo);
   const t = adatta(c, s.titolo || "", { peso: 800, fam: F_TIT, max: maxT, min: minT, larg: w - (ico ? 170 : 0), alt: 300, interlinea: interT });
   const ht = Math.max(t.r.length * t.px * interT, ico ? 130 : 0);
-  const yb = y + ht + dopoT, hv = graf ? ALT_GRAFICO + 40 : 0;
+  const hs = altScelte(s);
+  const yb = y + ht + dopoT, hv = (graf ? ALT_GRAFICO + 40 : 0) + (hs ? hs + STACCO_SCELTE : 0);
   const b = adatta(c, s.testo || "", { peso: pesoB, fam: F_TXT, max: maxB, min: minB, larg: w, alt: fondo - RISERVA - yb - hv, interlinea: interB });
-  return { t, b, ico, graf, yb, hb: b.r.length * b.px * interB, ht };
+  return { t, b, ico, graf, yb, hb: b.r.length * b.px * interB, ht, hs, fondo };
 }
 function disegnaBlocchi(c, s, k, x, y, w, col, { interT, interB, coloreB = "#2b2833", fondoGrafico = "#fff", evid = null, tutte = true }) {
   if (evid) evidenzia(c, k.t, x, y, interT, evid, tutte);
@@ -1458,6 +1459,60 @@ function disegnaBlocchi(c, s, k, x, y, w, col, { interT, interB, coloreB = "#2b2
   if (k.ico) icona(c, ICONE.includes(s.simbolo) ? s.simbolo : s.visivo, x + w - 62, y + 58, 60);
   const fine = scrivi(c, k.b, x, k.yb, interB, coloreB);
   if (k.graf) visivoGrande(c, s.visivo, x, fine + 40, w, ALT_GRAFICO, col, fondoGrafico);
+  // i riquadri delle risposte stanno in fondo alla slide, sempre alla stessa altezza: sfogliando dalla scena alla
+  // soluzione non si spostano, e si vede solo accendersi quello giusto
+  if (k.hs) disegnaScelte(c, s, x, Math.max(fine + (k.graf ? ALT_GRAFICO + 40 : 0) + 24, k.fondo - RISERVA - k.hs), w, col);
+}
+
+// ---------------------------------------------------------------- carosello-gioco: i riquadri delle risposte
+// Una slide con `scelte` mostra i riquadri tra cui scegliere, con la lettera; con `giusta` (la slide della soluzione)
+// quello giusto è riempito a matita e spuntato, gli altri sbiaditi.
+const ALT_SCELTA = 104, TRA_SCELTE = 18, STACCO_SCELTE = 30;
+function scelteDi(s) { return Array.isArray(s.scelte) ? s.scelte.filter(x => String(x || "").trim()).slice(0, 6) : []; }
+function colonneScelte(v) { return v.length === 2 || v.length >= 4 || v.every(x => String(x).length <= 14) ? 2 : 1; }
+function altScelte(s) {
+  const v = scelteDi(s); if (v.length < 2) return 0;
+  const righe_ = Math.ceil(v.length / colonneScelte(v));
+  return righe_ * ALT_SCELTA + (righe_ - 1) * TRA_SCELTE;
+}
+function disegnaScelte(c, s, x, y, w, col) {
+  const v = scelteDi(s), col_ = colonneScelte(v), lw = (w - (col_ - 1) * TRA_SCELTE) / col_;
+  const giusta = Number.isInteger(s.giusta) && s.giusta >= 0 && s.giusta < v.length ? s.giusta : -1;
+  const nome = nomeColore(col[0]);
+  v.forEach((testo, i) => {
+    const cx = x + (i % col_) * (lw + TRA_SCELTE), cy = y + Math.floor(i / col_) * (ALT_SCELTA + TRA_SCELTE);
+    const si = i === giusta, spenta = giusta >= 0 && !si;
+    c.save();
+    if (spenta) c.globalAlpha = .38;
+    if (MOSSO) rettMosso(c, cx, cy, lw, ALT_SCELTA, { fondo: si ? matita(c, nome) : "#fff", bordo: si ? 7 : 5, amp: 2.5 });
+    else {
+      tracciato(c, cx, cy, lw, ALT_SCELTA, 22); c.fillStyle = si ? col[0] : "#fff"; c.fill();
+      c.lineWidth = si ? 7 : 5; c.strokeStyle = INK; c.stroke();
+    }
+    // la lettera nel cerchio, oppure la spunta sulla risposta giusta
+    const r = 27, ox = cx + 24 + r, oy = cy + ALT_SCELTA / 2;
+    if (si) icona(c, "vero", ox, oy, r + 4, true);
+    else {
+      c.beginPath(); c.arc(ox, oy, r, 0, 7); c.fillStyle = col[1] || "#fff"; c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke();
+      font(c, 800, 32, F_TIT); c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText("ABCDEF"[i], ox, oy + 2); c.textAlign = "left";
+    }
+    const lt = lw - (24 + 2 * r + 18) - 20;
+    let px = 38; font(c, si ? 800 : 700, px, F_TIT);
+    let r2 = null;
+    while (c.measureText(testo).width > lt && px > 32) { px -= 2; font(c, si ? 800 : 700, px, F_TIT); }
+    if (c.measureText(testo).width > lt && /\s/.test(testo)) {          // non entra in una riga: due righe, senza rimpicciolire ancora
+      const parole = String(testo).split(/\s+/); let a = "";
+      while (parole.length > 1 && c.measureText((a ? a + " " : "") + parole[0]).width <= lt) a = (a ? a + " " : "") + parole.shift();
+      r2 = [a || parole.shift(), parole.join(" ")];
+    }
+    c.fillStyle = INK; c.textAlign = "left"; c.textBaseline = "middle";
+    const tx = cx + 24 + 2 * r + 18;
+    if (r2) { c.fillText(r2[0], tx, oy - px * .56, lt); c.fillText(r2[1], tx, oy + px * .56, lt); }
+    else c.fillText(testo, tx, oy + 2, lt);
+    c.restore();
+  });
+  c.textBaseline = "alphabetic";
 }
 
 // ---------------------------------------------------------------- impaginazioni a mano

@@ -170,6 +170,18 @@ function sceltaVisivo(s, quale, bloccata) {
   return `<button type="button" class="k-scelta" data-m="${quale}" ${bloccata ? "disabled" : ""}>${quale === "simbolo" ? "Simbolo" : "Disegno"}: <b>${esc(nome)}</b> ▾</button>`;
 }
 
+// Carosello-gioco: i riquadri delle risposte di una scheda. Sulla scena ci sono solo i riquadri; sulla soluzione
+// (la slide dopo) si sceglie quello giusto, che esce segnato.
+const opzioniGiusta = s => `<option value="">Nessuna: è la scena, la soluzione sta nella slide dopo</option>`
+  + (s.scelte || []).map((x, i) => `<option value="${i}" ${s.giusta === i ? "selected" : ""}>${"ABCDEF"[i]} · ${esc(x)}</option>`).join("");
+function risposte(s, b) {
+  if (!Array.isArray(s.scelte)) return "";
+  return `<div class="k-risposte"><div class="k-risposte-riga">
+      <label>Risposte tra cui scegliere, una per riga<textarea data-s="scelte" rows="${Math.max(2, s.scelte.length)}" ${b ? "readonly" : ""}>${esc(s.scelte.join("\n"))}</textarea></label>
+      <label>Risposta giusta<select data-s="giusta" ${b ? "disabled" : ""}>${opzioniGiusta(s)}</select></label>
+    </div><div><button type="button" class="k-scelta" data-m="via-risposte" ${b ? "disabled" : ""}>× Togli i riquadri da questa scheda</button></div></div>`;
+}
+
 function campiVoce(v) {
   if (v.tipo === "copertina") return `
     <div class="k-tipo">Copertina</div>
@@ -188,9 +200,11 @@ function campiVoce(v) {
     <label class="k-nota ${s.nota ? "" : "nascosto"}"><span>Cosa deve dire</span><textarea data-s="nota" rows="1" placeholder="La riga della scaletta: cosa deve dire questa scheda" ${b ? "readonly" : ""}>${esc(s.nota || "")}</textarea></label>
     <textarea class="k-in-titolo" rows="1" data-s="titolo" placeholder="Titolo: una frase che dice il punto" ${b ? "readonly" : ""}>${esc(s.titolo || "")}</textarea>
     <textarea data-s="testo" rows="5" placeholder="Il testo della scheda. Per un elenco: una voce per riga che comincia con ✓ ✗ → ? ! oppure :nome:" ${b ? "readonly" : ""}>${esc(s.testo || "")}</textarea>
+    ${risposte(s, b)}
     <div class="k-avviso nascosto">Il testo non entra nella slide e viene troncato. <button type="button" data-m="dividi">Dividi la scheda</button> <button type="button" data-m="claude-rapido" data-su="Accorcia il testo perché entri nella slide, senza perdere il punto.">✦ Falla accorciare</button></div>
     <div class="k-sotto-testo"><span class="k-parole muto piccolo"></span>${sceltaVisivo(s, "simbolo", b)}${sceltaVisivo(s, "visivo", b)}
-      <button type="button" class="k-scelta ${s.nota ? "nascosto" : ""}" data-m="nota" ${b ? "disabled" : ""}>+ nota</button></div>
+      <button type="button" class="k-scelta ${s.nota ? "nascosto" : ""}" data-m="nota" ${b ? "disabled" : ""}>+ nota</button>
+      <button type="button" class="k-scelta ${Array.isArray(s.scelte) ? "nascosto" : ""}" data-m="risposte" ${b ? "disabled" : ""} title="Carosello-gioco: i riquadri delle risposte tra cui scegliere, in fondo alla slide">+ risposte</button></div>
     <div class="k-attrezzi">
       <button type="button" class="k-claude" data-m="claude" ${b ? "disabled" : ""}>✦ Chiedi a Claude</button>
       <button type="button" data-m="dividi" ${b ? "disabled" : ""} title="Taglia la scheda in due nel punto in cui è il cursore (o a metà)">Dividi</button>
@@ -356,6 +370,15 @@ if (voci) {
     }
     if (!t.dataset.s) return;
     const id = t.closest(".k-voce").dataset.chiave, s = scheda(id); if (!s) return;
+    if (t.dataset.s === "scelte" || t.dataset.s === "giusta") {      // i riquadri del carosello-gioco
+      if (t.dataset.s === "scelte") {
+        s.scelte = t.value.split(/\n/).map(x => x.trim().slice(0, 34)).filter(Boolean).slice(0, 6);
+        if (!(s.giusta < s.scelte.length)) delete s.giusta;
+        const sel = t.closest(".k-risposte").querySelector("[data-s=giusta]"); if (sel) sel.innerHTML = opzioniGiusta(s);
+      } else if (t.value === "") delete s.giusta; else s.giusta = +t.value;
+      cambia("slide", p.slide);
+      return ridisegnaPresto(id);
+    }
     if (t.value) s[t.dataset.s] = t.value; else if (t.dataset.s === "nota") delete s.nota; else s[t.dataset.s] = "";
     cambia("slide", p.slide);
     ridisegnaPresto(id);
@@ -391,6 +414,11 @@ if (voci) {
     }
     ricorda();
     if (m === "blocca") { if (s[k].bloccata) delete s[k].bloccata; else s[k].bloccata = true; }
+    else if (m === "risposte") {             // riprende i riquadri della scheda più vicina che li ha già
+      const vicina = [...s.slice(0, k).reverse(), ...s.slice(k + 1)].find(x => Array.isArray(x.scelte) && x.scelte.length > 1);
+      s[k].scelte = vicina ? [...vicina.scelte] : ["Prima risposta", "Seconda risposta"];
+    }
+    else if (m === "via-risposte") { delete s[k].scelte; delete s[k].giusta; }
     else if (m === "su") [s[k - 1], s[k]] = [s[k], s[k - 1]];
     else if (m === "giu") [s[k + 1], s[k]] = [s[k], s[k + 1]];
     else if (m === "duplica") { const c = { ...s[k], id: nuovoId() }; delete c.bloccata; s.splice(k + 1, 0, c); }

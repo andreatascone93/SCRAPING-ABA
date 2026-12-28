@@ -383,6 +383,33 @@ def _slide_pulita(x: dict) -> dict:
         out["simbolo"] = x["simbolo"]
     if x.get("bloccata"):              # «Blocca» nel banco del post: Claude non la tocca
         out["bloccata"] = True
+    out.update(scelte_pulite(x))
+    return out
+
+
+MAX_SCELTE = 6
+MAX_SCELTA = 34
+
+
+def scelte_pulite(x: dict) -> dict:
+    """Le risposte tra cui scegliere su una slide di un carosello-gioco (gioco.py): `scelte` è l'elenco, `giusta` la
+    posizione di quella giusta, che c'è solo sulla slide della soluzione."""
+    voci = x.get("scelte")
+    if isinstance(voci, str):
+        voci = voci.splitlines()
+    voci = [v for v in (_pulisci(v, MAX_SCELTA) for v in voci or [] if isinstance(v, (str, int, float))) if v][:MAX_SCELTE]
+    if len(voci) < 2:
+        return {}
+    out = {"scelte": voci}
+    g = x.get("giusta")
+    if isinstance(g, str) and not g.strip().isdigit():       # scritta per nome: «Fuga»
+        g = next((i for i, v in enumerate(voci) if v.lower() == g.strip().lower()), None)
+    try:
+        g = int(g)
+    except (TypeError, ValueError):
+        g = None
+    if g is not None and 0 <= g < len(voci) and not isinstance(x.get("giusta"), bool):
+        out["giusta"] = g
     return out
 
 

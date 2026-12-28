@@ -353,7 +353,7 @@ details.d-piano-legenda li { margin: 3px 0; }
 .nv-passi { padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .nv-serie { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .nv-serie .btn { margin-left: 4px; }
-.nascosto.solo-post, .nascosto.solo-serie { display: none !important; }
+.nascosto.solo-post, .nascosto.solo-serie, .nascosto.solo-gioco, .nascosto.non-gioco { display: none !important; }
 
 .st-blocco { margin-bottom: 22px; }
 .st-blocco h2 { font-size: 20px; margin-bottom: 6px; }
@@ -621,3 +621,10 @@ details.d-piano-legenda li { margin: 3px 0; }
 .mc-dialogo .spunta { font-size: 14px; }
 .mc-quando input[type=date] { width: 100%; padding: 10px 12px; border: var(--spesso) solid var(--inchiostro); border-radius: 11px;
   background: #fff; color: var(--inchiostro); box-shadow: var(--ombra-piccola); font: inherit; }
+
+/* Carosello-gioco: i riquadri delle risposte di una scheda, nel banco del post */
+.k-risposte { border: 2px dashed var(--inchiostro, #17151c); border-radius: 12px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 8px; }
+.k-risposte .k-risposte-riga { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+.k-risposte textarea { flex: 1 1 220px; min-height: 0; }
+.k-risposte label { display: grid; gap: 4px; font-size: .82rem; font-weight: 700; flex: 1 1 200px; }
+.k-risposte select { width: 100%; }

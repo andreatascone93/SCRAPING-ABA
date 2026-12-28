@@ -646,6 +646,22 @@ class Simulato:
                                 "descrizione": "Descrizione di prova.", "parole_chiave": ["ABA", "prova"]})
                     + "\n---TESTO---\n# Titolo da togliere\n\nApertura di prova." + cita + "\n\n" + sezioni
                     + "\n\n## Un esempio dalla pratica\n\nCaso composto.\n\nQuale criterio è più difendibile?")
+        if "FORMATO_JSON_DIVULGA_GIOCO" in prompt:
+            import re
+            m = re.search(r"non si cambiano\): (.+)", prompt)
+            scelte = [x.strip() for x in m.group(1).split(";")] if m else ["Sì", "No"]
+            n = int((re.search(r"\nScene: (\d+)", prompt) or [0, 3])[1])
+            return json.dumps({
+                "usati": [1], "idea": "La forma non dice la risposta: la dicono gli indizi.",
+                "gancio": "«Torno subito»", "sottotitolo": "Scene di prova, da indovinare prima di sfogliare.",
+                "come_si_gioca": "In ogni scena Sara fa la stessa cosa. Per ogni scena si sceglie una risposta, poi si sfoglia.",
+                "scene": [{"quando": f"giorno {i + 1}", "testo": f"Scena simulata numero {i + 1}, con i suoi indizi.",
+                           "giusta": scelte[i % len(scelte)], "perche": f"Gli indizi della scena {i + 1} portano a questa risposta [1]."}
+                          for i in range(n)],
+                "dopo": [{"titolo": "La forma non dice la risposta", "testo": "La dicono antecedenti e conseguenze."},
+                         {"titolo": "Nella pratica non si indovina", "testo": "La risposta si ricava dai dati raccolti."}],
+                "in_pratica": "Si guardano gli antecedenti.\nSi guardano le conseguenze.",
+                "didascalia": "Un gioco di prova.", "hashtag": ["analisidelcomportamento", "ABA"]}, ensure_ascii=False)
         if "FORMATO_JSON_DIVULGA_SCALETTA" in prompt:
             import re
             numeri = [int(x) for x in re.findall(r"^N: (\d+)", prompt, re.MULTILINE)] or [1]

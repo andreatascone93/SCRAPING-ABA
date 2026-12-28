@@ -9,14 +9,46 @@ let tipo = "post", layout = "", colore = "";
 form.querySelectorAll("[data-tipo]").forEach(b => b.addEventListener("click", () => {
   tipo = b.dataset.tipo;
   form.querySelectorAll("[data-tipo]").forEach(x => x.classList.toggle("acceso", x === b));
-  form.querySelectorAll(".solo-post").forEach(x => x.classList.toggle("nascosto", tipo !== "post"));
-  form.querySelectorAll(".solo-serie").forEach(x => x.classList.toggle("nascosto", tipo !== "serie"));
+  // il carosello-gioco è un post: cambiano il passo 2 (il gioco al posto del percorso) e i tasti in fondo
+  document.querySelectorAll(".nuovo .solo-post").forEach(x => x.classList.toggle("nascosto", tipo === "serie" || (tipo === "gioco" && x.classList.contains("nv-tasti"))));
+  document.querySelectorAll(".nuovo .solo-serie").forEach(x => x.classList.toggle("nascosto", tipo !== "serie"));
+  document.querySelectorAll(".nuovo .solo-gioco").forEach(x => x.classList.toggle("nascosto", tipo !== "gioco"));
+  document.querySelectorAll(".nuovo .non-gioco").forEach(x => x.classList.toggle("nascosto", tipo === "gioco"));
   // una serie si fa solo nei formati a tema
   document.querySelectorAll("#n-rubrica option").forEach(o => { o.disabled = tipo === "serie" && !o.dataset.serie; });
   const sel = $("n-rubrica");
   if (sel.selectedOptions[0].disabled) sel.value = [...sel.options].find(o => !o.disabled).value;
+  if (tipo === "gioco") {
+    if (!giocoToccato && sel.querySelector('[value="glossario"]')) sel.value = "glossario";
+    if (!$("g-scelte").value.trim()) pronto(G.predefiniti[0].id);
+  }
   descrivi(); anteprime();
 }));
+
+// il carosello-gioco: la domanda, le risposte tra cui scegliere, quante scene
+const G = (window.DIVULGA || {}).gioco || { predefiniti: [] };
+let giocoToccato = false, giocoPronto = "";
+const righeScelte = () => $("g-scelte").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
+function pronto(id) {
+  const g = G.predefiniti.find(x => x.id === id); if (!g) return;
+  giocoPronto = id;
+  $("g-domanda").value = g.domanda; $("g-scelte").value = g.scelte.join("\n");
+  if (!$("g-filo").value.trim() || G.predefiniti.some(x => x.filo === $("g-filo").value)) $("g-filo").value = g.filo;
+  contoGioco(); anteprime();
+}
+function contoGioco() {
+  const n = +$("g-scene").value, sc = righeScelte();
+  document.querySelectorAll("#g-pronti [data-gioco]").forEach(b => b.classList.toggle("acceso", b.dataset.gioco === giocoPronto));
+  $("g-conto").textContent = sc.length < 2 ? "Servono almeno due risposte."
+    : sc.length > G.max_scelte ? `Al massimo ${G.max_scelte} risposte: le altre non entrano nella slide.`
+    : `${1 + 2 * n + 2} schede: come si gioca, ${n} scene con la soluzione nella slide dopo, la regola comune e lo sguardo critico. Con copertina, sintesi e fonti sono ${1 + 2 * n + 2 + 3} immagini.`;
+}
+if ($("g-pronti")) {
+  $("g-pronti").addEventListener("click", e => { const b = e.target.closest("[data-gioco]"); if (b) pronto(b.dataset.gioco); });
+  ["g-domanda", "g-scelte"].forEach(id => $(id).addEventListener("input", () => { giocoPronto = ""; contoGioco(); clearTimeout(anteprime.t); anteprime.t = setTimeout(anteprime, 400); }));
+  $("g-scene").addEventListener("change", contoGioco);
+  $("n-rubrica").addEventListener("change", () => { giocoToccato = true; });
+}
 
 const descrivi = () => { const o = $("n-rubrica").selectedOptions[0]; $("n-rubrica-desc").textContent = o ? o.title : ""; };
 $("n-rubrica").addEventListener("change", () => { descrivi(); anteprime(); });
@@ -47,7 +79,10 @@ function anteprime() {
     rubrica_nome: rub.selectedOptions[0].textContent, numero: 1, chiusura_scura: $("n-scura").checked,
     gancio: $("n-argomento").value.trim() || $("n-nome").value.trim() || "Il titolo della copertina",
     sottotitolo: "Così appare il sottotitolo, sotto il gancio.",
-    slide: [{ titolo: "Un titolo che dice il punto della slide", testo: "Il testo spiega e motiva il titolo in due o tre frasi complete, con il dettaglio che serve.", visivo: "aumento" }],
+    slide: tipo === "gioco"
+      ? [{ titolo: "Scena 1: lunedì, 9:40", testo: "La scena in tre o quattro frasi, con gli indizi in ciò che viene prima e in ciò che viene dopo.\n? Domanda: " + ($("g-domanda").value.trim() || "quale funzione?").replace(/^./, x => x.toLowerCase()), scelte: righeScelte().slice(0, G.max_scelte) },
+         { titolo: "Risposta: " + (righeScelte()[0] || "…").replace(/^.(?![A-Z])/, x => x.toLowerCase()), testo: "Da quali indizi della scena si ricava la risposta, con il termine tecnico giusto.", scelte: righeScelte().slice(0, G.max_scelte), giusta: 0 }]
+      : [{ titolo: "Un titolo che dice il punto della slide", testo: "Il testo spiega e motiva il titolo in due o tre frasi complete, con il dettaglio che serve.", visivo: "aumento" }],
     in_pratica: "La conclusione operativa, in una o due frasi.",
     articolo: { titolo: "", autori: [], anno: 2020, rivista: "Rivista" }, articoli: [], tipo: "",
   };
@@ -120,12 +155,15 @@ function scelte() {
     usa_note: $("n-note").checked, n_slide: +$("n-slide").value, serie: $("n-serie") ? $("n-serie").value : "",
     grafica: { ...(layout ? { layout } : {}), ...(colore ? { colore } : {}), chiusura_scura: $("n-scura").checked },
     ...(colore ? { colore } : {}),
-    obiettivo, struttura, segue,
+    ...(tipo === "gioco" ? { gioco: { domanda: $("g-domanda").value, scelte: righeScelte(), scene: +$("g-scene").value, filo: $("g-filo").value }, n_slide: 0 }
+      : { obiettivo, struttura }),
+    segue,
   };
 }
 
 form.querySelectorAll("[data-subito]").forEach(b => b.addEventListener("click", async () => {
   const tasti = form.querySelectorAll(".nv-tasti button");
+  if (tipo === "gioco" && righeScelte().length < 2) return toast("Scrivi almeno due risposte tra cui scegliere, una per riga.", 5000);
   tasti.forEach(x => { x.disabled = true; });
   try {
     const r = await api("/api/redazione/post", { ...scelte(), subito: b.dataset.subito });

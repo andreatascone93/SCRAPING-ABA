@@ -2,7 +2,7 @@
 {% from "_macro.html" import icon %}
 {% block titolo %}Reel e storie · {{ p.gancio or 'Post' }} · Postilla{% endblock %}
 {% block contenuto %}
-<link rel="stylesheet" href="/static/divulgazione.css?v=26">
+<link rel="stylesheet" href="/static/divulgazione.css?v=27">
 <link rel="stylesheet" href="/static/ricava.css?v=3">
 <div class="pagina divulga banco ricava" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
   <div class="intestazione">
@@ -154,7 +154,7 @@
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=15"></script>
+<script src="/static/carosello.js?v=16"></script>
 <script src="/static/verticale.js?v=6"></script>
 <script src="/static/suoni.js?v=2"></script>
 <script src="/static/ricava.js?v=8"></script>
