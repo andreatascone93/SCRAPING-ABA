@@ -26,7 +26,7 @@ import unicodedata
 from pathlib import Path
 
 W, H, FPS = 1080, 1920, 30
-VERSIONE = 1                                   # cambia quando cambia il disegno: i video già fatti si rifanno
+VERSIONE = 2                                   # cambia quando cambia il disegno: i video già fatti si rifanno
 INCHIOSTRO, CORALLO = (28, 26, 34), (226, 88, 70)
 X0, X1 = 130, 950                              # i margini di quello che si scrive
 Y0, Y1 = 360, 1215                             # dall'alto del foglio a sopra i sottotitoli
@@ -431,43 +431,80 @@ def _tavolo():
     return tavolo, foglio, luce
 
 
-_OX, _OY = 60, 150                             # dove sta la punta del pennarello dentro il disegno della mano
+_OX, _OY = 60, 140                             # dove sta la punta della matita dentro il disegno della mano
+_LATO = 1500                                   # il disegno della mano è un quadrato così, e il braccio esce in basso a destra
+_CARTA, _TRATTO = (252, 250, 244, 255), (34, 32, 40, 255)
+# La mano destra chiusa sulla matita, vista da sopra (il dorso, non le dita): ricalcata a sole linee da un video di
+# Andrea. I punti sono quelli di un fermo immagine, con la punta della matita in `_MATITA[0]`.
+_SAGOMA = [(600, 720), (604, 676), (584, 640), (572, 598), (544, 566), (528, 522), (494, 496), (474, 456), (436, 438),
+           (410, 406), (366, 398), (318, 412), (270, 400), (224, 406), (182, 432), (142, 476), (120, 520), (124, 548),
+           (112, 584), (100, 640), (106, 702), (140, 748), (200, 792), (270, 842), (330, 882), (385, 905)]
+_PIEGHE = [[(150, 540), (186, 504), (236, 480), (296, 470), (352, 482), (396, 520)],     # l'indice, da sotto
+           [(148, 596), (200, 626), (250, 690), (286, 772)],                             # il pollice
+           [(214, 572), (262, 552), (312, 566), (330, 606)],                             # il medio, piegato sotto
+           [(452, 478), (438, 500)], [(510, 534), (494, 554)], [(556, 606), (540, 622)]]  # tra una nocca e l'altra
+_POLSINO = [(600, 720), (522, 790), (442, 858), (385, 905)]
+_BRACCIO = (1500, 1383)                         # da che parte va il braccio (esce in basso a destra)
+_MATITA = ((120, 575), (270, 452))             # la punta e il fondo, in scorcio
+
+
+def _curva(punti, n=10):
+    """Una linea morbida che passa per i punti (Catmull-Rom)."""
+    pp = [punti[0]] + list(punti) + [punti[-1]]
+    out = []
+    for i in range(1, len(pp) - 2):
+        p0, p1, p2, p3 = pp[i - 1], pp[i], pp[i + 1], pp[i + 2]
+        for k in range(n):
+            t = k / n
+            out.append(tuple(.5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t
+                                   + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t ** 3) for j in (0, 1)))
+    return out + [pp[-2]]
 
 
 def _mano(colore):
-    """La mano destra con il pennarello, vista dall'alto, e la sua ombra."""
+    """La mano a sole linee, con la sua ombra leggera. `colore` è quello della punta della matita."""
     from PIL import Image, ImageDraw, ImageFilter
-    k = 2
-    im = Image.new("RGBA", (1300 * k, 1300 * k), (0, 0, 0, 0))
+    k, scala = 3, .66
+    im = Image.new("RGBA", (_LATO * k, _LATO * k), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    P = lambda x, y: ((_OX + x) * k, (_OY + y) * k)  # noqa: E731
-    pelle, bordo, scura = (232, 186, 152, 255), (176, 128, 100, 255), (214, 166, 134, 255)
+    P = lambda q: ((_OX + (q[0] - _MATITA[0][0]) * scala) * k, (_OY + (q[1] - _MATITA[0][1]) * scala) * k)  # noqa: E731
+    spesso = int(4.5 * k)
 
-    def tubo(a, b, w, col, orlo=None):
-        for c, ww in (((orlo, w + 7),) if orlo else ()) + ((col, w),):
-            d.line([P(*a), P(*b)], fill=c, width=ww * k)
-            for q in (a, b):
-                x, y = P(*q)
-                d.ellipse([x - ww * k / 2, y - ww * k / 2, x + ww * k / 2, y + ww * k / 2], fill=c)
+    def linea(punti, w=spesso, col=_TRATTO):
+        pp = [P(q) for q in punti]
+        d.line(pp, fill=col, width=w, joint="curve")
+        for x, y in (pp[0], pp[-1]):
+            d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=col)
 
-    tubo((455, 430), (1150, 1240), 196, (58, 72, 98, 255), (40, 50, 70, 255))          # la manica
-    tubo((300, 250), (440, 410), 150, pelle, bordo)                                     # il polso
-    tubo((440, 412), (470, 448), 204, (72, 88, 116, 255), (40, 50, 70, 255))            # il polsino
-    tubo((215, 150), (265, 205), 205, pelle, bordo)                                     # il dorso
-    tubo((250, 215), (150, 150), 46, scura, bordo)                                      # mignolo e anulare, sotto
-    tubo((225, 170), (118, 88), 48, pelle, bordo)
-    tubo((205, 120), (86, 34), 46, pelle, bordo)                                        # il medio
-    tubo((34, -8), (262, -72), 30, (46, 46, 54, 255), (24, 24, 30, 255))                # il pennarello
-    tubo((214, -58), (262, -72), 31, colore + (255,), (24, 24, 30, 255))
-    d.polygon([P(0, 0), P(30, -20), P(38, 6)], fill=(60, 60, 68, 255))
-    d.polygon([P(0, 0), P(10, -7), P(13, 2)], fill=colore + (255,))
-    tubo((150, 118), (62, 30), 46, pelle, bordo)                                        # il pollice
-    tubo((185, 52), (60, -6), 44, pelle, bordo)                                         # l'indice, sopra il pennarello
-    d.line([P(128, 30), P(140, 20)], fill=bordo, width=3 * k)
-    d.ellipse([*P(48, -18), *P(72, 0)], fill=(244, 214, 196, 255))                      # l'unghia
-    im = im.resize((1300, 1300), Image.LANCZOS)
+    polsino = _curva(_POLSINO)
+    su, giu = [_POLSINO[0], (_POLSINO[0][0] + _BRACCIO[0], _POLSINO[0][1] + _BRACCIO[1])], [_POLSINO[-1], (_POLSINO[-1][0] + _BRACCIO[0], _POLSINO[-1][1] + _BRACCIO[1])]
+    d.polygon([P(q) for q in su + giu[::-1] + polsino[::-1]], fill=_CARTA)              # la manica
+    linea(su), linea(giu)
+    linea([(q[0] + 52, q[1] + 48) for q in polsino], int(3.5 * k))                      # il bordo del polsino
+    sagoma = _curva(_SAGOMA)
+    d.polygon([P(q) for q in sagoma + polsino[::-1]], fill=_CARTA)                      # la mano
+    linea(sagoma), linea(polsino)
+    for piega in _PIEGHE:
+        linea(_curva(piega) if len(piega) > 2 else piega, int(3.5 * k))
+    # la matita, in scorcio, sopra tutto: la punta sul foglio, il fondo verso chi guarda
+    (ax, ay), (bx, by) = _MATITA
+    lung = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / lung, (by - ay) / lung
+    nx, ny, m = -uy, ux, 17
+    Q = lambda t, lato: (ax + ux * t + nx * lato, ay + uy * t + ny * lato)  # noqa: E731
+    d.polygon([P(q) for q in (Q(44, -m), Q(lung, -m), Q(lung, m), Q(44, m))], fill=_CARTA)
+    d.polygon([P(q) for q in (Q(0, 0), Q(44, -m), Q(44, m))], fill=_CARTA)
+    d.polygon([P(q) for q in (Q(0, 0), Q(16, -m * .36), Q(16, m * .36))], fill=colore + (255,))
+    fino = int(3.5 * k)
+    linea([Q(0, 0), Q(44, -m), Q(lung, -m)], fino), linea([Q(0, 0), Q(44, m), Q(lung, m)], fino)
+    linea([Q(44, -m), Q(52, 0), Q(44, m)], int(2.5 * k)), linea([Q(52, 0), Q(lung - 26, 0)], int(2.5 * k))
+    linea([Q(lung - 26, -m), Q(lung - 26, m)], int(2.5 * k))
+    cx, cy = P(Q(lung, 0))
+    d.ellipse([cx - m * scala * k, cy - m * scala * k, cx + m * scala * k, cy + m * scala * k], fill=colore + (255,), outline=_TRATTO, width=fino)
+    im = im.resize((_LATO, _LATO), Image.LANCZOS)
     ombra = Image.new("RGBA", im.size, (38, 30, 26, 0))
-    ombra.putalpha(im.getchannel("A").resize((325, 325)).filter(ImageFilter.GaussianBlur(5)).resize((1300, 1300)).point(lambda v: int(v * .34)))
+    q = _LATO // 4
+    ombra.putalpha(im.getchannel("A").resize((q, q)).filter(ImageFilter.GaussianBlur(6)).resize((_LATO, _LATO)).point(lambda v: int(v * .16)))
     return im, ombra
 
 
@@ -525,7 +562,7 @@ def rendi(el: list[dict], fotogrammi: int, uscita: Path, comando: list[str], ava
     for e in el:
         cambi.setdefault(e["foglio"], e.get("arriva", e["t0"] - CAMBIO - .25))
     arrivi = sorted((max(0.0, t), f) for f, t in cambi.items() if f > 0)
-    fatto, primo, foglio_ora, vecchia, colore = {}, 0, 0, None, INCHIOSTRO
+    fatto, primo, foglio_ora, vecchia, colore, dove = {}, 0, 0, None, INCHIOSTRO, None
     tmp = uscita.with_name("tmp-" + uscita.name)
     proc = subprocess.Popen([*comando, tmp.name], cwd=str(uscita.parent), stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
@@ -575,11 +612,13 @@ def rendi(el: list[dict], fotogrammi: int, uscita: Path, comando: list[str], ava
                     fr.paste(vuota.crop((0, 0, W - nx, H)), (nx, 0), sagoma.crop((0, 0, W - nx, H)))
             else:
                 vecchia, fr = None, pagina.copy()
-            x = int(punta[0] + 1.5 * math.sin(t * 5.1)) - _OX
-            y = int(punta[1] + 1.5 * math.sin(t * 4.3)) - _OY
+            # la mano segue la punta con dolcezza: scivola lungo la riga, non trema su ogni lettera
+            dove = punta if dove is None or FUORI in (punta, dove) else (dove[0] + (punta[0] - dove[0]) * .42, dove[1] + (punta[1] - dove[1]) * .42)
+            x = int(dove[0] + 1.5 * math.sin(t * 5.1)) - _OX
+            y = int(dove[1] + 1.5 * math.sin(t * 4.3)) - _OY
             if x < W and y < H:
                 im, ombra = mani[colore]
-                fr.paste(ombra, (x + 30, y + 34), ombra)
+                fr.paste(ombra, (x + 22, y + 26), ombra)
                 fr.paste(im, (x, y), im)
             proc.stdin.write(fr.tobytes())
             if avanzamento and f % 15 == 0:
