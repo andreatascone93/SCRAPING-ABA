@@ -171,6 +171,8 @@ VIGNETTE: dict[str, str] = {
                   "ha tutte le tacche; nel fumetto «Qui prende!»",
     "da_gennaio": "il 31 dicembre (lo dice il calendario al muro) un adulto in pigiama sul divano, con una fetta di panettone "
                   "in mano; per terra la borsa della palestra, con la ragnatela tra i manici",
+    "torno_subito": "un'adulta si alza dalla scrivania e indica la porta socchiusa della cucina; sul portatile aperto una mail "
+                    "nuova, accanto la tazza fumante; nel fumetto «Torno subito!»",
 }
 
 

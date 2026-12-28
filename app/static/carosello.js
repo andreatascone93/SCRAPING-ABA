@@ -298,8 +298,9 @@ function copertina(c, p, col, tot) {
 // Un disegno ironico sotto il titolo (campo «disegno» del post), a matita come il resto: contorno a inchiostro,
 // riempimenti a tratteggio pastello. Ogni vignetta è disegnata in un riquadro ideale (900×480, salvo QUADRO_VIGNETTA) e poi adattata.
 const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle_sguardo: bolleSguardo, ordine_pizza: ordinePizza,
-  qui_prende: quiPrende, da_gennaio: daGennaio };
-const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], qui_prende: [900, 440], da_gennaio: [900, 446] };          // chi ha bisogno di un riquadro diverso da 900×480
+  qui_prende: quiPrende, da_gennaio: daGennaio, torno_subito: tornoSubito };
+const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], qui_prende: [900, 440], da_gennaio: [900, 446],
+  torno_subito: [900, 446] };          // chi ha bisogno di un riquadro diverso da 900×480
 function vignetta(c, tipo, x, y, w, h, p) {
   if (!VIGNETTE[tipo] || h < 200) return;
   const [qw, qh] = QUADRO_VIGNETTA[tipo] || [900, 480], k = Math.min(w / qw, h / qh);
@@ -845,6 +846,57 @@ function daGennaio(c) {
   sagoma(c, () => tracciatoIn(c, 684, 378, 136, 38, 8), carta, 4.5);
   font(c, 800, 23, F_TIT); c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
   c.fillText("PALESTRA", 752, 398); c.textAlign = "left"; c.textBaseline = "alphabetic";
+}
+
+// «Torno subito»: un'adulta si alza dalla scrivania, il portatile aperto con una mail nuova, la tazza accanto, e indica la
+// porta socchiusa della cucina. È la copertina del primo carosello-gioco sulle funzioni: lo stesso gesto, tre funzioni
+// possibili, e la scena le lascia aperte tutte (la mail, la porta, la tazza). La figura è quella di quiPrende
+// (vgPersona, da adulto), coperta dalla scrivania dalla vita in giù. Riquadro 900×446.
+function tornoSubito(c) {
+  const carta = "#fffdf8", TERRA = 432, PIANO = 300, X = 452, Y = 168, K = .5;
+  linea(c, [[30, TERRA], [870, TERRA]], 6);
+  // la porta della cucina, socchiusa: il vano in ombra, l'anta aperta verso dentro, il cartello
+  sagoma(c, () => c.rect(700, 92, 150, TERRA - 92), matita(c, "lilla"), 0);
+  sagoma(c, () => { c.moveTo(700, 92); c.lineTo(796, 112); c.lineTo(796, TERRA - 10); c.lineTo(700, TERRA); c.closePath(); }, carta, 6);
+  sagoma(c, () => c.arc(782, 272, 7, 0, 7), INK, 0);
+  sagoma(c, () => c.rect(700, 92, 150, TERRA - 92), null, 7);
+  trattini(c, [[688, 84, 862, 84]], 7);
+  c.save(); c.translate(748, 176); c.rotate(.06);
+  sagoma(c, () => tracciatoIn(c, -40, -22, 80, 44, 8), matita(c, "limone"), 4.5);
+  font(c, 800, 17, F_TIT); c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText("CUCINA", 0, 1); c.textAlign = "left"; c.textBaseline = "alphabetic";
+  c.restore();
+  // chi si alza: una mano indica la porta
+  const chi = vgPersona(c, { x: X, y: Y, k: K, maglia: "corallo", e: { guarda: [10, -4], ciglia: 42, ride: true, capelli: false },
+    mani: [null, { x: 636, y: 150, g: 62, h: 104 }] }, PIANO + 20);
+  // la scrivania, davanti: il piano e il fianco fino a terra
+  sagoma(c, () => tracciatoIn(c, 196, PIANO, 456, 26, 8), carta, 6.5);
+  sagoma(c, () => c.rect(214, PIANO + 26, 420, TERRA - PIANO - 26), matita(c, "pesca"), 6.5);
+  sagoma(c, () => tracciatoIn(c, 470, PIANO + 44, 140, 56, 6), carta, 5);                // il cassetto, con la maniglia
+  trattini(c, [[516, PIANO + 72, 564, PIANO + 72]], 7);
+  // il portatile: lo schermo con la mail nuova e il pallino rosso
+  sagoma(c, () => { c.moveTo(214, PIANO); c.lineTo(366, PIANO); c.lineTo(382, PIANO - 10); c.lineTo(198, PIANO - 10); c.closePath(); }, carta, 5);
+  sagoma(c, () => tracciatoIn(c, 212, PIANO - 112, 156, 100, 10), INK, 0);
+  sagoma(c, () => tracciatoIn(c, 222, PIANO - 102, 136, 80, 5), matita(c, "cielo"), 0);
+  sagoma(c, () => tracciatoIn(c, 262, PIANO - 82, 56, 38, 4), carta, 4.5);
+  c.lineWidth = 4; c.strokeStyle = INK; c.beginPath(); c.moveTo(264, PIANO - 80); c.lineTo(290, PIANO - 60); c.lineTo(316, PIANO - 80); c.stroke();
+  sagoma(c, () => c.arc(318, PIANO - 82, 13, 0, 7), COLORI.corallo[0], 4);
+  font(c, 800, 18, F_TIT); c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText("1", 318, PIANO - 81); c.textAlign = "left"; c.textBaseline = "alphabetic";
+  // la tazza, col suo fumo
+  c.lineWidth = 5; c.strokeStyle = INK; c.beginPath(); c.arc(606, PIANO - 22, 12, -Math.PI * .5, Math.PI * .5); c.stroke();
+  sagoma(c, () => tracciatoIn(c, 562, PIANO - 46, 40, 46, 8), matita(c, "menta"), 5);
+  c.lineWidth = 4;
+  [[574, -1], [590, 1]].forEach(([x, d]) => { c.beginPath(); c.moveTo(x, PIANO - 56); c.bezierCurveTo(x + d * 9, PIANO - 64, x - d * 9, PIANO - 72, x, PIANO - 82); c.stroke(); });
+  chi.mano(1); chi.testa();
+  c.save(); c.translate(X, Y); c.scale(K * 1.18, K * 1.18);       // i capelli da adulto, come in quiPrende
+  sagoma(c, () => { c.ellipse(0, -4, 116, 126, 0, Math.PI * 1.11, Math.PI * 1.89); c.lineTo(100, -48); c.quadraticCurveTo(34, -84, -36, -96);
+    c.quadraticCurveTo(-66, -84, -100, -48); c.closePath(); }, matita(c, "pesca"), 9);
+  c.restore();
+  // il fumetto
+  unione(c, [() => tracciatoIn(c, 24, 26, 330, 104, 40), () => { c.moveTo(300, 118); c.lineTo(374, 166); c.lineTo(338, 100); c.closePath(); }], carta, 5.5);
+  font(c, 800, 48, F_TIT); c.fillStyle = INK; c.textBaseline = "middle"; c.textAlign = "center";
+  c.fillText("Torno subito!", 189, 79); c.textAlign = "left"; c.textBaseline = "alphabetic";
 }
 
 // ---------------------------------------------------------------- tratto a mano
