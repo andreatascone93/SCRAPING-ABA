@@ -7,6 +7,26 @@ il microfono; il video delle mani si gira a parte, con calma; Postilla mette ins
 Il resto è quello del reel parlato (vedi `con-te-presente.md`): script, girato, montaggio, revisione, esportazione.
 Qui c'è solo quello che cambia.
 
+## La mano animata (28/12/2026)
+
+Se nel Girato c'è **solo la registrazione della voce**, il foglio e la mano che scrive li disegna Postilla
+(`app/mano.py`): niente video da girare. Appena si aggiunge un video delle mani, Postilla usa quello.
+
+- **Che cosa scrive**: in apertura il titolo, in «Scrivi e parla» la parola chiave, in chiusura la frase da portarsi
+  via; elenco, catena, confronto, tabella due per due e grafico sono disegnati con le loro voci. Per cambiare
+  quello che la mano scrive si cambiano questi campi dello script e si rimonta. «Che cosa fanno le mani» qui non
+  conta (serve solo a chi riprende le proprie mani).
+- **Quando**: una parola scritta comincia quando viene detta, se nelle battute della scena c'è; una scena finisce
+  di disegnarsi prima della successiva (se è corta la mano va più svelta).
+- **Dove**: tra l'alto del foglio e i sottotitoli. Quando una scena non entra sotto quella di prima arriva un foglio
+  nuovo; la chiusura ha sempre un foglio suo.
+- **Cartellini**: titolo, parola chiave e frase finale non compaiono anche sul cartellino (li scrive la mano);
+  restano i sottotitoli e, in chiusura, fonti e firma.
+- Le lettere sono fatte di tratti dentro `mano.py` (maiuscole, cifre, punteggiatura, accenti): quello che non si
+  sa scrivere, come le emoji, si salta.
+- Prove: `tests/test_mani.py` (classe `ManoAnimata` e il montaggio con la sola voce);
+  `tests/dal_vivo_mani_pagina.py --animata [--voce]`.
+
 ## Come si usa
 
 1. **Che cosa.** In «Con te presente» si sceglie «Mani e voce» e da dove partire (un post, una bozza, da zero).

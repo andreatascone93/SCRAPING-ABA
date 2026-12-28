@@ -162,7 +162,7 @@ function sagoma() {                      // al posto del video, finché non c'è
 }
 const vero = () => vista === "montaggio" && !!pianoVideo;
 const perRegia = () => ({ copione, colore: pr.colore, sottotitoli: pr.sottotitoli, testata: pr.testata, fonti: pr.fonti, fuoco: pr.fuoco, alto: pr.alto,
-  formato: pr.formato, segno_veloce: !pr.mani || pr.mani.segno !== false });
+  formato: pr.formato, animata: pr.animata, segno_veloce: !pr.mani || pr.mani.segno !== false });
 function rifaiRegia() {
   R = P.regia(perRegia(), vero() ? pianoVideo : pianoStimato(), { profilo: D.profilo });
   O.t = Math.min(O.t, R.durata); O.chiave = ""; O.scena = -1;
@@ -461,13 +461,14 @@ function statoVoce() {
   $("#p-voce").innerHTML = !v.installato ? "Su questo computer manca il riconoscimento della voce: arriva con l'aggiornamento di Postilla, che poi va chiusa e riaperta."
     : `Riconoscimento della voce: ${scelta} ${v.scaricato ? "Lavora tutto sul Mac: audio e video non escono da qui." : `La prima volta va scaricato (${virgola(v.peso)} GB, una volta sola): serve la rete e qualche minuto. Poi lavora tutto sul Mac, senza mandare fuori né audio né video.`}`;
   const mani = pr.clip.filter(c => c.ruolo !== "voce" && c.c_e), voci = pr.clip.filter(c => c.ruolo === "voce" && c.c_e);
-  const manca = !MANI ? "" : !mani.length ? (voci.length ? "Manca il video delle mani." : "Prima indica la voce e i video delle mani.")
+  const manca = !MANI ? "" : !mani.length ? (voci.length ? "" : "Prima indica la registrazione della voce.")
     : !voci.length && !mani.some(c => c.audio) ? "Manca la voce: aggiungi la registrazione audio." : "";
   const pronto = pr.clip.some(c => c.c_e) && D.ffmpeg && v.installato && misura().battute > 0 && !manca;
   $("#p-monta").disabled = !pronto;
   $("#p-monta-dice").textContent = pr.montaggio.base ? "Ascolta e rimonta" : "Monta il video";
-  $("#p-monta-nota").textContent = !D.ffmpeg ? "Su questo computer manca ffmpeg, il programma che monta il video: arriva con l'aggiornamento di Postilla." : !pr.clip.length ? (MANI ? "Prima indica la voce e i video delle mani." : "Prima indica i video.")
-    : manca || (MANI && !voci.length ? "Senza una registrazione a parte prendo la voce dal video: va bene se parli mentre scrivi." : "");
+  $("#p-monta-nota").textContent = !D.ffmpeg ? "Su questo computer manca ffmpeg, il programma che monta il video: arriva con l'aggiornamento di Postilla." : !pr.clip.length ? (MANI ? "Prima indica la registrazione della voce." : "Prima indica i video.")
+    : manca || (MANI && voci.length && !mani.length ? "Basta la voce: il foglio e la mano che scrive li disegna Postilla. Con un tuo video delle mani uso quello."
+      : MANI && !voci.length ? "Senza una registrazione a parte prendo la voce dal video: va bene se parli mentre scrivi." : "");
 }
 // «Mani e voce»: sopra la voce, sotto i video delle mani; di ognuno si dice da dove a dove usarlo e per quali scene
 function disegnaGiratoMani() {
@@ -493,7 +494,7 @@ function disegnaGiratoMani() {
           <label title="Da che secondo del video cominciare (per togliere la mano che entra)">Parte da <input type="number" data-mani-t="da" min="0" max="${c.durata.toFixed(1)}" step="0.5" value="${c.da || 0}"> s</label>
           <label title="A che secondo del video fermarsi (per togliere la mano che esce)">finisce a <input type="number" data-mani-t="a" min="0" max="${c.durata.toFixed(1)}" step="0.5" value="${(c.a > (c.da || 0) ? c.a : c.durata).toFixed(1)}"> s</label></div>` : ""}
         ${dice ? `<span class="muto piccolo p-mani-uso">${esc(dice)}</span>` : ""}</div>${togli(c)}</div>`; }).join("")
-      || `<div class="muto piccolo p-clip-niente">Ancora nessun video: il foglio ripreso dall'alto, meglio un video per scena, nell'ordine dello script.</div>`);
+      || `<div class="muto piccolo p-clip-niente">Nessun video: il foglio e la mano che scrive li disegna Postilla. Se preferisci le tue mani, aggiungi qui il foglio ripreso dall'alto, meglio un video per scena.</div>`);
   statoVoce();
 }
 $("#p-clip").addEventListener("change", async e => {
@@ -599,9 +600,10 @@ function disegnaMontaggio() {
     $("#p-passo").closest("label").classList.toggle("nascosto", m.pause === "tagliate");
     const fatto = $("#p-mani-fatto"), tratti = (pianoOra || {}).mani || [];
     fatto.classList.toggle("nascosto", !pr.voce_a_parte);
-    fatto.textContent = pr.voce_a_parte ? "Qui si taglia la voce. Le mani seguono: " + (tratti.map(g => `scene ${g.scene.map(id => copione.scene.findIndex(x => x.id === id) + 1).join(", ")} ${g.passo > 1.05 ? "× " + virgola(g.passo) : "al naturale"}`).join(" · ") || "nessun video") + ". Quale video va con quali scene si sceglie in «2 · Girato»." : "";
+    fatto.textContent = pr.animata ? "Qui si taglia la voce. Il foglio e la mano che scrive li disegna Postilla, sui tempi delle parole: per cambiare che cosa scrive si cambiano titolo, parola chiave e voci delle scene, e si rimonta."
+      : pr.voce_a_parte ? "Qui si taglia la voce. Le mani seguono: " + (tratti.map(g => `scene ${g.scene.map(id => copione.scene.findIndex(x => x.id === id) + 1).join(", ")} ${g.passo > 1.05 ? "× " + virgola(g.passo) : "al naturale"}`).join(" · ") || "nessun video") + ". Quale video va con quali scene si sceglie in «2 · Girato»." : "";
     if ($("#p-segno-veloce")) $("#p-segno-veloce").checked = m.segno !== false;
-    if ($("#p-intera")) $("#p-intera").checked = !!m.intera;
+    if ($("#p-intera")) { $("#p-intera").checked = !!m.intera; $("#p-intera").closest("label").classList.toggle("nascosto", !!pr.animata); }
   }
   const nel = Object.fromEntries(((pianoOra || {}).battute || []).map(b => [b.id, b])), nomi = Object.fromEntries(pr.clip.map(c => [c.id, c.nome]));
   let h = "", n = 0;

@@ -940,6 +940,15 @@ def rendi_mani(c: dict, g: dict, rit: tuple, cubo_nome: str, lavoro: Path, nome:
     return dove
 
 
+def comando_fotogrammi() -> list[str]:
+    """La riga di ffmpeg che riceve fotogrammi 1080×1920 già disegnati (rgb24, dallo standard input) e ne fa un
+    pezzo come gli altri: stesso codificatore, stessa cadenza. Manca solo il nome del file."""
+    f = ricava.ffmpeg()
+    qualita = ["-preset", "veryfast", "-crf", "14", "-bf", "0"] if f["video"] == "libx264" else ["-b:v", "24M"]
+    return [f["exe"], "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+            "-an", "-c:v", f["video"], *qualita, "-g", str(FPS), "-pix_fmt", "yuv420p"]
+
+
 def unisci(nomi: list[str], lavoro: Path, uscita: Path, voce: list[str] | None = None) -> None:
     """I pezzi in fila in un solo video (le immagini non si ricomprimono), con la voce portata al volume giusto
     per i social (-16 LUFS) in due passate: prima si misura, poi si corregge senza pompare. Con `voce` l'audio

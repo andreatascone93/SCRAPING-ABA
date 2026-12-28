@@ -2,12 +2,12 @@
 viene toccato.
 
     uv run --with playwright python tests/dal_vivo_mani_pagina.py [--motore webkit|chromium] [--scatti cartella]
-                                                               [--girato cartella]
+                                                               [--girato cartella] [--animata] [--voce]
 
 Avvia una seconda Postilla (Claude e ascolto simulati) e fa quello che si fa a mano: da «Con te presente» sceglie
 «Mani e voce», fa scrivere script e disegno, apre la Guida al disegno, indica la registrazione della voce e i video
 delle mani (finti, fatti da `mani_di_prova.py`; con `--girato` quelli di una cartella che ha `voce.wav`, il suo
-`voce.parole.json` e i `mani-*.mp4`), monta, rivede, esporta il reel e lo ritrova nella scheda «Reel».
+`voce.parole.json` e i `mani-*.mp4`; con `--animata` solo la voce, e la mano la disegna Postilla), monta, rivede, esporta il reel e lo ritrova nella scheda «Reel».
 Non è una prova automatica e non fa richieste a Claude.
 """
 from __future__ import annotations
@@ -106,11 +106,12 @@ class Prove(dv.Prove):
         self.page.reload(wait_until="networkidle")
         self.page.wait_for_selector('.p-vista[data-vista="girato"]:not(.nascosto)', timeout=8000)
         r["solo_voce"] = {"stato": risposta["stato"], "nota": self.testo("#p-monta-nota"), "spento": self.page.is_disabled("#p-monta")}
-        if "Manca il video delle mani" not in r["solo_voce"]["nota"] or not r["solo_voce"]["spento"]:
-            note.append("con la sola voce la pagina non dice che manca il video delle mani")
-        self.api(f"/api/presente/{self.pid}/clip/percorsi", {"percorsi": [str(x) for x in self.file["mani"]]})
-        self.page.reload(wait_until="networkidle")
-        self.page.wait_for_selector(".p-clip-mani", timeout=8000)
+        if "Basta la voce" not in r["solo_voce"]["nota"] or r["solo_voce"]["spento"]:
+            note.append("con la sola voce la pagina non dice che la mano la disegna Postilla, o non lascia montare")
+        if self.file["mani"]:
+            self.api(f"/api/presente/{self.pid}/clip/percorsi", {"percorsi": [str(x) for x in self.file["mani"]]})
+            self.page.reload(wait_until="networkidle")
+            self.page.wait_for_selector(".p-clip-mani", timeout=8000)
         r["voce"] = [" ".join(t.split())[:60] for t in self.page.locator(".p-clip-voce").all_text_contents()]
         r["video"] = self.page.locator(".p-clip-mani").count()
         self.page.wait_for_timeout(1500)
@@ -127,8 +128,11 @@ class Prove(dv.Prove):
         piano = self.api(f"/api/presente/{self.pid}/piano")["corpo"]
         r["tratti"] = [{"scene": len(g["scene"]), "passo": g["passo"], "fermo": g["fermo"]} for g in piano.get("mani") or []]
         r["durata"] = piano["durata"]
-        if not r["tratti"]:
+        r["animata"] = piano.get("animata")
+        if self.file["mani"] and not r["tratti"]:
             note.append("nel piano non ci sono i tratti dei video delle mani")
+        if not self.file["mani"] and not r["animata"]:
+            note.append("senza video delle mani il piano non dice che la mano è animata")
         self.vai(1.0)
         r["schermata"] = self.scatta("5-montaggio")
         # nel Girato ogni video dice per quali scene è usato e quanto scorre veloce
@@ -175,11 +179,16 @@ class Prove(dv.Prove):
         self.page.click('[data-pannello="colore"]')
         self.page.wait_for_timeout(900)
         r["schermata_colore"] = self.scatta("7-colore")
-        self.page.check("#p-intera")
-        self.page.wait_for_selector("#p-rimonta:not(.nascosto)", timeout=8000)
-        self.page.uncheck("#p-intera")
-        self.page.wait_for_selector("#p-rimonta", state="hidden", timeout=8000)
-        r["intera"] = "chiede di rimontare, e rimessa com'era no"
+        if self.file["mani"]:
+            self.page.check("#p-intera")
+            self.page.wait_for_selector("#p-rimonta:not(.nascosto)", timeout=8000)
+            self.page.uncheck("#p-intera")
+            self.page.wait_for_selector("#p-rimonta", state="hidden", timeout=8000)
+            r["intera"] = "chiede di rimontare, e rimessa com'era no"
+        else:                                                      # con la mano animata non c'è un'inquadratura da tenere
+            r["intera_nascosta"] = self.page.locator("#p-intera").is_hidden()
+            if not r["intera_nascosta"]:
+                note.append("con la mano animata resta in vista «Tieni l'inquadratura intera»")
         self.page.click('[data-pannello="tagli"]')
         self.page.wait_for_timeout(500)
         r["tagli"] = self.page.locator(".p-taglio").count()
@@ -225,6 +234,8 @@ def main() -> int:
         if opzione("--girato"):
             g = Path(opzione("--girato")).expanduser()
             file = {"voce": g / "voce.wav", "mani": sorted(g.glob("mani-[0-9]*.mp4"))}
+        elif "--animata" in sys.argv:                              # solo la voce: la mano la disegna Postilla
+            file = {"voce": mani_di_prova.crea(radice / "girato", voce="--voce" in sys.argv)["voce"], "mani": []}
         else:
             file = mani_di_prova.crea(radice / "girato")
         porta = dv.porta_libera()

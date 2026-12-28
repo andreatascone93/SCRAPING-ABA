@@ -121,7 +121,8 @@ function regia(pr, piano, opz = {}) {
   const scene = [];
   for (const s of (pr.copione || {}).scene || []) {
     const bb = (s.battute || []).map(b => perId[b.id]).filter(Boolean);
-    if (bb.length) scene.push({ ...s, bb, t0: bb[0].o0, parole: bb.flatMap(b => b.parole), pagina: !mani && !!CON_PAGINA[s.tipo] });
+    // con la mano animata titolo, parola chiave e frase finale li scrive la mano sul foglio: niente cartellino doppio
+    if (bb.length) scene.push({ ...s, ...(mani && pr.animata ? { titolo: "", occhiello: "", scritta: "", testo: "" } : {}), bb, t0: bb[0].o0, parole: bb.flatMap(b => b.parole), pagina: !mani && !!CON_PAGINA[s.tipo] });
   }
   scene.forEach((s, i) => { s.t1 = i + 1 < scene.length ? scene[i + 1].t0 : durata; s.n = i; });
   if (scene.length) scene[0].t0 = 0;

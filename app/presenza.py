@@ -32,6 +32,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 import divulgazione as dv
 import impostazioni
+import mano
 import montaggio as mo
 import motori
 import ricava
@@ -112,6 +113,11 @@ def scelte_mani(pr: dict) -> dict:
 def voce_a_parte(pr: dict) -> bool:
     """La voce è stata registrata per conto suo (un file audio) e i video sono solo le mani."""
     return mani(pr) and any(c.get("ruolo") == "voce" for c in pr.get("clip") or [])
+
+
+def animata(pr: dict) -> bool:
+    """C'è la voce ma nessun video delle mani: il foglio e la mano che scrive li disegna Postilla (`mano.py`)."""
+    return voce_a_parte(pr) and not _video_mani(pr)
 
 
 def _da_ascoltare(pr: dict) -> list[dict]:
@@ -829,8 +835,6 @@ def analizza(pid: str, avanzamento=None) -> dict:
     if not pr.get("clip"):
         raise NonSiPuo("Prima indica i video girati.")
     if mani(pr):
-        if not _video_mani(pr):
-            raise NonSiPuo("C'è la voce ma manca il video delle mani: aggiungi almeno un video.")
         if not _da_ascoltare(pr):
             raise NonSiPuo("Manca la voce: aggiungi la registrazione audio (wav, m4a, mp3…), oppure un video in cui parli mentre scrivi.")
     lavoro_ = cartella_lavoro(pid)
@@ -902,12 +906,26 @@ def piano(pr: dict) -> dict:
         elif m["pause"] == "veloci":                              # si parla mentre si scrive: le pause scorrono veloci
             opzioni = {"stacco": 1.0, "veloci": m["passo"]}
     pi = mo.piano(battute_di(pr["copione"]), clip, pr["montaggio"]["battute"], opzioni)
-    if voce_a_parte(pr):
+    if animata(pr):                                                # la mano la disegna Postilla, sui tempi della voce
+        pi["mani"], pi["veloci"], pi["animata"] = [], [], _mano_animata(pr, pi)["impronta"]
+    elif voce_a_parte(pr):
         pi["mani"] = mo.mani_sulla_voce(scene_nel_tempo(pr, pi), _video_mani(pr), pi["fotogrammi"])
         pi["veloci"] = [{"o0": g["o0"], "o1": round(g["o0"] + min(g["n"] / mo.FPS, (g["t1"] - g["t0"]) / g["passo"]), 4),
                          "passo": g["passo"]} for g in pi["mani"] if g["passo"] > 1.05]
     pi["impronta"] = impronta_piano(pr, pi)
     return pi
+
+
+def _mano_animata(pr: dict, pi: dict) -> dict:
+    """Quello che serve a `mano.py` per disegnare: le scene dello script, il loro posto nel video e le parole dette
+    in ognuna con il loro secondo. L'impronta cambia quando cambia il disegno o cambiano i tempi."""
+    scene = [{k: v for k, v in s.items() if k not in ("battute", "mano")} for s in (pr.get("copione") or {}).get("scene") or []]
+    nel_tempo = scene_nel_tempo(pr, pi)
+    per_id = {b["id"]: b for b in pi.get("battute") or []}
+    parole = {s["id"]: [{"w": p["w"], "t": p["t"]} for b in s.get("battute") or [] if b["id"] in per_id for p in per_id[b["id"]]["parole"]]
+              for s in (pr.get("copione") or {}).get("scene") or []}
+    return {"scene": scene, "nel_tempo": nel_tempo, "parole": parole,
+            "impronta": mano.impronta(scene, nel_tempo, parole, pi.get("fotogrammi") or 0)}
 
 
 def scene_nel_tempo(pr: dict, pi: dict) -> list[dict]:
@@ -942,7 +960,9 @@ def impronta_piano(pr: dict, pi: dict) -> str:
     """Cambia quando cambia qualcosa che obbliga a rimontare: tagli, inquadrature, colore. Dell'inquadratura conta
     il ritaglio che ne esce: rimessa com'era, non c'è niente da rifare."""
     per_id = {c["id"]: c for c in pr.get("clip") or []}
-    if voce_a_parte(pr):
+    if pi.get("animata"):
+        dati = [[[u["clip"], u["t0"], u["n"]] for u in pi["unita"]], pi["animata"]]
+    elif voce_a_parte(pr):
         dati = [[[u["clip"], u["t0"], u["n"]] for u in pi["unita"]],
                 [[g["clip"], g["t0"], g["t1"], g["n"], g["passo"], list(_ritaglio(pr, per_id[g["clip"]])),
                   _aspetto_clip(pr, per_id[g["clip"]])] for g in pi.get("mani") or []]]
@@ -988,7 +1008,7 @@ def _chiudi_montato(pid: str, pi: dict, lavoro_: Path, nomi: list[str], voce: li
         if f != base:
             f.unlink(missing_ok=True)
     usati = set(nomi) | set(voce or [])
-    for modello in ("u-*.mov", "m-*.mov", "v-*.wav"):             # i pezzi tengono posto: restano gli ultimi usati
+    for modello in ("u-*.mov", "m-*.mov", "a-*.mov", "v-*.wav"):             # i pezzi tengono posto: restano gli ultimi usati
         for f in lavoro_.glob(modello):
             if f.name not in usati and time.time() - f.stat().st_mtime > 3600:
                 f.unlink(missing_ok=True)
@@ -1005,7 +1025,7 @@ def _chiudi_montato(pid: str, pi: dict, lavoro_: Path, nomi: list[str], voce: li
 def _monta_mani(pr: dict, pi: dict, lavoro_: Path, per_id: dict, avanzamento=None) -> dict:
     """«Mani e voce» con la voce a parte: la voce si taglia come sempre (ma è solo audio), e sotto ogni tratto va
     il suo video delle mani, alla velocità che lo fa finire insieme alle parole."""
-    if not pi.get("mani"):
+    if not pi.get("mani") and not pi.get("animata"):
         raise NonSiPuo("Manca il video delle mani: aggiungine almeno uno in «2 · Girato».")
     for c in {**{u["clip"]: 0 for u in pi["unita"]}, **{g["clip"]: 0 for g in pi["mani"]}}:
         if not Path(per_id[c]["file"]).exists():
@@ -1018,6 +1038,14 @@ def _monta_mani(pr: dict, pi: dict, lavoro_: Path, per_id: dict, avanzamento=Non
         mo.rendi_voce(per_id[u["clip"]], u, lavoro_, nome)
         voce.append(nome)
     nomi, tot, fatto = [], pi["fotogrammi"] or 1, 0
+    if pi.get("animata"):
+        nome = f"a-{pi['animata']}.mov"
+        if not ((lavoro_ / nome).exists() and (lavoro_ / nome).stat().st_size > 1000):
+            d = _mano_animata(pr, pi)
+            segni = mano.tempi(mano.fogli(d["scene"]), d["nel_tempo"], d["parole"], pi["durata"])
+            mano.rendi(segni, pi["fotogrammi"], lavoro_ / nome, mo.comando_fotogrammi(),
+                       (lambda f: avanzamento(.24 + .68 * f, "La mano scrive sul foglio…")) if avanzamento else None)
+        nomi.append(nome)
     for k, g in enumerate(pi["mani"]):
         c = per_id[g["clip"]]
         if avanzamento:
@@ -1184,7 +1212,7 @@ def per_pagina(pr: dict) -> dict:
     video = pr.get("video") if (pr.get("video") or {}).get("file") and Path(pr["video"]["file"]).exists() else None
     return {"id": pr["id"], "titolo": pr.get("titolo") or "", "colore": pr.get("colore") or "lilla",
             "formato": "mani" if mani(pr) else "volto", "mani": scelte_mani(pr) if mani(pr) else None,
-            "voce_a_parte": voce_a_parte(pr),
+            "voce_a_parte": voce_a_parte(pr), "animata": animata(pr),
             "origine": pr.get("origine") or {}, "testata": pr.get("testata") or "", "fonti": pr.get("fonti") or "",
             "copione": pr.get("copione") or {"scene": []}, "c_e_prima": bool(pr.get("copione_prima")),
             "risposta": pr.get("risposta") or "", "didascalia": pr.get("didascalia") or "",

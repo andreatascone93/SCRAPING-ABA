@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 import test_divulgazione as td  # noqa: E402
 import test_presenza as tp  # noqa: E402
 import mani_di_prova  # noqa: E402
+import mano  # noqa: E402
 import montaggio as mo  # noqa: E402
 import presenza  # noqa: E402
 import ricava  # noqa: E402
@@ -133,7 +134,7 @@ class Script(unittest.TestCase):
         for pezzo in ('data-tipo="mani"', "Mani e voce", "registrata a parte con il microfono"):
             self.assertIn(pezzo, h)
         h = self.c.get(f"/divulgazione/presente/{pid}").text
-        for pezzo in ('id="p-guida"', "Guida al disegno", "un foglio solo che si riempie", "La voce e i video delle mani",
+        for pezzo in ('id="p-guida"', "Guida al disegno", "La mano la disegna Postilla", "La voce (e, se vuoi, i video delle mani)",
                       'id="p-guida-velo"', "Pennarello nero a punta media", 'id="p-intera"', 'id="p-pause"', "Che cosa fanno le mani"):
             self.assertIn(pezzo, h)
         volto = tp.Pagine.nuovo(self)
@@ -151,6 +152,63 @@ class Script(unittest.TestCase):
         self.assertEqual((s["mani"]["pause"], s["mani"]["passo"]), ("tagliate", 8.0))
         volto = tp.Pagine.nuovo(self)
         self.assertIsNone(self.salva(volto, mani={"pause": "tagliate"})["mani"])
+
+
+class ManoAnimata(unittest.TestCase):
+    """Che cosa scrive la mano e quando: solo conti, niente immagini."""
+
+    SCENE = [{"id": "a", "tipo": "apertura", "titolo": "Il rinforzo negativo è una punizione?"},
+             {"id": "b", "tipo": "catena", "voci": ["Segnale", "Cintura", "Silenzio"]},
+             {"id": "c", "tipo": "confronto", "colonne": ["Rinforzo", "Punizione"], "voci": ["aumenta", "diminuisce"]},
+             {"id": "d", "tipo": "matrice", "righe": ["Positivo", "Negativo"], "colonne": ["Rinforzo", "Punizione"],
+              "voci": ["aggiungo, aumenta", "aggiungo, cala", "tolgo, aumenta", "tolgo, cala"]},
+             {"id": "e", "tipo": "elenco", "titolo": "Tre cose", "voci": ["Il comportamento aumenta", "Uno stimolo viene tolto"]},
+             {"id": "f", "tipo": "grafico", "titolo": "Che cosa succede", "grafico": "burst"},
+             {"id": "g", "tipo": "volto"},
+             {"id": "h", "tipo": "volto", "scritta": "tolto"},
+             {"id": "i", "tipo": "chiusura", "testo": "Negativo vuol dire tolto, non cattivo"}]
+
+    def test_ogni_scena_sta_nel_foglio(self):
+        d = mano.fogli(self.SCENE)
+        self.assertEqual([x["id"] for x in d], list("abcdefhi"))               # la scena senza niente da scrivere non c'è
+        for x in d:
+            punti = [p for e in x["elementi"] for t in e["tratti"] for p in t]
+            self.assertGreaterEqual(min(p[0] for p in punti), mano.X0 - 25, x["id"])
+            self.assertLessEqual(max(p[0] for p in punti), mano.X1 + 25, x["id"])
+            self.assertGreaterEqual(min(p[1] for p in punti), mano.Y0 - 40, x["id"])
+            self.assertLessEqual(max(p[1] for p in punti), mano.Y1 + 25, x["id"])     # mai sotto i sottotitoli
+        fogli = [x["foglio"] for x in d]
+        self.assertEqual(fogli, sorted(fogli))
+        self.assertGreater(fogli[-1], fogli[-2])                                # la chiusura ha un foglio suo
+        self.assertEqual(mano.fogli(self.SCENE), d)                             # lo stesso script, lo stesso disegno
+
+    def test_le_lettere(self):
+        self.assertEqual(mano._lettere("perché"), [("P", ""), ("E", ""), ("R", ""), ("C", ""), ("H", ""), ("E", "´")])
+        self.assertEqual([c for c, _ in mano._lettere("«più» 🙂 ABA")], list("PIUABA"))     # quello che non si sa scrivere si salta
+        for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;?!'-()/%+=":
+            self.assertIn(c, mano.LETTERE)
+        lunga = {"id": "x", "tipo": "apertura", "titolo": "Elettroencefalograficamente parlando di comportamentismo radicale"}
+        punti = [p for e in mano.fogli([lunga])[0]["elementi"] for t in e["tratti"] for p in t]
+        self.assertLessEqual(max(p[1] for p in punti), mano.Y1 + 25)
+
+    def test_ogni_parola_aspetta_di_essere_detta(self):
+        d = mano.fogli(self.SCENE[:2])
+        nel_tempo = [{"id": "a", "t0": 0.0, "t1": 4.0}, {"id": "b", "t0": 4.0, "t1": 20.0}]
+        parole = {"b": [{"w": "Il", "t": 4.2}, {"w": "segnale,", "t": 5.0}, {"w": "la", "t": 9.6}, {"w": "cintura", "t": 10.0},
+                        {"w": "e", "t": 14.4}, {"w": "il", "t": 14.6}, {"w": "silenzio.", "t": 15.0}]}
+        el = mano.tempi(d, nel_tempo, parole, 20.0)
+        for a, b in zip(el, el[1:]):
+            self.assertLessEqual(a["t1"], b["t0"] + .002)                      # una cosa alla volta
+        prima, dopo = [e for e in el if e["t1"] <= 4.0], [e for e in el if e["t0"] >= 4.0]
+        self.assertEqual(len(prima) + len(dopo), len(el))                       # il titolo finisce prima che cominci la catena
+        self.assertLessEqual(max(e["t1"] for e in el), 20.0 - .2)
+        # nella catena: riquadro, parola, freccia, riquadro, parola, freccia, riquadro, parola
+        cintura, silenzio = dopo[4], dopo[7]
+        self.assertAlmostEqual(cintura["t0"], 10.0 - .12, delta=.05)
+        self.assertAlmostEqual(silenzio["t0"], 15.0 - .12, delta=.05)
+        stretto = mano.tempi(d, [{"id": "a", "t0": 0.0, "t1": 1.0}, {"id": "b", "t0": 1.0, "t1": 2.5}], parole, 2.5)
+        self.assertLessEqual(max(e["t1"] for e in stretto), 2.5)               # scena corta: la mano va più svelta, ma finisce
+        self.assertNotEqual(mano.impronta(self.SCENE, nel_tempo, parole, 360), mano.impronta(self.SCENE, nel_tempo, {}, 360))
 
 
 @unittest.skipUnless(ricava.ffmpeg(), "serve ffmpeg")
@@ -175,6 +233,11 @@ class Montaggio(unittest.TestCase):
     def piano(self, pid):
         return self.ok(self.c.get(f"/api/presente/{pid}/piano"))
 
+    def con_titolo(self, pid, titolo):
+        copione = self.stato(pid)["copione"]
+        copione["scene"][0]["titolo"] = titolo
+        return copione
+
     def sonda(self, video: Path) -> str:
         return subprocess.run([ricava.ffmpeg()["exe"], "-hide_banner", "-i", str(video), "-map", "0:v:0", "-f", "null", "-"],
                               capture_output=True, text=True, timeout=300).stderr
@@ -185,15 +248,25 @@ class Montaggio(unittest.TestCase):
         volto = tp.Pagine.nuovo(self)
         self.no(self.percorsi(volto, self.file["mani"][0]), "non ha l'audio")
         self.no(self.percorsi(volto, self.file["voce"]), "non è un video che conosco")
-        # solo la voce: manca il video; solo le mani mute: manca la voce
         s = self.ok(self.percorsi(pid, self.file["voce"]))
         self.assertEqual([(c["nome"], c["ruolo"]) for c in s["clip"]], [("voce.wav", "voce")])
         self.assertTrue(s["voce_a_parte"])
-        r = self.aspetta(self.ok(self.c.post(f"/api/presente/{pid}/prepara"))["lavoro"])
-        self.assertEqual(r["stato"], "errore")
-        self.assertIn("manca il video delle mani", r["messaggio"])
+        # solo la voce basta: la mano la disegna Postilla, lunga quanto la voce tagliata
+        self.assertTrue(s["animata"])
+        self.fatto(self.c.post(f"/api/presente/{pid}/prepara"))
+        pi = self.piano(pid)
+        self.assertTrue(pi["animata"])
+        self.assertEqual((pi["mani"], pi["veloci"], pi["da_rimontare"]), ([], [], False))
+        montato = presenza.file_montato(presenza.leggi(pid))
+        self.assertRegex(self.sonda(montato), rf"frame=\s*{pi['fotogrammi']}\b")
+        self.assertIn("1080x1920", self.sonda(montato))
+        self.salva(pid, copione=self.con_titolo(pid, "Un titolo diverso"))          # cambia quello che la mano scrive: si rimonta
+        self.assertTrue(self.piano(pid)["da_rimontare"])
+        self.salva(pid, copione=self.con_titolo(pid, "Il rinforzo negativo è una punizione?"))
+        self.assertFalse(self.piano(pid)["da_rimontare"])
         s = self.ok(self.percorsi(pid, *self.file["mani"]))
         self.assertEqual([c["ruolo"] for c in s["clip"]], ["voce", "mani", "mani", "mani"])
+        self.assertFalse(s["animata"])                                          # con i suoi video si usano quelli
         self.assertEqual([c["audio"] for c in s["clip"]], [True, False, False, False])
         self.assertEqual(self.c.get(f"/api/presente/{pid}/clip/{s['clip'][0]['id']}/fotogramma").status_code, 404)   # la voce non ha immagini
         self.assertEqual(self.c.get(f"/api/presente/{pid}/clip/{s['clip'][1]['id']}/fotogramma?t=1").status_code, 200)
