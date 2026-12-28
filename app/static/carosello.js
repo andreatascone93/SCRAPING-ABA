@@ -1652,9 +1652,12 @@ function fonti(c, p, col, n, tot) {
   piede(c, p, n, tot);
 }
 
+// Il riquadro in fondo alla slide delle fonti. Con la pillola «Salvala per ripassare» non c'è: ad Andrea l'invito
+// ai commenti non piaceva (28/12) e la chiusura è la slide da salvare. Resta solo se la slide sarebbe vuota.
 function invito(c, p, col, yMin, daSolo = false) {         // daSolo: nella slide non c'è altro, e sta a metà pagina
+  if (conSalva(p) && !daSolo) return;
   const x = 80, w = W - 160, pad = 64;
-  const inv = adatta(c, "Il confronto continua nei commenti.", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.1 });
+  const inv = adatta(c, conSalva(p) ? "Salva il post per ripassarlo." : "Il confronto continua nei commenti.", { peso: 800, fam: F_TIT, max: 60, min: 40, larg: w - 2 * pad, alt: 200, interlinea: 1.1 });
   const hi = inv.r.length * inv.px * 1.1 + 2 * pad + (D.profilo ? 100 : 0);
   const yi = daSolo ? Math.round((H - hi) / 2) - 30 : Math.min(Math.max(yMin, 720), H - 150 - hi);
   riquadro(c, x, yi, w, hi, { fondo: col[0], r: 40, ombra: 16 });
