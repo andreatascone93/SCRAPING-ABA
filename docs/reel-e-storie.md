@@ -81,16 +81,19 @@ servono parole diverse, i tre passi (una riga lasciata vuota resta quella di ser
 questa si sceglie solo a mano. Un reel fatto così sta in piedi da solo: dopo la vignetta basta una chiusura con la
 frase che resta e le fonti, senza rimandi al carosello (sedici secondi in tutto), o una scheda di teoria in più.
 
-Per lo stesso post c'è anche **«Tre fonti»**, a schermo diviso: tre fasce una sopra l'altra, ognuna con a sinistra
-il nome di una fonte di variabilità e tre righe corte, e a destra una finestra con il suo esempio. Sotto
-«Variazione» le fasce entrano una alla volta: l'estinzione (il telefono che non prende in corridoio, sul balcone e
-in cucina), l'imitazione (a tavola, chi non ha mai usato le bacchette guarda un modello e lo rifà) e le regole (un
-signore monta un mobile con il foglio delle istruzioni in mano e, prima di cominciare, dice «Mai fatto prima!»).
-Sotto «Selezione» ognuna delle tre risposte incontra il rinforzo e accanto al nome compare il sì; sotto
-«Ritenzione» ogni finestra passa alla volta dopo, dove si riparte da lì. Si possono riscrivere i tre passi e
-mettere le fonti, che compaiono in piccolo in fondo; dura quattordici secondi e chiude da sola il reel. Prima
-bastano la domanda (un'apertura) e la risposta generale (un'affermazione): ventun secondi in tutto. Anche questa
-si sceglie solo a mano.
+Per lo stesso post c'è anche **«Tre fonti»**, a schermo diviso, in due tempi. Prima il titolo «Selezionismo
+comportamentale» e uno schemino a due colonne, in una specie e in un individuo, lungo i tre passi: variazione (le
+caratteristiche, le risposte), selezione (dall'ambiente, dalle conseguenze), ritenzione (nelle generazioni, nel
+repertorio). Poi i nomi dei tre passi salgono in una riga in alto e sotto restano tre fasce, una per fonte di
+variabilità: l'estinzione (il telefono che non prende in corridoio e sul balcone, e alla finestra sì),
+l'imitazione (a tavola, chi non ha mai usato le bacchette guarda un modello e lo rifà) e le regole (un signore
+monta un mobile con il foglio delle istruzioni in mano e, prima di cominciare, dice «Mai fatto prima!»). Le fasce
+si riproducono una alla volta: quella in onda si apre grande ed è a colori, le altre restano strette e in grigio;
+ognuna fa tutta la strada, e in alto si accende il passo in corso con la riga che lo spiega. Quando una risposta
+incontra il rinforzo suona il campanello e accanto al nome della fonte compare il sì. Alla fine le tre fasce
+tornano a colori, con la frase che chiude e le fonti in piccolo. Si possono riscrivere i nomi dei tre passi e le
+loro righe, e mettere le fonti; dura ventun secondi e fa da sola quasi tutto il reel: prima basta la domanda
+(un'apertura), ventitré secondi in tutto. Anche questa si sceglie solo a mano.
 
 Se si usa per intero una proposta di Claude, la vignetta che c'era lascia il posto alla sua (resta nel copione di
 prima, che si riprende con «Torna al copione di prima»).
@@ -262,13 +265,15 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
   i passi in `QP_PASSI` (la scena li può riscrivere con `passi`); la figura è `vgPersona` della copertina, presa da
   `Carosello.PEZZI`, con il viso dei reel (`viso` con `ciuffo: false`) e i capelli della copertina. I nomi dei
   passi sono battute della regia attaccate alla scena (`con: "scena"`), quindi si battono a macchina e seguono il
-  ritmo; i gesti no. Con `animazione: "tre_fonti"` passa a `scenettaTreFonti`: i tempi stanno in `TF` (quando si
-  scrivono i passi, quando entra ogni fascia, quando ognuna incontra il rinforzo, `sel`, e quando passa alla volta
-  dopo, `rit`), le misure delle fasce e della finestra in `TFG`, nomi e righe delle fonti in `TF_FONTI`, i passi in
-  `TF_PASSI`. La prima finestra riusa `qpQuadro` (`tfTelefono`, con le tappe in `TF.tel`); le altre due sono
-  `tfImita` e `tfRegole`, disegnate nelle misure del riquadro di «Qui prende!» e rimpicciolite dentro la finestra;
-  `tfDueVolte` fa scorrere la volta dopo. I numeri fatti apposta sono elencati in `ricava.NUMERI`, quelli che
-  raccontano i tre passi in `ricava.PASSI_NUMERI`.
+  ritmo; i gesti no. Con `animazione: "tre_fonti"` passa a `scenettaTreFonti`: i tempi stanno in `TF` (`schema`
+  per lo schemino, `atto2` quando i passi salgono in alto, e per ogni fascia `a` quando comincia, `sel` quando
+  incontra il rinforzo, `rit` quando passa alla volta dopo, `b` quando finisce), le misure in `TFG`, i testi in
+  `TF_TITOLI`, `TF_SCHEMA`, `TF_FONTI` e `TF_PASSI`. `tfAltezze` dice quanto è alta ogni finestra (alla pari, aperta,
+  stretta) e `tfFascia` disegna una fascia: la scena sta ferma al primo fotogramma finché non tocca a lei e all'ultimo
+  dopo, e il grigio è un riempimento con `globalCompositeOperation = "saturation"` più un velo di carta. La prima
+  finestra riusa `qpQuadro` (`tfTelefono`, con le tappe in `TF.tel`); le altre due sono `tfImita` e `tfRegole`,
+  disegnate nelle misure del riquadro di «Qui prende!»; `tfDueVolte` fa scorrere la volta dopo. I numeri fatti
+  apposta sono elencati in `ricava.NUMERI`, quelli che raccontano i tre passi in `ricava.PASSI_NUMERI`.
   Le chiavi di oggetti, modi e visi sono le stesse di `ricava.OGGETTI_SCENA`,
   `COME_MOMENTO` e `VISI` (una prova lo controlla). Nello schema i campi con `a_mano` (la scelta della scenetta e
   i due campi del regalo, i passi di «Qui prende!» e delle tre fonti, le fonti in fondo) restano fuori dal prompt di Claude; `se` e `senza` dicono alla

@@ -83,7 +83,7 @@ MAX_MOMENTO = 40                        # le battute di una scenetta stanno in u
 DOPO_LA_FRASE = "È davvero così?"       # il titolo dell'apertura quando la frase del titolo l'ha già detta la scenetta
 ANIMAZIONI = {"scena": "Da comporre: oggetto e momenti", "regalo": "Il regalo scartato (Natale)",
               "qui_prende": "«Qui prende!»: variazione, selezione, ritenzione",
-              "tre_fonti": "Tre fonti di variabilità (schermo diviso)"}
+              "tre_fonti": "Selezionismo e tre fonti di variabilità"}
 NUMERI = ["regalo", "qui_prende", "tre_fonti"]
 PASSI_NUMERI = ["qui_prende", "tre_fonti"]      # i numeri che raccontano i tre passi del selezionismo
 OGGETTI_SCENA = {"": "Niente", "libro": "Un libro: una pagina gira", "foglio": "Un foglio: la matita scrive",
@@ -157,7 +157,7 @@ TIPI_SCENA: dict[str, dict] = {
         # QP_PASSI e TF_PASSI)
         _c("passi", "I tre passi, se vanno scritti diversamente (di serie: Variazione, Selezione, Ritenzione)", "righe", quante=3,
            se={"animazione": PASSI_NUMERI}, a_mano=True, sotto=[_c("nome", "Passo", max=14), _c("riga", "Riga sotto", max=48)]),
-        # le tre fonti chiudono da sole il reel: le fonti bibliografiche stanno in fondo alla scena, in piccolo
+        # le tre fonti chiudono da sole il reel: le fonti bibliografiche compaiono alla fine, in piccolo in fondo
         _c("fonti", "Fonti, in piccolo in fondo (separate da un punto in mezzo: ·)", max=90, se={"animazione": "tre_fonti"}, a_mano=True)]},
 }
 
