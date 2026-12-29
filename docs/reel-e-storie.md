@@ -89,11 +89,16 @@ variabilità: l'estinzione (il telefono che non prende in corridoio e sul balcon
 l'imitazione (a tavola, chi non ha mai usato le bacchette guarda un modello e lo rifà) e le regole (un signore
 monta un mobile con il foglio delle istruzioni in mano e, prima di cominciare, dice «Mai fatto prima!»). Le fasce
 si riproducono una alla volta: quella in onda si apre grande ed è a colori, le altre restano strette e in grigio;
-ognuna fa tutta la strada, e in alto si accende il passo in corso con la riga che lo spiega. Quando una risposta
+ognuna fa tutta la strada (cinque secondi e mezzo), e in alto il passo in corso diventa una casella larga con il
+nome in grande e sotto la riga che lo spiega, mentre gli altri due restano un numero. Quando una risposta
 incontra il rinforzo suona il campanello e accanto al nome della fonte compare il sì. Alla fine le tre fasce
 tornano a colori, con la frase che chiude e le fonti in piccolo. Si possono riscrivere i nomi dei tre passi e le
-loro righe, e mettere le fonti; dura ventun secondi e fa da sola quasi tutto il reel: prima basta la domanda
-(un'apertura), ventitré secondi in tutto. Anche questa si sceglie solo a mano.
+loro righe, e mettere le fonti; dura ventotto secondi e fa da sola quasi tutto il reel: prima basta la domanda
+(un'apertura), trenta secondi in tutto. Anche questa si sceglie solo a mano.
+
+Nelle figure a mezzo busto di queste scenette la testa resta sempre appoggiata al busto, alla distanza della
+copertina: l'espressione cambia il viso, non lo alza. E quello che una figura porta alla bocca (le bacchette)
+passa davanti al viso, non dietro.
 
 Se si usa per intero una proposta di Claude, la vignetta che c'era lascia il posto alla sua (resta nel copione di
 prima, che si riprende con «Torna al copione di prima»).
@@ -266,11 +271,15 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
   `Carosello.PEZZI`, con il viso dei reel (`viso` con `ciuffo: false`) e i capelli della copertina. I nomi dei
   passi sono battute della regia attaccate alla scena (`con: "scena"`), quindi si battono a macchina e seguono il
   ritmo; i gesti no. Con `animazione: "tre_fonti"` passa a `scenettaTreFonti`: i tempi stanno in `TF` (`schema`
-  per lo schemino, `atto2` quando i passi salgono in alto, e per ogni fascia `a` quando comincia, `sel` quando
-  incontra il rinforzo, `rit` quando passa alla volta dopo, `b` quando finisce), le misure in `TFG`, i testi in
-  `TF_TITOLI`, `TF_SCHEMA`, `TF_FONTI` e `TF_PASSI`. `tfAltezze` dice quanto è alta ogni finestra (alla pari, aperta,
-  stretta) e `tfFascia` disegna una fascia: la scena sta ferma al primo fotogramma finché non tocca a lei e all'ultimo
-  dopo, e il grigio è un riempimento con `globalCompositeOperation = "saturation"` più un velo di carta. La prima
+  per lo schemino, `atto2` quando i passi salgono in alto, `piccolo` quando il titolo si rimpicciolisce e la riga
+  dei passi si ingrandisce, e per ogni fascia `a` quando comincia, `sel` quando incontra il rinforzo, `rit` quando
+  passa alla volta dopo, `b` quando finisce: per rallentare o stringere basta cambiare questi numeri), le misure in
+  `TFG`, i testi in `TF_TITOLI`, `TF_SCHEMA`, `TF_FONTI` e `TF_PASSI`. `tfAccesi` dice quanto è acceso ogni passo
+  (la casella di quello in corso si allarga, le altre si stringono al numero), `tfAltezze` quanto è alta ogni
+  finestra (alla pari, aperta, stretta) e `tfFascia` disegna una fascia: la scena sta ferma al primo fotogramma
+  finché non tocca a lei e all'ultimo dopo, aperta è in scala 1 e stretta in scala 0,8 sulla striscia dei visi, e il
+  grigio è un riempimento con `globalCompositeOperation = "saturation"` più un velo di carta. `qpFerma` tiene la
+  testa delle figure a mezzo busto appoggiata al busto (toglie `dx` e `dy` dell'espressione). La prima
   finestra riusa `qpQuadro` (`tfTelefono`, con le tappe in `TF.tel`); le altre due sono `tfImita` e `tfRegole`,
   disegnate nelle misure del riquadro di «Qui prende!»; `tfDueVolte` fa scorrere la volta dopo. I numeri fatti
   apposta sono elencati in `ricava.NUMERI`, quelli che raccontano i tre passi in `ricava.PASSI_NUMERI`.
