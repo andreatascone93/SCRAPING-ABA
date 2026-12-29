@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import sqlite3
 import subprocess
@@ -24,7 +25,6 @@ import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import libreria as lib  # noqa: E402
@@ -49,6 +49,7 @@ def _db() -> sqlite3.Connection:
     con.executescript("""
         CREATE TABLE IF NOT EXISTS segnalati (doi TEXT PRIMARY KEY, rivista TEXT, data_report TEXT, titolo TEXT);
         CREATE TABLE IF NOT EXISTS esecuzioni (inizio TEXT, fine TEXT, esito TEXT, nuovi INTEGER, dettaglio TEXT);
+        CREATE TABLE IF NOT EXISTS riviste_ok (chiave TEXT PRIMARY KEY, ultima TEXT);
     """)
     return con
 
@@ -72,20 +73,87 @@ def serve_recupero(ore: int = 24) -> bool:
 def novita_rivista(issn: str, dal: date) -> list[dict]:
     items, cursore = [], "*"
     for _ in range(10):  # al massimo 1000 articoli per rivista
-        r = requests.get(
-            f"https://api.crossref.org/journals/{issn}/works",
-            params={"filter": f"from-created-date:{dal.isoformat()}", "rows": 100, "cursor": cursore,
-                    "select": "DOI,title,author,issued,published,container-title,abstract,type,created"},
-            headers={"User-Agent": ricerca.UA}, timeout=30,
-        )
-        r.raise_for_status()
-        msg = r.json()["message"]
+        msg = riviste.chiedi_crossref(
+            f"journals/{issn}/works",
+            {"filter": f"from-created-date:{dal.isoformat()}", "rows": 100, "cursor": cursore,
+             "select": "DOI,title,author,issued,published,container-title,abstract,type,created"},
+        )["message"]
         items += msg.get("items", [])
         cursore = msg.get("next-cursor")
         if not cursore or len(msg.get("items", [])) < 100:
             break
-        time.sleep(0.3)
+        time.sleep(1)
     return items
+
+
+# --------------------------------------------------------------------------- #
+# Da quando controllare ogni rivista (così una rivista saltata non perde giorni)
+# --------------------------------------------------------------------------- #
+
+def _chiave(riv: dict) -> str:
+    return riv["issn"][0]
+
+
+def ultima_ok_rivista(riv: dict) -> datetime | None:
+    """Ultimo giro in cui QUESTA rivista è stata controllata davvero.
+
+    Per le riviste mai registrate (prima di questo aggiornamento) uso l'ultimo giro riuscito in cui
+    la rivista non compariva tra gli errori.
+    """
+    with _db() as con:
+        r = con.execute("SELECT ultima FROM riviste_ok WHERE chiave = ?", (_chiave(riv),)).fetchone()
+        if r:
+            return datetime.fromisoformat(r[0])
+        for inizio, dettaglio in con.execute(
+                "SELECT inizio, dettaglio FROM esecuzioni WHERE esito = 'ok' ORDER BY inizio DESC"):
+            if f"{riv['nome']}:" not in (dettaglio or ""):
+                return datetime.fromisoformat(inizio)
+    return None
+
+
+def segna_ok_rivista(riv: dict, quando: datetime) -> None:
+    with _db() as con:
+        con.execute("INSERT INTO riviste_ok VALUES (?, ?) ON CONFLICT(chiave) DO UPDATE SET ultima = excluded.ultima",
+                    (_chiave(riv), quando.isoformat(timespec="seconds")))
+
+
+def data_partenza(riv: dict, oggi: date) -> date:
+    u = ultima_ok_rivista(riv)
+    return (u.date() - timedelta(days=1)) if u else (oggi - timedelta(days=GIORNI_PRIMO_GIRO))
+
+
+# --------------------------------------------------------------------------- #
+# Un report alla volta (l'app all'avvio e il Mac al login possono partire insieme)
+# --------------------------------------------------------------------------- #
+
+LUCCHETTO = riviste.DATI / "report.in-corso"
+LUCCHETTO_SCADUTO_S = 2 * 3600
+
+
+def prendi_lucchetto() -> bool:
+    riviste.DATI.mkdir(parents=True, exist_ok=True)
+    for _ in range(2):
+        try:
+            fd = os.open(LUCCHETTO, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, f"{os.getpid()} {datetime.now().isoformat(timespec='seconds')}".encode())
+            os.close(fd)
+            return True
+        except FileExistsError:
+            try:   # rimasto da un report interrotto (Mac spento a metà): dopo 2 ore lo tolgo
+                if time.time() - LUCCHETTO.stat().st_mtime > LUCCHETTO_SCADUTO_S:
+                    LUCCHETTO.unlink()
+                    continue
+            except FileNotFoundError:
+                continue
+            return False
+    return False
+
+
+def lascia_lucchetto() -> None:
+    try:
+        LUCCHETTO.unlink()
+    except FileNotFoundError:
+        pass
 
 
 def parole_chiave_topic() -> dict[str, list[str]]:
@@ -209,24 +277,38 @@ def riprova_pdf_mancanti() -> list[dict]:
 
 
 def esegui(notifiche: bool = True) -> dict:
+    if not prendi_lucchetto():
+        log.info("Un altro report è già in corso: non ne avvio un secondo")
+        return {"percorso": "", "nuovi": 0, "errori": [], "riviste": 0, "gia_in_corso": True,
+                "messaggio": "Sto già controllando le riviste: il report arriva tra poco."}
+    try:
+        return _esegui(notifiche)
+    finally:
+        lascia_lucchetto()
+
+
+def _esegui(notifiche: bool) -> dict:
     inizio = datetime.now()
     lib.allinea_catalogo()
-    ultima = ultima_riuscita()
-    dal = (ultima.date() - timedelta(days=1)) if ultima else (inizio.date() - timedelta(days=GIORNI_PRIMO_GIRO))
-    log.info("Report: cerco novità dal %s", dal)
-
     elenco = [r for r in riviste.elenco() if r.get("attiva")]
+    partenze = {_chiave(r): data_partenza(r, inizio.date()) for r in elenco}
+    dal = min(partenze.values(), default=inizio.date() - timedelta(days=GIORNI_PRIMO_GIRO))
+    log.info("Report: cerco novità dal %s", dal)
+    if not riviste.aspetta_rete():
+        log.warning("Ancora niente internet dopo 5 minuti: provo lo stesso")
     conta_tag = tg.conteggi()
     scelti = tg.interessi()["tag"]
     nuovi: list[dict] = []
     errori: list[str] = []
+    motivi: list[str] = []
     with _db() as con:
         gia = {r[0] for r in con.execute("SELECT doi FROM segnalati")}
     for riv in elenco:
         try:
             visti_qui = set()
+            dal_qui = partenze[_chiave(riv)]
             for issn in riv["issn"]:            # stessa rivista, ISSN cartaceo ed elettronico
-                for item in novita_rivista(issn, dal):
+                for item in novita_rivista(issn, dal_qui):
                     m = meta_da_crossref(item)
                     if not m["doi"] or m["doi"] in gia or m["doi"] in visti_qui or not m["title"]:
                         continue
@@ -239,11 +321,22 @@ def esegui(notifiche: bool = True) -> dict:
                     m["interessi"] = tg.corrisponde_testo(f"{m['title']} {m['abstract']}", scelti)
                     m["in_libreria"] = lib.esiste_duplicato(m["doi"], None) or ""
                     nuovi.append(m)
-                time.sleep(0.3)
-            log.info("%s: %d nuovi", riv["nome"], len(visti_qui))
-        except Exception as e:  # una rivista che non risponde non blocca le altre
+                time.sleep(1)
+            segna_ok_rivista(riv, inizio)
+            log.info("%s: %d nuovi (dal %s)", riv["nome"], len(visti_qui), dal_qui)
+        except riviste.CrossrefNonRisponde as e:  # una rivista che non risponde non blocca le altre
+            log.warning("Errore con %s: %s", riv["nome"], e.motivo)
+            motivi.append(e.motivo)
+            errori.append(f"{riv['nome']}: non sono riuscito a controllarla ({e.motivo}).")
+        except Exception as e:
             log.exception("Errore con %s", riv["nome"])
-            errori.append(f"{riv['nome']}: non sono riuscito a controllarla ({type(e).__name__})")
+            motivi.append("errore imprevisto")
+            errori.append(f"{riv['nome']}: non sono riuscito a controllarla (errore imprevisto: {type(e).__name__}).")
+    if errori:
+        if len(errori) == len(elenco) and len(set(motivi)) == 1:
+            errori = [f"Non sono riuscito a controllare nessuna rivista: {motivi[0]}."]
+        errori.append("Le riviste saltate le ricontrollo da sole al prossimo giro, dal giorno in cui le ho "
+                      "controllate l'ultima volta: non si perde nessun articolo. Puoi anche premere «Riprova ora».")
 
     # PDF libero? (Europe PMC + OpenAlex per DOI, senza chiave)
     if nuovi:
@@ -292,14 +385,16 @@ def esegui(notifiche: bool = True) -> dict:
     except Exception:
         log.exception("Post per Instagram non preparati")
 
-    tutto_ko = elenco and len(errori) == len(elenco)
+    tutto_ko = bool(elenco) and len(motivi) == len(elenco)
     with _db() as con:
         con.executemany("INSERT OR IGNORE INTO segnalati VALUES (?,?,?,?)",
                         [(a["doi"], a["rivista"], report["data"], a["title"]) for a in nuovi])
         con.execute("INSERT INTO esecuzioni VALUES (?,?,?,?,?)",
                     (inizio.isoformat(timespec="seconds"), datetime.now().isoformat(timespec="seconds"),
                      "errore" if tutto_ko else "ok", len(nuovi), "; ".join(errori)))
-    if notifiche:
+    if notifiche and tutto_ko:
+        notifica("Postilla – Report del giorno", f"Riviste non controllate: {motivi[0] if len(set(motivi)) == 1 else 'Crossref non rispondeva'}. Riprovo al prossimo giro.")
+    elif notifiche:
         affini = sum(bool(a["topic_affini"]) for a in nuovi)
         n_int = sum(bool(a["interessi"]) for a in nuovi)
         testo = (f"{len(nuovi)} articoli nuovi" + (f", ★ {n_int} nei tuoi interessi" if n_int else "")

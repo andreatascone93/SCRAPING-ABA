@@ -82,7 +82,8 @@
         {% else %}Nessun articolo nuovo nelle {{ r.riviste_controllate }} riviste seguite.{% endif %}
         <span class="piccolo">(controllate {{ r.riviste_controllate }} riviste, novità dal {{ r.dal[8:10] }}/{{ r.dal[5:7] }})</span>
       </p>
-      {% for e in r.errori %}<div class="avviso giallo">{{ icon('attenzione') }}<div>{{ e }}</div></div>{% endfor %}
+      {% if r.errori %}<div class="avviso giallo">{{ icon('attenzione') }}<div>{% for e in r.errori %}{{ e }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+        <div style="margin-top:8px"><button class="btn piccolo" onclick="document.getElementById('ora').click()">{{ icon('aggiorna') }}Riprova ora</button></div></div></div>{% endif %}
       {% if r.sintesi %}<div class="digest-sintesi"><div class="etichetta" style="margin-bottom:6px">Cosa è uscito</div>{{ r.sintesi|md }}</div>{% endif %}
 
       {% if gruppi|length > 1 %}
@@ -222,8 +223,10 @@ document.getElementById("ora").onclick = async e => {
   try {
     const { lavoro } = await api("/api/report/esegui", {});
     const r = await seguiLavoro(lavoro, document.getElementById("av"), { indeterminato: true });
-    toast(r.nuovi ? `${r.nuovi} articoli nuovi` : "Nessun articolo nuovo");
-    setTimeout(() => location.href = "/report", 900);
+    if (r.gia_in_corso) { toast(r.messaggio, 5000); e.target.disabled = false; return; }
+    const ko = (r.errori || []).length ? " · alcune riviste non hanno risposto" : "";
+    toast((r.nuovi ? `${r.nuovi} articoli nuovi` : "Nessun articolo nuovo") + ko, ko ? 5000 : 3000);
+    setTimeout(() => location.href = "/report", ko ? 2500 : 900);
   } catch (err) { toast(err.message); e.target.disabled = false; }
 };
 </script>
