@@ -815,13 +815,14 @@ function mano(c, x, y, gradi, lato, k = 1) {
 }
 // Il viso. e = { occhi, pupilla: raggi; guarda: [dx, dy]; chiusi: strizzati; stretto: la palpebra di sotto che sale;
 // ciglia: quanto stanno alte; piega: > 0 l'estremo interno sale (in ansia), < 0 scende; bocca: sorriso | o | urlo | linea |
-// tirata; apre: 0-1; goccia: 0-1; dx, dy, gira (gradi), k: la testa che si sposta, si inclina, si gonfia }
+// tirata; apre: 0-1; goccia: 0-1; dx, dy, gira (gradi), k: la testa che si sposta, si inclina, si gonfia;
+// ciuffo: false per chi ha già i suoi capelli (la figura di «Qui prende!») }
 function viso(c, cx, cy, e) {
   c.save(); c.translate(cx + (e.dx || 0), cy + (e.dy || 0)); c.rotate((e.gira || 0) * Math.PI / 180); c.scale(e.k || 1, e.k || 1);
   c.lineJoin = "round"; c.lineCap = "round"; c.strokeStyle = INK;
   [-1, 1].forEach(d => { c.beginPath(); c.ellipse(d * 108, 8, 17, 27, 0, 0, 7); c.fillStyle = FOGLIO; c.fill(); c.lineWidth = 6; c.stroke(); });
   c.beginPath(); c.ellipse(0, 0, 108, 118, 0, 0, 7); c.fillStyle = FOGLIO; c.fill(); c.lineWidth = 7; c.stroke();
-  c.lineWidth = 6; c.beginPath(); c.moveTo(-40, -110); c.quadraticCurveTo(-14, -152, 16, -124); c.moveTo(-8, -116); c.quadraticCurveTo(22, -160, 50, -118); c.stroke();
+  if (e.ciuffo !== false) { c.lineWidth = 6; c.beginPath(); c.moveTo(-40, -110); c.quadraticCurveTo(-14, -152, 16, -124); c.moveTo(-8, -116); c.quadraticCurveTo(22, -160, 50, -118); c.stroke(); }
   const oy = -18, ox = 42;
   [-1, 1].forEach(d => {
     const x = d * ox;
@@ -1247,10 +1248,616 @@ function scenetta(c, s, t, m, o) {
     }
   });
 }
+// ---------------------------------------------------------------- «Qui prende!»: i tre passi del selezionismo
+// La vignetta di copertina del N°2 dei Principi che si muove (dal 29/12/2026). In una casa nuova il telefono non
+// prende: chi telefona prova in corridoio, sul balcone, in cucina (la variazione); alla finestra le tacche si
+// riempiono (la selezione); il giorno dopo va dritto alla finestra (la ritenzione). Sopra il riquadro c'è il passo
+// con la sua riga, sotto il registro dei tentativi con il loro esito. La figura è quella della copertina
+// (Carosello.PEZZI.vgPersona) con il viso dei reel. I gesti durano sempre uguale; le scritte seguono il ritmo.
+const { vgPersona } = C.PEZZI;
+const QP_PASSI = [["Variazione", "Compaiono risposte diverse."], ["Selezione", "Le conseguenze ne selezionano alcune."],
+  ["Ritenzione", "Quelle selezionate si conservano."]];
+// i passi come sono scritti nella scena (s.passi: [{ nome, riga }]); quello che manca resta quello di serie
+const qpPassi = (s, base = QP_PASSI) => base.map(([nome, riga], i) => { const x = (Array.isArray(s.passi) ? s.passi : [])[i] || {};
+  return [String(x.nome || "").trim() || nome, String(x.riga || "").trim() || riga]; });
+// il riquadro (x, y, w, h nella pagina) e la figura dentro il riquadro (fx, fy: il centro della testa; k: la scala)
+const QPG = { x: 96, y: 630, w: 888, h: 690, fx: 430, fy: 318, k: .7 };
+// Le tappe: p = il luogo; da = quando il suo riquadro comincia a entrare; su = quando il telefono si alza; esito =
+// quando si vede se prende; dopo = il giorno dopo. I tre passi cominciano a scriversi a QP.passi; ciglia = quando
+// la figura batte le ciglia (mai mentre guarda l'esito).
+const QP = { scorre: .4, fine: 10, passi: [1.9, 5.1, 8], ciglia: [1.45, 2.7, 6.4, 9.6],
+  tappe: [{ p: 0, da: 0, su: .5, esito: .9 }, { p: 1, da: 1.3, su: 1.72, esito: 2.12 }, { p: 2, da: 2.55, su: 2.97, esito: 3.37 },
+    { p: 3, da: 3.8, su: 4.22, esito: 4.62 }, { p: 0, da: 7.4, dopo: true }, { p: 3, da: 8, su: 8.4, esito: 8.75, dopo: true }] };
+const qpNuvola = (c, x, y, k) => {
+  const forme = [() => c.ellipse(x - 54 * k, y + 8 * k, 44 * k, 30 * k, 0, 0, 7), () => c.ellipse(x, y - 14 * k, 56 * k, 42 * k, 0, 0, 7),
+    () => c.ellipse(x + 58 * k, y + 6 * k, 46 * k, 32 * k, 0, 0, 7), () => tracciatoIn(c, x - 96 * k, y + 2 * k, 196 * k, 38 * k, 19 * k)];
+  c.lineWidth = 11; c.strokeStyle = INK; forme.forEach(f => { c.beginPath(); f(); c.stroke(); });
+  c.fillStyle = matita(c, "cielo"); forme.forEach(f => { c.beginPath(); f(); c.fill(); });
+};
+// I quattro luoghi. nome: come sta scritto nel registro; mano: quale mano tiene il telefono (0 la sinistra di chi guarda);
+// posa: dove arriva quella mano quando lo alza (in unità della figura, dal centro della testa: ux, uy; g: gradi; h:
+// l'avambraccio); guarda: dove vanno gli occhi; terra: il piano che taglia il busto; appoggia: l'altra mano sta su quel
+// piano; libera: dove sta l'altra mano se un piano non c'è; dietro e davanti: che cosa si disegna prima e dopo la figura
+const QP_LUOGHI = [
+  { nome: "corridoio", mano: 1, posa: { ux: 226, uy: 30, g: 14, h: 150 }, guarda: [11, 0], terra: 900,
+    libera: { x: 430 - 172 * .7, y: 318 + 400 * .7, g: 180, h: 170, fuori: 4 },
+    dietro(c) {
+      sagoma(c, () => c.rect(52, 84, 196, 640), matita(c, "lilla"), 6);                    // la porta, con le sue specchiature
+      sagoma(c, () => tracciatoIn(c, 84, 120, 132, 196, 8), null, 4); sagoma(c, () => tracciatoIn(c, 84, 396, 132, 330, 8), null, 4);
+      sagoma(c, () => c.arc(224, 356, 11, 0, 7), COLORI.limone[0], 5);
+      lineette(c, [[248, 648, 900, 648]], 5, INK);                                           // il battiscopa
+      c.save(); c.translate(716, 112); c.rotate(.03);                                        // un quadro alla parete
+      sagoma(c, () => c.rect(-96, -68, 192, 136), "#fff", 6);
+      c.save(); c.beginPath(); c.rect(-80, -52, 160, 104); c.clip();
+      sagoma(c, () => { c.moveTo(-90, 60); c.quadraticCurveTo(-44, -34, 8, 28); c.quadraticCurveTo(40, -8, 90, 34); c.lineTo(90, 60); c.closePath(); }, matita(c, "menta"), 4);
+      sagoma(c, () => c.arc(46, -24, 14, 0, 7), COLORI.limone[0], 4);
+      c.restore();
+      sagoma(c, () => c.rect(-80, -52, 160, 104), null, 4);
+      c.restore();
+    } },
+  { nome: "balcone", mano: 1, posa: { ux: 262, uy: -168, g: 22, h: 176 }, guarda: [9, -9], terra: 900,
+    libera: { x: 430 - 236 * .7, y: 548 - 78 * .7, g: 185, h: 178, fuori: 18 },
+    dietro(c) {
+      qpNuvola(c, 160, 112, 1); qpNuvola(c, 770, 400, .78);
+      // il palazzo di fronte, con l'antenna sul tetto
+      sagoma(c, () => { c.moveTo(-10, 560); c.lineTo(-10, 392); c.lineTo(112, 318); c.lineTo(234, 392); c.lineTo(234, 560); c.closePath(); }, FOGLIO, 5);
+      [[40, 424], [136, 424]].forEach(([x, y]) => sagoma(c, () => c.rect(x, y, 56, 64), matita(c, "lilla"), 4));
+      lineette(c, [[176, 356, 176, 286], [152, 300, 200, 300], [160, 318, 192, 318]], 5, INK);
+    },
+    davanti(c) {
+      for (let x = 34; x < 888; x += 63) lineette(c, [[x, 566, x, 700]], 7, INK);         // la ringhiera
+      sagoma(c, () => tracciatoIn(c, -20, 548, 928, 24, 12), FOGLIO, 6);
+      // la fioriera appesa alla ringhiera
+      [[84, 478, -.5], [124, 458, -.15], [166, 452, .2], [206, 470, .55], [146, 486, 0]].forEach(([x, y, g]) =>
+        sagoma(c, () => c.ellipse(x, y, 17, 40, g, 0, 7), matita(c, "menta"), 5));
+      sagoma(c, () => tracciatoIn(c, 54, 506, 196, 76, 12), matita(c, "corallo"), 6);
+    } },
+  { nome: "cucina", mano: 0, posa: { ux: -256, uy: -128, g: -20, h: 170 }, guarda: [-9, -8], terra: 560, appoggia: true,
+    dietro(c) {
+      lineette(c, [[0, 412, 888, 412], [0, 486, 888, 486], ...[...Array(13)].map((q, i) => [i * 74, 412, i * 74, 560])], 3, "rgba(23,21,28,.16)");   // le piastrelle
+      lineette(c, [[470, 0, 470, 50]], 5, INK);                                              // la lampada
+      sagoma(c, () => { c.moveTo(448, 50); c.lineTo(492, 50); c.lineTo(536, 110); c.lineTo(404, 110); c.closePath(); }, matita(c, "limone"), 6);
+      // la mensola: la moka, un barattolo, una tazza
+      lineette(c, [[626, 276, 626, 304], [824, 276, 824, 304]], 6, INK);
+      sagoma(c, () => tracciatoIn(c, 590, 258, 270, 20, 9), FOGLIO, 6);
+      c.lineWidth = 6; c.strokeStyle = INK; c.beginPath(); c.moveTo(670, 176); c.quadraticCurveTo(704, 182, 668, 210); c.stroke();
+      sagoma(c, () => { c.moveTo(612, 258); c.lineTo(668, 258); c.lineTo(658, 210); c.lineTo(622, 210); c.closePath(); }, "#fff", 5);
+      sagoma(c, () => { c.moveTo(622, 210); c.lineTo(658, 210); c.lineTo(670, 160); c.lineTo(604, 156); c.closePath(); }, "#fff", 5);
+      sagoma(c, () => c.arc(640, 150, 7, 0, 7), INK, 0);
+      sagoma(c, () => tracciatoIn(c, 710, 196, 50, 62, 8), matita(c, "lilla"), 5); sagoma(c, () => tracciatoIn(c, 705, 184, 60, 16, 6), "#fff", 5);
+      c.lineWidth = 5; c.beginPath(); c.arc(834, 240, 11, -Math.PI * .5, Math.PI * .5); c.stroke();
+      sagoma(c, () => tracciatoIn(c, 790, 222, 44, 36, 8), matita(c, "corallo"), 5);
+    },
+    davanti(c) {
+      sagoma(c, () => c.rect(-10, 590, 908, 200), matita(c, "pesca"), 6);                   // gli sportelli sotto il piano
+      lineette(c, [[296, 590, 296, 700], [592, 590, 592, 700]], 5, INK);
+      [252, 340, 636].forEach(x => sagoma(c, () => c.arc(x, 636, 9, 0, 7), "#fff", 4));
+      sagoma(c, () => tracciatoIn(c, -20, 560, 928, 34, 10), FOGLIO, 6);                     // il piano
+      lineette(c, [[676, 500, 646, 500], [776, 500, 806, 500]], 7, INK);                     // una pentola
+      sagoma(c, () => tracciatoIn(c, 670, 488, 112, 72, 12), matita(c, "cielo"), 6);
+      sagoma(c, () => tracciatoIn(c, 662, 474, 128, 18, 9), "#fff", 5); sagoma(c, () => c.arc(726, 468, 8, 0, 7), INK, 0);
+    } },
+  { nome: "finestra", mano: 1, posa: { ux: 300, uy: -84, g: 12, h: 192 }, guarda: [9, -8], terra: 545, appoggia: true, prende: true,
+    dietro(c) {
+      // il muro (qualche mattone), il vano in ombra, le tende, il telaio
+      lineette(c, [[36, 268, 108, 268], [78, 400, 146, 400], [28, 532, 98, 532], [640, 440, 722, 440], [752, 536, 834, 536], [650, 632, 732, 632],
+        [212, 644, 292, 644], [430, 664, 512, 664], [56, 660, 120, 660], [792, 664, 860, 664]], 5, INK);
+      const vano = () => c.rect(178, 139, 392, 406);
+      sagoma(c, vano, matita(c, "lilla"), 0);
+      c.save(); c.beginPath(); vano(); c.clip();
+      sagoma(c, () => { c.moveTo(172, 133); c.lineTo(346, 133); c.quadraticCurveTo(318, 237, 172, 287); c.closePath(); }, matita(c, "rosa"), 6);
+      sagoma(c, () => { c.moveTo(576, 133); c.lineTo(402, 133); c.quadraticCurveTo(430, 237, 576, 287); c.closePath(); }, matita(c, "rosa"), 6);
+      c.restore();
+      sagoma(c, vano, null, 8);
+    },
+    davanti(c) {
+      sagoma(c, () => tracciatoIn(c, 147, 545, 454, 39, 14), FOGLIO, 7);                     // il davanzale
+      c.lineWidth = 6; c.strokeStyle = INK; c.beginPath(); c.arc(186, 514, 15, Math.PI * .5, Math.PI * 1.5); c.stroke();     // la tazzina, col suo fumo
+      sagoma(c, () => tracciatoIn(c, 186, 486, 50, 59, 10), FOGLIO, 6);
+      c.fillStyle = COLORI.corallo[0]; c.fillRect(189, 503, 44, 14); lineette(c, [[187, 503, 235, 503], [187, 517, 235, 517]], 4, INK);
+      c.lineWidth = 5; c.strokeStyle = INK;
+      [[200, -1], [222, 1]].forEach(([x, d]) => { c.beginPath(); c.moveTo(x, 472); c.bezierCurveTo(x + d * 12, 461, x - d * 12, 450, x, 436); c.stroke(); });
+    } },
+];
+// Le tacche del segnale, da (x, y) in basso a sinistra: «piene» dice quante (anche a metà: la tacca si riempie dal basso)
+function qpTacche(c, x, y, k, piene) {
+  for (let i = 0; i < 4; i++) {
+    const h = (14 + i * 11) * k, q = clamp(piene - i), forma = () => tracciatoIn(c, x + i * 17 * k, y - h, 12 * k, h, 3 * k);
+    sagoma(c, forma, FOGLIO, 5);
+    if (q > 0) { c.save(); c.beginPath(); c.rect(x + i * 17 * k - 6, y - h * q, 12 * k + 12, h * q + 6); c.clip(); sagoma(c, forma, COLORI.menta[0], 5); c.restore(); }
+  }
+}
+// Una tappa nel riquadro, al secondo ts della scena (una tappa già passata resta com'era quando è uscita)
+// i capelli da adulto, come in copertina: una calotta con la riga da una parte
+function qpCapelli(c, x, y, e, k, tinta = "pesca") {
+  c.save(); c.translate(x + (e.dx || 0), y + (e.dy || 0)); c.rotate((e.gira || 0) * Math.PI / 180); c.scale((e.k || 1) * k * 1.18, (e.k || 1) * k * 1.18);
+  sagoma(c, () => { c.ellipse(0, -4, 116, 126, 0, Math.PI * 1.11, Math.PI * 1.89); c.lineTo(100, -48); c.quadraticCurveTo(34, -84, -36, -96);
+    c.quadraticCurveTo(-66, -84, -100, -48); c.closePath(); }, matita(c, tinta), 9);
+  c.restore();
+}
+// La testa di queste figure (vgPersona) resta appoggiata al busto, alla distanza della copertina: l'espressione cambia
+// il viso ma non lo alza né lo abbassa (dy e dx valgono per la figura intera dei reel, che ha il suo collo)
+const qpFerma = e => ({ ...e, dx: 0, dy: 0 });
+// o.ciglia: quando batte le ciglia (di serie QP.ciglia); o.fumetto: false per non scrivere «Qui prende!»
+function qpQuadro(c, q, ts, o = {}) {
+  const G = QPG, P = QP_LUOGHI[q.p], d = P.mano ? 1 : -1, batte = (o.ciglia || QP.ciglia).some(x => ts >= x && ts < x + .12);
+  const kSu = q.su == null ? 0 : rimbalzo(fase(ts, q.su, .42)), giu = { ux: d * 190, uy: 258, g: d * 36, h: 118 };
+  const attiva = { x: G.fx + tra(giu.ux, P.posa.ux, kSu) * G.k, y: G.fy + tra(giu.uy, P.posa.uy, kSu) * G.k, g: tra(giu.g, P.posa.g, kSu), h: tra(giu.h, P.posa.h, kSu) };
+  const mani = [null, null]; mani[P.mano] = attiva; if (P.libera) mani[1 - P.mano] = P.libera;
+  c.fillStyle = FOGLIO; c.fillRect(0, 0, G.w, G.h);
+  c.lineJoin = "round"; c.lineCap = "round";
+  P.dietro(c);
+  const chi = vgPersona(c, { x: G.fx, y: G.fy, k: G.k, maglia: "menta", e: {}, mani }, P.terra);
+  if (P.davanti) P.davanti(c);
+  // il telefono nella mano che lo tiene; il tracciato segue la mano, il tratteggio dello schermo no
+  const rad = attiva.g * Math.PI / 180, inMano = f => () => { c.save(); c.translate(attiva.x, attiva.y); c.rotate(rad); c.scale(G.k, G.k); f(); c.restore(); };
+  sagoma(c, inMano(() => tracciatoIn(c, -62, -213, 108, 200, 24)), INK, 0);
+  sagoma(c, inMano(() => tracciatoIn(c, -48, -193, 80, 144, 12)), matita(c, "cielo"), 0);
+  chi.mano(P.mano); if (P.appoggia || P.libera) chi.mano(1 - P.mano);
+  // il viso: guarda il telefono, lo segue quando sale, e reagisce all'esito
+  const visoDi = (nome, guarda, altro = {}) => ({ ...ESPRESSIONI[nome], ciglia: Math.min(ESPRESSIONI[nome].ciglia, 46), guarda, ...altro });
+  const stati = [{ t: -9, e: q.su == null ? visoDi("sereno", [10, 2]) : visoDi("sereno", [d * 8, 9]) }];
+  if (q.su != null) stati.push({ t: q.su, e: visoDi(q.dopo ? "sereno" : "curioso", P.guarda) });
+  if (q.esito != null && !P.prende) stati.push({ t: q.esito + .05, e: visoDi("perplesso", P.guarda, { gira: -4 * d }) });
+  if (q.esito != null && P.prende) {
+    if (!q.dopo) stati.push({ t: q.esito + .2, e: visoDi("sorpreso", P.guarda, { dy: -4 }) });
+    stati.push({ t: q.esito + (q.dopo ? .05 : .62), e: visoDi("contento", P.guarda) });
+  }
+  let i = 0; while (i + 1 < stati.length && ts >= stati[i + 1].t) i++;
+  const e = qpFerma(mescola(stati[Math.max(0, i - 1)].e, stati[i].e, i ? rimbalzo(fase(ts, stati[i].t, .24)) : 1));
+  if (batte && !e.chiusi) e.batte = true;
+  viso(c, G.fx, G.fy, { ...e, k: (e.k || 1) * G.k * 1.18, ciuffo: false });
+  qpCapelli(c, G.fx, G.fy, e, G.k);
+  // le tacche accanto al telefono: vuote (con la croce), o che si riempiono (con la stellina)
+  if (q.su == null) return;
+  const aT = fase(ts, q.su + .26, .18), kT = 2.2 * G.k, largT = 63 * kT;
+  if (aT <= 0) return;
+  const cx = attiva.x + (-8 * Math.cos(rad) + 113 * Math.sin(rad)) * G.k, cy = attiva.y + (-8 * Math.sin(rad) - 113 * Math.cos(rad)) * G.k;
+  const dopoEsito = ts - q.esito, trema = !P.prende && dopoEsito >= 0 ? Math.sin(dopoEsito * 60) * 5 * (1 - fase(dopoEsito, 0, .35)) : 0;
+  const bx = (d > 0 ? cx + 96 * G.k : cx - 96 * G.k - largT) + trema, by = cy + 56 * G.k;
+  c.save(); c.globalAlpha *= aT;
+  qpTacche(c, bx, by, kT, !P.prende ? 0 : q.dopo ? 4 * fase(dopoEsito, 0, .14) : clamp(dopoEsito / .15, 0, 4));
+  c.restore();
+  if (!P.prende) icona(c, "falso", d > 0 ? bx + largT + 34 : bx + 10, d > 0 ? by - 47 * kT + 18 : by - 47 * kT + 4, 25, fase(dopoEsito, 0, .3));
+  else {
+    const kSt = fase(dopoEsito, q.dopo ? .12 : .6, .3);
+    if (kSt > 0) {
+      c.save(); c.translate(cx + 188 * G.k, cy + 116 * G.k); c.rotate(.3); c.scale(rimbalzo(kSt), rimbalzo(kSt));
+      sagoma(c, () => { for (let j = 0; j < 8; j++) { const g = j * Math.PI / 4, r = j % 2 ? 13 : 33; c.lineTo(Math.cos(g) * r, Math.sin(g) * r); } c.closePath(); }, COLORI.limone[0], 5);
+      c.restore();
+    }
+    // il fumetto, il primo giorno
+    const kFu = q.dopo || o.fumetto === false ? 0 : fase(dopoEsito, .8, .3);
+    if (kFu > 0) {
+      const F = { x: 22, y: 16, w: 356, h: 104, px: 362, py: 240 }, k = .55 + .45 * rimbalzo(kFu);
+      fumetto(c, F.x, F.y, F.w, F.h, F.px, F.py, kFu);
+      c.save(); c.globalAlpha *= clamp(kFu * 2.5); c.translate(F.px, F.py); c.scale(k, k); c.translate(-F.px, -F.py);
+      c.font = `800 54px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("Qui prende!", F.x + F.w / 2, F.y + F.h / 2 + 3);
+      c.restore(); c.textAlign = "left";
+    }
+  }
+}
+function scenettaQuiPrende(c, s, t, m, o) {
+  const t0 = m.scena.t0, ts = t - t0, tinta = o.tinta, G = QPG, T = QP.tappe;
+  if (ts < QP.fine) segna(t); else segna(Math.floor(ts * 12));
+  let v = 0; while (v + 1 < T.length && ts >= T[v + 1].da) v++;
+  const giornoDopo = T.findIndex(q => q.dopo), ultima = T[T.length - 1];
+  if (REG) {
+    T.forEach((q, i) => {
+      if (i) suona("qs" + i, "tratto", t0 + q.da, { d: .4, g: .5, v: i + 2 });                    // il riquadro che scorre
+      if (q.esito == null) return;
+      if (!QP_LUOGHI[q.p].prende) { suona("qn" + i, "tac", t0 + q.esito, { g: .9, v: i }); suona("qr" + i, "tratto", t0 + q.esito + .05, { d: .3, g: .5, v: i }); }
+      else if (q.dopo) suona("qc" + i, "campanello", t0 + q.esito + .1, { g: .75, v: 1 });
+      else { [0, 1, 2, 3].forEach(j => suona("qt" + j, j % 2 ? "tac" : "tic", t0 + q.esito + j * .15, { g: .7 + j * .1, v: j })); suona("qc" + i, "campanello", t0 + q.esito + .6, {}); }
+    });
+    suona("qd", "tratto", t0 + T[giornoDopo].da + .12, { d: .35, g: .6, v: 9 });
+    suona("qe", "evidenziatore", t0 + ultima.esito + .25, { d: .5, g: .9, v: 3 });
+  }
+  // in alto: l'occhiello, poi il passo (il numero, il nome battuto a macchina) e la sua riga
+  occhiello(c, s.occhiello, X, Y_OCC, { a: E(t, m.occhiello) * (1 - fase(ts, QP.passi[0] - .35, .25)), tinta });
+  qpPassi(s).forEach(([nome, riga], i) => {
+    const bn = m["p" + i], br = m["d" + i], poi = m["p" + (i + 1)], via = poi ? 1 - fase(t, poi.t0 - .32, .22) : 1;
+    if (!REG && (via <= 0 || t < bn.t0)) return;
+    c.save(); c.globalAlpha *= via; icona(c, String(i + 1), X + 50, 462, 48, PI(t, bn, .4), "limone"); c.restore();
+    scriviB(c, adatta(c, nome, { max: 98, min: 60, larg: 720, righe: 1, bilancia: false }), X + 128, 406, { ...B(t, bn), a: E(t, bn) * via, sfuma: via, tinta });
+    scriviB(c, adatta(c, riga, { ...corpo(52), max: 52, min: 36, larg: LG, righe: 1, bilancia: false }), X, 540, { ...B(t, br), a: E(t, br) * via, sfuma: via, colore: TESTO, tinta });
+  });
+  // il riquadro: la tappa di adesso e, mentre scorre, quella di prima che se ne va a sinistra
+  const kS = v ? dolce(fase(ts, T[v].da, QP.scorre)) : 1, riquadro = () => tracciatoIn(c, 0, 0, G.w, G.h, 34);
+  c.save(); c.translate(G.x, G.y);
+  c.save(); c.beginPath(); riquadro(); c.clip();
+  if (kS < 1) { c.save(); c.translate(-G.w * kS, 0); qpQuadro(c, T[v - 1], ts); c.restore(); }
+  c.save(); c.translate(G.w * (1 - kS), 0); qpQuadro(c, T[v], ts);
+  if (kS < 1) lineette(c, [[0, -10, 0, G.h + 10]], 7, INK);
+  c.restore();
+  // «Il giorno dopo»: la didascalia sta ferma mentre i riquadri scorrono
+  const kD = fase(ts, T[giornoDopo].da + .1, .3);
+  if (kD > 0) {
+    c.save(); c.translate(284, 22); c.rotate(-.02); c.scale(.6 + .4 * rimbalzo(kD), .6 + .4 * rimbalzo(kD)); c.globalAlpha *= clamp(kD * 3);
+    c.font = `700 40px ${F_TIT}`; const w = c.measureText("Il giorno dopo").width + 48;
+    sagoma(c, () => c.rect(0, 0, w, 66), matita(c, "limone"), 6);
+    c.fillStyle = INK; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText("Il giorno dopo", 24, 35);
+    c.restore();
+  }
+  c.restore();
+  c.beginPath(); riquadro(); c.lineWidth = 7; c.strokeStyle = INK; c.lineJoin = "round"; c.stroke();
+  c.restore();
+  // il registro dei tentativi: il nome del luogo quando ci si arriva, il segno quando si vede l'esito
+  const yR = G.y + G.h + 58, passoR = 222;
+  T.slice(0, giornoDopo).forEach((q, i) => {
+    const P = QP_LUOGHI[q.p], x0 = X + i * passoR, aN = fase(ts, q.da + (i ? QP.scorre * .6 : .2), .3);
+    if (aN <= 0) return;
+    const resta = P.prende ? 1 : 1 - .68 * fase(ts, ultima.da, .4);                                // il giorno dopo i tentativi andati a vuoto sbiadiscono
+    c.save(); c.globalAlpha *= aN * resta;
+    let px = 32; c.font = `700 ${px}px ${F_TIT}`;
+    while (px > 22 && c.measureText(P.nome).width > passoR - 64) { px--; c.font = `700 ${px}px ${F_TIT}`; }
+    if (P.prende) {                                                                                // e quello selezionato si evidenzia
+      const kE = dolce(fase(ts, ultima.esito + .25, .5)), w = c.measureText(P.nome).width;
+      if (kE > 0) { c.save(); c.beginPath(); c.rect(x0 + 48, yR - 30, (w + 24) * kE, 60); c.clip(); c.fillStyle = matita(c, "menta", false); tondo(c, x0 + 50, yR - 6, w + 18, 24, 9); c.fill(); c.restore(); }
+    }
+    c.fillStyle = INK; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(P.nome, x0 + 58, yR + 2);
+    const kEs = fase(ts, q.esito + (P.prende ? .6 : 0), .35);                                      // il sì arriva a tacche piene, con la stellina
+    if (kEs <= 0) { c.setLineDash([7, 8]); c.lineWidth = 4; c.strokeStyle = GRIGIO; c.beginPath(); c.arc(x0 + 24, yR, 22, 0, 7); c.stroke(); c.setLineDash([]); }
+    else icona(c, P.prende ? "vero" : "falso", x0 + 24, yR, 23, kEs);
+    c.restore();
+  });
+}
+// ---------------------------------------------------------------- le tre fonti, a schermo diviso
+// Dal 29/12/2026, per il reel del N°2 dei Principi: da dove arriva una risposta nuova. Due atti in una scena sola.
+// Primo: «Selezionismo comportamentale», con lo schemino che mette accanto la specie e l'individuo lungo i tre passi.
+// Secondo: i nomi dei passi salgono in una riga (dove si accende il passo in corso) e sotto restano tre fasce, una per
+// fonte di variabilità (estinzione, imitazione, regole). Si riproducono una alla volta: quella in onda si apre ed è a
+// colori, le altre restano strette e in grigio; ognuna fa tutta la strada (variazione, selezione, ritenzione). Alla
+// fine tornano tutte a colori, con la frase che chiude e le fonti.
+const TF_TITOLI = ["[[Selezionismo]] comportamentale", "La stessa logica dell'evoluzione:", "Tre fonti di variabilità",
+  "Senza variazione non c'è niente da selezionare."];
+// i tre passi: il nome e la riga che lo spiega mentre è acceso
+const TF_PASSI = [["Variazione", "Compare una risposta nuova."], ["Selezione", "Contatta il rinforzo: è selezionata."],
+  ["Ritenzione", "Si mantiene: la volta dopo si riparte da lì."]];
+// lo schemino: che cosa vuol dire ogni passo per una specie e per un individuo
+const TF_SCHEMA = { colonne: ["In una specie", "In un individuo"],
+  celle: [["le caratteristiche", "le risposte"], ["dall'ambiente", "dalle conseguenze"], ["nelle generazioni", "nel repertorio"]] };
+// nome della fonte, che cosa vuol dire, il cartellino della finestra all'inizio e la volta dopo
+const TF_FONTI = [["Estinzione", "senza rinforzo, la risposta varia", "casa nuova", "il giorno dopo"],
+  ["Imitazione", "si riproduce ciò che fa un modello", "", "la volta dopo"],
+  ["Regole", "un'istruzione descrive che cosa fare", "", "la volta dopo"]];
+// Le misure. In alto, nel secondo atto: il titolo (grande in tY; quando la prima fascia va in onda si fa piccolo, in eY,
+// rimpicciolito di eK), la riga dei passi (alla pari in pY, alta pH; con una fascia in onda sale in qY, alta qH: il
+// passo in corso è largo e scritto in grande, gli altri restano un numero, largo qMin) e la riga che lo spiega (rY).
+// Le fasce vanno da y0 a y1. Ogni fascia ha una testata (alta tr) e sotto la finestra: aperta è alta ap, stretta quel
+// che resta, alla pari un terzo (alla fine un filo meno, per le fonti). La scena è disegnata nelle misure del riquadro
+// di «Qui prende!» (888 × 690) e centrata: aperta è in scala s e si vede da su in giù (ai lati se ne perde un filo);
+// stretta è in scala sStretta e si vede solo la striscia dei visi (da suStretta); a metà strada, alla fine, le teste
+// con le spalle. sY e sP: le righe dello schemino
+const TFG = { x: 96, w: 834, tY: 366, eY: 362, eK: .6, pY: 452, pH: 60, qY: 412, qH: 92, qMin: 92, rY: 538, y0: 574, y1: 1470, tr: 60, gap: 14,
+  s: 1, su: 54, sStretta: .8, suStretta: 307, ap: 500, sY: 772, sP: 222 };
+TFG.finestre = TFG.y1 - TFG.y0 - 3 * TFG.tr - 2 * TFG.gap;
+TFG.pari = TFG.finestre / 3; TFG.stretta = (TFG.finestre - TFG.ap) / 2; TFG.fine = TFG.pari - 14;
+// I tempi, in secondi dall'inizio della scena. schema: quando compaiono la riga, le colonne e le tre righe; atto2: quando
+// i passi salgono in alto ed entrano le fasce; piccolo: quando il titolo si fa piccolo e la riga dei passi grande. Per
+// ogni fascia: a quando comincia (si apre nei apre secondi prima), sel quando incontra il rinforzo, rit quando passa
+// alla volta dopo, b quando finisce. insieme: quando tornano tutte a colori. boccone e pezzi: dentro la variazione,
+// quando chi imita prende il boccone e quando vanno a posto i primi due pezzi del mobile
+const TF = { schema: { riga: 1.9, colonne: 2.3, righe: [2.8, 3.6, 4.4] }, atto2: 6, apre: .35, scorre: .35, boccone: 1.7, pezzi: [1.45, 2.2],
+  fasce: [8, 13.8, 19.6].map(a => ({ a, sel: a + 3, rit: a + 4.1, b: a + 5.4 })),
+  ciglia: [9.4, 10.5, 11.8, 12.4, 14.75, 16.05, 18.05, 19.8, 21.3, 23.1, 23.8] };
+TF.piccolo = TF.fasce[0].a - TF.apre - .15; TF.insieme = TF.fasce[2].b; TF.fine = TF.insieme + 2;
+// le tappe del telefono, come in QP.tappe: corridoio e balcone non prendono, la finestra sì; il giorno dopo, subito lì
+TF.tel = (({ a, sel, rit }) => [{ p: 0, da: -9, su: a + .25, esito: a + .65 }, { p: 1, da: a + 1.15, su: a + 1.5, esito: a + 1.9 },
+  { p: 3, da: a + 2.3, su: a + 2.62, esito: sel }, { p: 3, da: rit, su: rit + .38, esito: rit + .72, dopo: true }])(TF.fasce[0]);
+const tfViso = (nome, guarda, altro = {}) => ({ ...ESPRESSIONI[nome], ciglia: Math.min(ESPRESSIONI[nome].ciglia, 46), guarda, ...altro });
+// il viso lungo una fila di stati [{ t, e }]: da uno all'altro in un quarto di secondo
+function tfVisoA(stati, ts, batte) {
+  let i = 0; while (i + 1 < stati.length && ts >= stati[i + 1].t) i++;
+  const e = qpFerma(mescola(stati[Math.max(0, i - 1)].e, stati[i].e, i ? rimbalzo(fase(ts, stati[i].t, .24)) : 1));
+  if (batte && !e.chiusi) e.batte = true;
+  return e;
+}
+const tfTesta = (c, x, y, k, e, capelli) => { viso(c, x, y, { ...e, k: (e.k || 1) * k * 1.18, ciuffo: false }); qpCapelli(c, x, y, e, k, capelli); };
+// una posa (dove sta la mano, e la punta di quello che tiene) lungo una fila di chiavi [t, posa, durata]
+const tfPosa = (a, b, k) => Object.fromEntries(Object.keys(b).map(q => [q, tra(a[q], b[q], k)]));
+function tfLungo(chiavi, ts) {
+  let p = chiavi[0][1];
+  for (let i = 1; i < chiavi.length; i++) { const [t, q, d = .3] = chiavi[i], k = dolce(fase(ts, t, d)); if (k <= 0) break; p = tfPosa(p, q, k); }
+  return p;
+}
+const tfStella = (c, x, y, k) => {
+  if (k <= 0) return;
+  c.save(); c.translate(x, y); c.rotate(.3); c.scale(rimbalzo(k), rimbalzo(k));
+  sagoma(c, () => { for (let j = 0; j < 8; j++) { const g = j * Math.PI / 4, r = j % 2 ? 13 : 33; c.lineTo(Math.cos(g) * r, Math.sin(g) * r); } c.closePath(); }, COLORI.limone[0], 5);
+  c.restore();
+};
+// un rotolino: il riso fuori, il ripieno dentro
+const tfBoccone = (c, x, y, k = 1) => { sagoma(c, () => tracciatoIn(c, x - 25 * k, y - 20 * k, 50 * k, 40 * k, 15 * k), "#fff", 6); sagoma(c, () => c.arc(x, y, 9 * k, 0, 7), COLORI.corallo[0], 4); };
+// le bacchette: dal palmo della mano (che sta un po' oltre il polso m.x, m.y, lungo l'avambraccio) alla punta m.px, m.py
+function tfBacchette(c, m, k, boccone) {
+  const g = m.g * Math.PI / 180, x = m.x + Math.sin(g) * 30 * k, y = m.y - Math.cos(g) * 30 * k;
+  const dx = m.px - x, dy = m.py - y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+  [[-8, -3], [8, 3]].forEach(([a, b]) => [[12, INK], [5, FOGLIO]].forEach(([sp, col]) =>
+    lineette(c, [[x - ux * 52 - uy * a, y - uy * 52 + ux * a, m.px - uy * b, m.py + ux * b]], sp, col)));
+  if (boccone) tfBoccone(c, m.px, m.py);
+}
+// La finestra del telefono: le tappe di «Qui prende!», senza il fumetto
+function tfTelefono(c, ts) {
+  const T = TF.tel, o = { ciglia: TF.ciglia, fumetto: false };
+  let v = 0; while (v + 1 < T.length && ts >= T[v + 1].da) v++;
+  const kS = v ? dolce(fase(ts, T[v].da, TF.scorre)) : 1;
+  if (kS < 1) { c.save(); c.translate(-QPG.w * kS, 0); qpQuadro(c, T[v - 1], ts, o); c.restore(); }
+  c.save(); c.translate(QPG.w * (1 - kS), 0); qpQuadro(c, T[v], ts, o);
+  if (kS < 1) lineette(c, [[0, -10, 0, QPG.h + 10]], 7, INK);
+  c.restore();
+}
+// Una finestra con due riquadri: la prima volta e, da rit, la volta dopo (che entra da destra)
+function tfDueVolte(c, ts, f, disegna) {
+  const kS = dolce(fase(ts, f.rit, TF.scorre));
+  if (kS < 1) { c.save(); c.translate(-QPG.w * kS, 0); disegna(c, ts, false); c.restore(); }
+  if (kS <= 0) return;
+  c.save(); c.translate(QPG.w * (1 - kS), 0); disegna(c, ts, true);
+  if (kS < 1) lineette(c, [[0, -10, 0, QPG.h + 10]], 7, INK);
+  c.restore();
+}
+// L'imitazione: a tavola, le bacchette mai usate. Chi le sa usare porta un boccone alla bocca; chi impara guarda,
+// rifà il gesto e (alla selezione) il boccone arriva. La volta dopo è da solo e fa subito così. Le bacchette e le
+// mani che le tengono si disegnano dopo i visi: passano davanti alla faccia, non dietro.
+function tfImita(c, ts, dopo) {
+  const { a: tE, sel: tS, rit: tR } = TF.fasce[1], T = 520, batte = TF.ciglia.some(x => ts >= x + .45 && ts < x + .57);
+  c.fillStyle = FOGLIO; c.fillRect(0, 0, QPG.w, QPG.h); c.lineJoin = "round"; c.lineCap = "round";
+  lineette(c, [[444, 0, 444, 128]], 5, INK);                                                 // la lampada sopra il tavolo
+  sagoma(c, () => { c.moveTo(420, 128); c.lineTo(468, 128); c.lineTo(516, 192); c.lineTo(372, 192); c.closePath(); }, matita(c, "limone"), 6);
+  // la mano del modello: dal piatto alla bocca, con il boccone in punta
+  const mod = tfPosa({ x: 388, y: 492, g: -52, h: 112, px: 446, py: 512 }, { x: 352, y: 412, g: -28, h: 124, px: 264, py: 354 }, dolce(fase(ts, tE + .15, .6)));
+  // la mano di chi impara: ferma, al piatto, a mezz'aria, alla bocca
+  const L = [{ x: 486, y: 498, g: 50, h: 116, px: 436, py: 526 }, { x: 500, y: 482, g: 52, h: 116, px: 450, py: 514 },
+    { x: 522, y: 458, g: 44, h: 120, px: 568, py: 446 }, { x: 542, y: 404, g: 30, h: 126, px: 618, py: 368 }];
+  const lui = dopo ? tfLungo([[0, L[0]], [tR + .25, L[1], .22], [tR + .55, L[3], .36]], ts)
+    : tfLungo([[0, L[0]], [tE + TF.boccone - .35, L[1], .3], [tE + TF.boccone + .1, L[2], .5], [tS, L[3], .3]], ts);
+  const preso = ts >= (dopo ? tR + .5 : tE + TF.boccone), mangiato = ts >= (dopo ? tR + 1 : tS + .36);
+  const modello = dopo ? null : vgPersona(c, { x: 236, y: 312, k: .62, maglia: "cielo", e: {}, mani: [{ x: 96, y: 498, g: 14, h: 110 }, mod] }, T);
+  const chi = vgPersona(c, { x: 640, y: 318, k: .7, maglia: "menta", e: {}, mani: [lui, { x: 798, y: 500, g: -14, h: 112 }] }, T);
+  sagoma(c, () => tracciatoIn(c, -20, T, 928, 120, 12), FOGLIO, 6);                         // il tavolo, il piatto, i bocconi rimasti
+  sagoma(c, () => c.ellipse(446, T + 18, 108, 13, 0, 0, 7), "#fff", 6);
+  [[400, T + 2], [492, T + 2], [446, T - 2]].slice(0, preso ? 2 : 3).forEach(([x, y]) => tfBoccone(c, x, y, .8));
+  if (modello) tfTesta(c, 236, 312, .62, tfVisoA([{ t: -9, e: tfViso("sereno", [8, 7]) }, { t: tE + .9, e: tfViso("contento", [10, 1]) }], ts, false), "corallo");
+  const visi = dopo ? [{ t: -9, e: tfViso("sereno", [-8, 8]) }, { t: tR + 1, e: tfViso("contento", [0, 2]) }]
+    : [{ t: -9, e: tfViso("perplesso", [-7, 8]) }, { t: tE + .3, e: tfViso("curioso", [-13, -1]) }, { t: tE + TF.boccone - .4, e: tfViso("pensoso", [-9, 9]) },
+      { t: tE + TF.boccone + .3, e: tfViso("curioso", [-9, 5]) }, { t: tS + .4, e: tfViso("contento", [-4, 2]) }];
+  tfTesta(c, 640, 318, .7, tfVisoA(visi, ts, batte), "pesca");
+  if (modello) { tfBacchette(c, mod, .62, ts < tE + .95); modello.mano(0); modello.mano(1); }
+  tfBacchette(c, lui, .7, preso && !mangiato); chi.mano(0); chi.mano(1);
+  tfStella(c, 792, 252, fase(ts, dopo ? tR + 1.05 : tS + .5, .3));
+}
+// Le regole: un mobile da montare con il foglio delle istruzioni in mano. «Mai fatto prima!», poi un passo alla
+// volta; l'ultimo pezzo va a posto alla selezione. La volta dopo il foglio resta a terra e il mobile sale subito.
+function tfRegole(c, ts, dopo) {
+  const { a: tE, sel: tS, rit: tR } = TF.fasce[2], batte = TF.ciglia.some(x => ts >= x + .9 && ts < x + 1.02);
+  const quando = dopo ? [tR + .3, tR + .55, tR + .8] : [tE + TF.pezzi[0], tE + TF.pezzi[1], tS + .1];     // quando va a posto ogni pezzo
+  const [k1, k2, k3] = quando.map(t => fase(ts, t, .3)), fatti = quando.filter(t => ts >= t).length;
+  const x0 = 574, w = 256, y1 = 544, alto = 296, legno = () => matita(c, "pesca");
+  c.fillStyle = FOGLIO; c.fillRect(0, 0, QPG.w, QPG.h); c.lineJoin = "round"; c.lineCap = "round";
+  lineette(c, [[0, y1, 888, y1]], 5, INK);                                                   // il pavimento
+  for (let i = 0; i < 3 - fatti; i++) sagoma(c, () => tracciatoIn(c, x0 + 30 + i * 8, y1 - 24 - 22 * (i + 1), w - 60, 20, 5), legno(), 5);   // i pezzi ancora a terra
+  if (k1 > 0) {                                                                              // i fianchi e il fondo
+    const h = alto * rimbalzo(k1);
+    [x0, x0 + w - 22].forEach(x => sagoma(c, () => c.rect(x, y1 - h, 22, h), legno(), 6));
+    sagoma(c, () => c.rect(x0, y1 - 22, w, 22), legno(), 6);
+  }
+  if (k2 > 0) sagoma(c, () => c.rect(x0 + 22, y1 - 22 - (alto - 44) * .5 * rimbalzo(k2), w - 44, 20), legno(), 6);      // il ripiano sale al suo posto
+  if (k3 > 0) sagoma(c, () => c.rect(x0 - 8, y1 - alto - 22 - 44 * (1 - rimbalzo(k3)), w + 16, 22), legno(), 6);        // il piano di sopra cala
+  // la mano sinistra tiene il foglio (la volta dopo penzola), la destra dà un colpetto a ogni pezzo
+  const colpo = quando.reduce((a, t) => a + Math.sin(Math.PI * fase(ts, t - .16, .36)), 0);
+  const sx = dopo ? { x: 300 - 172 * .7, y: 318 + 400 * .7, g: 180, h: 170, fuori: 4 } : { x: 142, y: 432, g: -6, h: 128 };
+  const chi = vgPersona(c, { x: 300, y: 318, k: .7, maglia: "menta", e: {}, mani: [sx, { x: 484 + 30 * colpo, y: 464 - 16 * colpo, g: 74, h: 132 }] }, 900);
+  if (dopo) { c.save(); c.translate(94, y1 - 18); c.rotate(-.04); sagoma(c, () => tracciatoIn(c, -68, -16, 136, 32, 6), "#fff", 5); lineette(c, [[-44, 0, 44, 0]], 4, GRIGIO); c.restore(); }
+  else {                                                                                     // il foglio: tre passi, quello che sta leggendo è evidenziato
+    c.save(); c.translate(142, 428); c.rotate(-.06);
+    sagoma(c, () => tracciatoIn(c, -84, -212, 168, 212, 10), "#fff", 6);
+    quando.forEach((t, i) => {
+      const y = -176 + i * 58, legge = ts >= t - .5 && (i === 2 || ts < quando[i + 1] - .5);
+      if (legge) { c.fillStyle = matita(c, "limone", false); c.fillRect(-74, y - 23, 148, 46); }
+      sagoma(c, () => c.arc(-50, y, 16, 0, 7), ts >= t ? COLORI.menta[0] : "#fff", 4);
+      c.font = `800 21px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(String(i + 1), -50, y + 1);
+      lineette(c, [[-22, y - 8, 60, y - 8], [-22, y + 8, 34, y + 8]], 4, GRIGIO);
+    });
+    c.restore(); c.textAlign = "left";
+  }
+  chi.mano(0); chi.mano(1);
+  const visi = dopo ? [{ t: -9, e: tfViso("sereno", [11, 5]) }, { t: quando[2] + .2, e: tfViso("contento", [9, 0]) }]
+    : [{ t: -9, e: tfViso("perplesso", [10, 8]) }, { t: tE + .9, e: tfViso("pensoso", [-12, 2]) }, { t: quando[0] - .02, e: tfViso("curioso", [12, 4]) },
+      { t: quando[0] + .3, e: tfViso("pensoso", [-12, 2]) }, { t: quando[1] - .02, e: tfViso("curioso", [12, 3]) }, { t: quando[1] + .3, e: tfViso("pensoso", [-12, 2]) },
+      { t: quando[2] - .02, e: tfViso("sorpreso", [12, 0]) }, { t: quando[2] + .4, e: tfViso("contento", [9, 0]) }];
+  tfTesta(c, 300, 318, .7, tfVisoA(visi, ts, batte), "pesca");
+  tfStella(c, 528, 254, fase(ts, quando[2] + (dopo ? .26 : .4), .3));
+  const kF = dopo ? 0 : fase(ts, tE + .08, .25) * (1 - fase(ts, tE + TF.pezzi[0] - .1, .2));     // «Mai fatto prima!»: così si capisce che è un comportamento nuovo
+  if (kF > 0) {
+    const F = { x: 176, y: 100, w: 508, h: 98, px: 398, py: 262 }, k = .55 + .45 * rimbalzo(kF);
+    fumetto(c, F.x, F.y, F.w, F.h, F.px, F.py, kF);
+    c.save(); c.globalAlpha *= clamp(kF * 2.5); c.translate(F.px, F.py); c.scale(k, k); c.translate(-F.px, -F.py);
+    c.font = `800 52px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("Mai fatto prima!", F.x + F.w / 2, F.y + F.h / 2 + 3);
+    c.restore(); c.textAlign = "left";
+  }
+}
+// Quanto è alta la finestra di ogni fascia al secondo ts: alla pari, poi si apre quella in onda, alla fine di nuovo alla pari
+function tfAltezze(ts) {
+  const G = TFG;
+  let h = [G.pari, G.pari, G.pari];
+  const verso = (a, t, d) => { const k = dolce(fase(ts, t, d)); if (k > 0) h = h.map((v, i) => tra(v, a[i], k)); };
+  TF.fasce.forEach((f, j) => verso([0, 1, 2].map(i => (i === j ? G.ap : G.stretta)), f.a - TF.apre, TF.apre));
+  verso([G.fine, G.fine, G.fine], TF.insieme, TF.apre + .1);
+  return h;
+}
+// Quanto è acceso ogni passo al secondo ts (da 0 a 1): è quello della fascia in onda, e da uno all'altro si passa in
+// tre decimi di secondo. L'ultimo passo di una fascia resta acceso finché non si apre la fascia dopo
+function tfAccesi(ts) {
+  const acc = [0, 0, 0], q = .3;
+  TF.fasce.forEach((f, j) => {
+    const poi = TF.fasce[j + 1] ? TF.fasce[j + 1].a - TF.apre : TF.insieme;
+    [[f.a - TF.apre, f.sel], [f.sel, f.rit], [f.rit, poi]].forEach(([da, fino], i) => { acc[i] = Math.max(acc[i], fase(ts, da, q) * (1 - fase(ts, fino, q))); });
+  });
+  return acc;
+}
+// Una fascia: la testata (il segno, il nome della fonte, che cosa vuol dire) e la finestra con la sua scena, ferma
+// finché non tocca a lei e dopo che ha finito. col: quanto è a colori (0 grigia, 1 in onda)
+function tfFascia(c, ts, j, y, h, col) {
+  const G = TFG, f = TF.fasce[j], [nome, cosa, prima, poi] = TF_FONTI[j], tb = clamp(ts, f.a, f.b), H = G.tr + h;
+  const cornice = () => { c.beginPath(); tracciatoIn(c, G.x, y, G.w, H, 24); };
+  const kA = clamp((h - G.stretta) / (G.ap - G.stretta)), sc = tra(G.sStretta, G.s, kA), su = tra(G.suStretta, G.su, Math.pow(kA, .74));
+  c.save(); cornice(); c.clip();
+  c.fillStyle = FOGLIO; c.fillRect(G.x, y, G.w, H);
+  c.save(); c.translate(G.x, y + G.tr); c.beginPath(); c.rect(0, 0, G.w, h); c.clip(); c.scale(sc, sc); c.translate(-(QPG.w - G.w / sc) / 2, -su);
+  if (j === 0) tfTelefono(c, tb); else tfDueVolte(c, tb, f, j === 1 ? tfImita : tfRegole);
+  c.restore();
+  // il cartellino nell'angolo della finestra (solo quando è aperta): dove siamo, e poi «la volta dopo»
+  const cartellino = (testo, k) => {
+    if (k <= 0 || !testo) return;
+    c.save(); c.translate(G.x + 18, y + G.tr + 16); c.rotate(-.02); c.scale(.6 + .4 * rimbalzo(k), .6 + .4 * rimbalzo(k)); c.globalAlpha *= clamp(k * 3);
+    c.font = `700 34px ${F_TIT}`; const w = c.measureText(testo).width + 38;
+    sagoma(c, () => c.rect(0, 0, w, 58), matita(c, "limone"), 5);
+    c.fillStyle = INK; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(testo, 19, 30); c.restore();
+  };
+  cartellino(prima, kA * fase(ts, f.a + .05, .25) * (1 - fase(ts, f.a + 1.15, .2)));
+  cartellino(poi, fase(tb, f.rit + .1, .25) * (1 - fase(ts, Math.min(f.b, TF.insieme - .05), .25)));
+  // la testata
+  c.fillStyle = FOGLIO; c.fillRect(G.x, y, G.w, G.tr);
+  lineette(c, [[G.x, y + G.tr, G.x + G.w, y + G.tr]], 4, INK);
+  const kV = fase(ts, f.sel + .3, .35), cy = y + G.tr / 2 + 1;
+  if (kV <= 0) { c.setLineDash([6, 7]); c.lineWidth = 4; c.strokeStyle = GRIGIO; c.beginPath(); c.arc(G.x + 42, cy, 18, 0, 7); c.stroke(); c.setLineDash([]); }
+  else icona(c, "vero", G.x + 42, cy, 20, kV);
+  c.font = `800 42px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(nome, G.x + 76, cy + 1);
+  const xC = G.x + 76 + c.measureText(nome).width + 22;
+  let px = 30; c.font = `500 ${px}px ${F_TXT}`;
+  while (px > 20 && xC + c.measureText(cosa).width > G.x + G.w - 22) c.font = `500 ${--px}px ${F_TXT}`;
+  c.fillStyle = TESTO; c.fillText(cosa, xC, cy + 3);
+  // in grigio finché non tocca a lei: via il colore, e un velo di carta sopra
+  if (col < 1) {
+    c.globalAlpha *= 1 - col; c.globalCompositeOperation = "saturation";
+    const toglie = c.globalCompositeOperation === "saturation";          // un browser che non conosce questa fusione la ignora: allora solo il velo
+    if (toglie) { c.fillStyle = "#808080"; c.fillRect(G.x, y, G.w, H); }
+    c.globalCompositeOperation = "source-over"; c.globalAlpha *= toglie ? .5 : .72; c.fillStyle = FOGLIO; c.fillRect(G.x, y, G.w, H);
+  }
+  c.restore();
+  const g = Math.round(tra(0xa6, 0x17, col));
+  cornice(); c.lineWidth = 6; c.lineJoin = "round"; c.strokeStyle = `rgb(${g},${g - 2},${g + 5})`; c.stroke();
+}
+function scenettaTreFonti(c, s, t, m, o) {
+  const t0 = m.scena.t0, ts = t - t0, tinta = o.tinta, G = TFG, passi = qpPassi(s, TF_PASSI);
+  if (ts < TF.fine) segna(t); else segna(Math.floor(ts * 12));
+  if (REG) {
+    suona("fk", "tratto", t0 + TF.schema.colonne, { d: .35, g: .4, v: 0 });
+    TF.schema.righe.forEach((x, i) => suona("fq" + i, "tic", t0 + x, { g: .7, v: i }));                          // le righe dello schemino
+    suona("fa", "tratto", t0 + TF.atto2, { d: .45, g: .5, v: 1 });                                               // i passi salgono in alto
+    TF.fasce.forEach((f, j) => {
+      suona("fe" + j, "tratto", t0 + f.a - TF.apre, { d: .35, g: .5, v: j + 2 });                                // la fascia che si apre
+      suona("fs" + j, "campanello", t0 + f.sel + .06, { g: j ? .7 : .85, v: j });                                // il rinforzo
+      suona("fr" + j, "tratto", t0 + f.rit, { d: .3, g: .4, v: j + 6 });                                         // la volta dopo
+    });
+    TF.tel.forEach((q, i) => {
+      if (q.da > 0 && !q.dopo) suona("ft" + i, "tratto", t0 + q.da, { d: .3, g: .35, v: i + 9 });
+      if (!QP_LUOGHI[q.p].prende) suona("fn" + i, "tac", t0 + q.esito, { g: .8, v: i });
+    });
+    suona("fb", "tic", t0 + TF.fasce[1].a + TF.boccone, { g: .7, v: 1 });                                        // il boccone preso
+    TF.pezzi.forEach((x, i) => suona("fm" + i, "tac", t0 + TF.fasce[2].a + x, { g: .8, v: i + 2 }));             // i pezzi del mobile
+    suona("fz", "tic", t0 + TF.insieme, { g: .7, v: 3 });
+  }
+  const via = 1 - fase(ts, TF.atto2, .25), kM = dolce(fase(ts, TF.atto2, .45)), tutti = fase(ts, TF.insieme, .3);
+  // La riga dei passi. Alla pari finché nessuna fascia è in onda (e alla fine); con una fascia in onda (kG) il passo
+  // in corso si allarga e si scrive in grande, gli altri si stringono al solo numero
+  const kB = dolce(fase(ts, TF.piccolo, .35)), kG = kB * (1 - tutti), acc = tfAccesi(ts), somma = acc[0] + acc[1] + acc[2];
+  const libero = G.w - 2 * G.gap - 3 * G.qMin, resto = Math.max(0, 1 - somma) / 3;
+  const larghi = acc.map(a => tra((G.w - 2 * G.gap) / 3, G.qMin + libero * (a / Math.max(1, somma) + resto), kG));
+  const qy = tra(G.pY, G.qY, kB), qh = tra(G.pH, G.qH, kB), acceso = somma > 0 ? acc.indexOf(Math.max(...acc)) : -1;
+  // primo atto: il titolo, la riga, lo schemino
+  if (via > 0 || REG) {
+    const bt = m.t0, aR = fase(ts, TF.schema.riga, .3) * via;
+    scriviB(c, adatta(c, TF_TITOLI[0], { max: 96, min: 60, larg: LG, righe: 2 }), X, G.tY, { ...B(t, bt), a: E(t, bt) * via, ev: EV(t, bt), sfuma: via, tinta });
+    if (aR > 0) { c.save(); c.globalAlpha *= aR; c.font = `500 46px ${F_TXT}`; c.fillStyle = TESTO; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(TF_TITOLI[1], X, 632); c.restore(); }
+    const wCol = (G.w - 26) / 2;
+    TF_SCHEMA.colonne.forEach((nome, k) => {                                                  // le due colonne: la specie, l'individuo
+      const a = fase(ts, TF.schema.colonne + k * .14, .3) * via;
+      if (a <= 0) return;
+      c.save(); c.globalAlpha *= a; c.translate(0, (1 - dolce(a)) * 14);
+      c.font = `800 36px ${F_TIT}`; c.textAlign = "left"; c.textBaseline = "middle";
+      const x = G.x + k * (wCol + 26), w = c.measureText(nome).width + 44;
+      sagoma(c, () => tracciatoIn(c, x, 690, w, 60, 30), k ? matita(c, tinta) : "#fff", 5);
+      c.fillStyle = INK; c.fillText(nome, x + 22, 721); c.restore();
+    });
+    TF_SCHEMA.celle.forEach((riga, i) => riga.forEach((testo, k) => {                         // che cosa vuol dire quel passo per l'una e per l'altro
+      const a = fase(ts, TF.schema.righe[i] + .1 + k * .16, .3) * via;
+      if (a <= 0) return;
+      const x = G.x + k * (wCol + 26), y = G.sY + i * G.sP + 74;
+      c.save(); c.globalAlpha *= a; c.translate((1 - dolce(a)) * -18, 0);
+      sagoma(c, () => tracciatoIn(c, x, y, wCol, 116, 20), k ? matita(c, tinta) : "#fff", 5);
+      let px = 44; c.font = `${k ? 700 : 500} ${px}px ${F_TXT}`;
+      while (px > 26 && c.measureText(testo).width > wCol - 44) c.font = `${k ? 700 : 500} ${--px}px ${F_TXT}`;
+      c.fillStyle = INK; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(testo, x + 22, y + 60); c.restore();
+    }));
+  }
+  // i tre passi: nello schemino uno sotto l'altro, poi in riga in alto
+  let xQ = G.x;
+  passi.forEach(([nome], i) => {
+    const w = larghi[i], xC = xQ, aR = fase(ts, TF.schema.righe[i], .3);
+    xQ += w + G.gap;
+    if (aR <= 0) return;
+    const yT = G.sY + i * G.sP, on = Math.max(acc[i], tutti), grande = acc[i] * kG, nomeA = 1 - kG * (1 - acc[i]);
+    const rQ = tra(tra(19, 23, kB), 32, grande), cxQ = tra(xC + w / 2, xC + 18 + rQ, nomeA);
+    let pxQ = Math.round(tra(tra(32, 36, kB), 70, grande)); c.font = `800 ${pxQ}px ${F_TIT}`;
+    while (pxQ > 22 && c.measureText(nome).width > w - 2 * rQ - 48) c.font = `800 ${--pxQ}px ${F_TIT}`;
+    const cx = tra(X + 32, cxQ, kM), cy = tra(yT + 32, qy + qh / 2, kM), r = tra(32, rQ, kM), px = tra(56, pxQ, kM);
+    c.save(); c.globalAlpha *= clamp(aR * 2);
+    if (kM > 0) {                                                                            // la casella del passo, nella riga in alto
+      c.save(); c.globalAlpha *= kM;
+      c.beginPath(); tracciatoIn(c, xC, qy, w, qh, tra(18, 24, kB)); c.fillStyle = "#fff"; c.fill();
+      if (on > 0) { c.save(); c.globalAlpha *= on; c.fillStyle = matita(c, "limone"); c.fill(); c.restore(); }
+      c.lineWidth = tra(5, 6, kB); c.strokeStyle = on > .5 ? INK : "#b4b0bc"; c.stroke(); c.restore();
+    }
+    const spento = kM * (1 - on);                                                            // in alto, i passi non in corso stanno in grigio
+    c.save(); c.globalAlpha *= 1 - .55 * spento; icona(c, String(i + 1), cx, cy, r, aR, "limone"); c.restore();
+    const aN = tra(1, clamp(nomeA * 3 - 2), kM);                                             // il nome di un passo non in corso se ne va prima che la casella si stringa
+    if (aN > 0) {
+      c.save(); c.globalAlpha *= aN;
+      if (kM >= 1) { c.beginPath(); c.rect(xC, qy, w, qh); c.clip(); }
+      c.font = `800 ${px}px ${F_TIT}`; c.fillStyle = spento > .5 ? GRIGIO : INK; c.textAlign = "left"; c.textBaseline = "middle";
+      c.fillText(nome, tra(X + 80, cxQ + rQ + 12, kM), cy + 2);
+      c.restore();
+    }
+    c.restore();
+  });
+  if (ts < TF.atto2 && !REG) return;
+  // secondo atto: il titolo (grande, poi piccolo sopra la riga dei passi), la riga che spiega il passo in corso (alla
+  // fine la frase che chiude) e le tre fasce
+  const b2 = m.t1, kT = tra(1, G.eK, kB), unaRiga = (testo, peso, colore, a) => {
+    if (a <= 0) return;
+    let px = 42; c.font = `${peso} ${px}px ${F_TXT}`;
+    while (px > 28 && c.measureText(testo).width > LG) c.font = `${peso} ${--px}px ${F_TXT}`;
+    c.save(); c.globalAlpha *= a; c.fillStyle = colore; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(testo, G.x, G.rY); c.restore();
+  };
+  c.save(); c.translate(X, tra(G.tY, G.eY, kB)); c.scale(kT, kT); c.translate(-X, -G.tY);
+  scriviB(c, adatta(c, TF_TITOLI[2], { max: 66, min: 46, larg: LG, righe: 1, bilancia: false }), X, G.tY, { ...B(t, b2), a: E(t, b2), tinta });
+  c.restore();
+  if (acceso >= 0) unaRiga(passi[acceso][1], 500, TESTO, clamp(acc[acceso] * 2 - 1) * kB * (1 - tutti));
+  unaRiga(TF_TITOLI[3], 700, INK, fase(ts, TF.insieme + .15, .3));
+  const aB = fase(ts, TF.atto2 + .2, .3), alte = tfAltezze(ts);
+  if (aB > 0) {
+    c.save(); c.globalAlpha *= clamp(aB * 2); c.translate(0, (1 - dolce(aB)) * 26);
+    let y = G.y0;
+    TF.fasce.forEach((f, j) => {
+      const resta = f.b >= TF.insieme ? 1 : 1 - fase(ts, f.b, TF.apre);                      // l'ultima non torna grigia: da lì sono tutte a colori
+      tfFascia(c, ts, j, y, alte[j], Math.max(fase(ts, f.a - TF.apre, TF.apre) * resta, fase(ts, TF.insieme, .4)));
+      y += G.tr + alte[j] + G.gap;
+    });
+    c.restore();
+  }
+  // in fondo, a cose fatte, le fonti
+  const aF = s.fonti ? fase(ts, TF.insieme + .5, .4) : 0;
+  if (aF > 0) {
+    let px = 27; c.font = `500 ${px}px ${F_TXT}`;
+    while (px > 18 && c.measureText(s.fonti).width > G.w) c.font = `500 ${--px}px ${F_TXT}`;     // una riga sola: se è lunga, più piccola
+    c.save(); c.globalAlpha *= aF; c.fillStyle = GRIGIO; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(s.fonti, X, G.y1 - 14); c.restore();
+  }
+}
 // gesto: quanto dura la scenetta prima della frase; frase: quando comincia a scriversi; coda: quanto resta ferma alla fine
 const ANIMAZIONI = { regalo: { gesto: RG.frase, frase: RG.frase, coda: .9, disegna: scenettaRegalo } };
-// Una vignetta animata: l'occhiello, il gesto (che dura sempre uguale) e le parole, che si scrivono. «regalo» è un
-// numero fatto apposta; tutte le altre si compongono con un oggetto e i momenti
+// Una vignetta animata: l'occhiello, il gesto (che dura sempre uguale) e le parole, che si scrivono. «regalo» e
+// «qui_prende» sono numeri fatti apposta; tutte le altre si compongono con un oggetto e i momenti
 TIPI.vignetta = {
   battute: s => {
     if (s.animazione === "regalo") {
@@ -1261,6 +1868,22 @@ TIPI.vignetta = {
         { id: "frase", con: "scena", dopo: a.frase, testo: s.frase || "", ruolo: "titolo" },
       ], { da: .05, coda: a.coda }];
     }
+    if (s.animazione === "qui_prende") {
+      return [[
+        { id: "scena", entra: 0, gesto: QP.fine },
+        s.occhiello && { id: "occhiello", con: "scena", dopo: 0, testo: s.occhiello, entra: .35 },
+        ...qpPassi(s).flatMap(([nome, riga], i) => [
+          { id: "p" + i, con: "scena", dopo: QP.passi[i], testo: nome, ruolo: "titolo" },
+          { id: "d" + i, con: "p" + i, dopoVis: .12, testo: riga, ruolo: "corpo" }]),
+      ], { da: .05, coda: .5 }];
+    }
+    if (s.animazione === "tre_fonti") {
+      return [[
+        { id: "scena", entra: 0, gesto: TF.fine },
+        { id: "t0", con: "scena", dopo: .05, testo: TF_TITOLI[0], ruolo: "titolo" },
+        { id: "t1", con: "scena", dopo: TF.atto2 + .25, testo: TF_TITOLI[2], ruolo: "titolo" },
+      ], { da: .05, coda: .6 }];
+    }
     const mom = momentiDi(s), allaFine = arrivaAllaFine(s, mom);
     return [[
       { id: "scena", entra: 0, gesto: gestoScenetta(s) },
@@ -1270,7 +1893,7 @@ TIPI.vignetta = {
         : { id: "m" + i, testo: x.testo, ruolo: "titolo", pausa: allaFine && i === mom.length - 1 ? .8 : .34 }),
     ], { da: .05, coda: .9 }];
   },
-  disegna(c, s, t, m, o) { (s.animazione === "regalo" ? scenettaRegalo : scenetta)(c, s, t, m, o); },
+  disegna(c, s, t, m, o) { ({ regalo: scenettaRegalo, qui_prende: scenettaQuiPrende, tre_fonti: scenettaTreFonti }[s.animazione] || scenetta)(c, s, t, m, o); },
 };
 
 // ---------------------------------------------------------------- il reel
