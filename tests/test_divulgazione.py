@@ -417,6 +417,13 @@ class Divulgazione(unittest.TestCase):
         self.assertEqual(p["articolo"]["anno"], "2018–2020")
         testo = dv.testo_da_copiare(p)
         self.assertIn("[1] Cognome0 e Autore (2018), JABA doi.org/10.3/r0", testo)
+        # la didascalia del reel è la stessa, senza la riga che manda alla slide della sintesi
+        con_riga = {**p, "didascalia": "Prima riga inventata.\n\n🔖 Alla slide 7 trovi la sintesi: salva il post per ripassarla.\n\nUltima riga."}
+        self.assertIn("🔖 Alla slide 7", dv.testo_da_copiare(con_riga))
+        del_reel = dv.testo_da_copiare(con_riga, reel=True)
+        self.assertNotIn("🔖", del_reel)
+        self.assertTrue(del_reel.startswith("Prima riga inventata.\n\nUltima riga.\n\n📄 Fonti:"), del_reel)
+        self.assertEqual(dv.testo_da_copiare(p, reel=True), testo)        # senza quella riga non cambia niente
         html = self.c.get("/divulgazione/settimana").text
         self.assertIn("Cosa dice la ricerca · N°1", html)
         self.assertIn("3 studi</span>", html)

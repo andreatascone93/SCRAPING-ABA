@@ -71,6 +71,16 @@ affaccia chi ascolta dice la frase nel fumetto a denti stretti. Si scrivono l'oc
 l'urlo («AAAH!» se resta vuoto) e il nome di chi ascolta («la zia» se resta vuoto); dura circa nove secondi e mezzo.
 Questa si sceglie solo a mano: Claude non la propone.
 
+Dal 29/12/2026 c'è anche **«Qui prende!»**, il numero fatto per il N°2 dei «Principi del comportamento»: è la
+vignetta della copertina che si muove e racconta i tre passi del selezionismo. In una casa nuova il telefono non
+prende: chi telefona prova in corridoio, sul balcone e in cucina, e ogni volta le tacche restano vuote (la
+variazione); alla finestra le tacche si riempiono e compare il fumetto «Qui prende!» (la selezione); il giorno dopo
+va dritto alla finestra (la ritenzione). Sopra il riquadro si scrive il passo, con il suo numero e la sua riga;
+sotto resta il registro dei tentativi, con una croce o un sì accanto a ogni luogo. Si scrive l'occhiello e, se
+servono parole diverse, i tre passi (una riga lasciata vuota resta quella di serie); dura undici secondi. Anche
+questa si sceglie solo a mano. Un reel fatto così sta in piedi da solo: dopo la vignetta basta una chiusura con la
+frase che resta e le fonti, senza rimandi al carosello (sedici secondi in tutto), o una scheda di teoria in più.
+
 Se si usa per intero una proposta di Claude, la vignetta che c'era lascia il posto alla sua (resta nel copione di
 prima, che si riprende con «Torna al copione di prima»).
 
@@ -176,6 +186,8 @@ Sondaggi, adesivi e link si aggiungono dall'app di Instagram al momento di pubbl
   suoni sono spenti o se il browser non è riuscito a caricarli: la pagina lo dice accanto al video),
   `reel-copertina.jpg` e `reel-didascalia.txt`. Dal Mac «Apri la cartella» la mostra nel Finder; da iPad e
   telefono c'è «Condividi», che passa il video a Instagram o a Foto e copia la didascalia.
+  La didascalia del reel è quella del post senza la riga «🔖 Alla slide N trovi la sintesi», che vale solo per il
+  carosello (`divulgazione.testo_da_copiare(p, reel=True)`): così esce anche su Metricool.
 - Se dopo l'esportazione il copione cambia, la pagina avvisa che il video salvato è quello di prima.
 - **«Immagini delle storie»** (scheda Storie): PNG 1080×1920, `storia-01.png`, `storia-02.png`… nella stessa
   cartella (dal Mac) oppure in «Condividi» (da iPad e telefono).
@@ -233,10 +245,17 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
   `ESPRESSIONI` (i numeri di un viso: `mescola` passa da uno all'altro), `POSE` delle braccia, `momentiDi` (le righe
   con le loro parole, quattro al massimo). Ogni momento è una battuta della regia: un «dice» o un «pensa» durano
   quanto serve a scriverli e leggerli, un «urla» e un «tace» hanno un gesto fisso. Tutto resta una funzione del
-  tempo, come le scritte. Le chiavi di oggetti, modi e visi sono le stesse di `ricava.OGGETTI_SCENA`,
+  tempo, come le scritte. Con `animazione: "qui_prende"` passa a `scenettaQuiPrende`: le tappe e i loro tempi
+  stanno in `QP` (quando entra ogni riquadro, quando il telefono si alza, quando si vede l'esito), i quattro luoghi
+  in `QP_LUOGHI` (che cosa si disegna dietro e davanti alla figura, quale mano tiene il telefono e dove arriva),
+  i passi in `QP_PASSI` (la scena li può riscrivere con `passi`); la figura è `vgPersona` della copertina, presa da
+  `Carosello.PEZZI`, con il viso dei reel (`viso` con `ciuffo: false`) e i capelli della copertina. I nomi dei
+  passi sono battute della regia attaccate alla scena (`con: "scena"`), quindi si battono a macchina e seguono il
+  ritmo; i gesti no. I numeri fatti apposta sono elencati in `ricava.NUMERI`.
+  Le chiavi di oggetti, modi e visi sono le stesse di `ricava.OGGETTI_SCENA`,
   `COME_MOMENTO` e `VISI` (una prova lo controlla). Nello schema i campi con `a_mano` (la scelta della scenetta e
-  i due campi del regalo) restano fuori dal prompt di Claude; `se` e `senza` dicono alla pagina con quale scenetta
-  un campo si vede. Il prompt del reel ha un blocco suo, `ISTRUZIONI_VIGNETTA`, e nella risposta i momenti sono
+  i due campi del regalo, i passi di «Qui prende!») restano fuori dal prompt di Claude; `se` e `senza` dicono alla
+  pagina con quale scenetta (una, o una lista) un campo si vede. Il prompt del reel ha un blocco suo, `ISTRUZIONI_VIGNETTA`, e nella risposta i momenti sono
   `<momento chi="altro" come="dice" viso="curioso">…</momento>`. Per aggiungere un oggetto: una voce in `OGGETTI`
   e una in `ricava.OGGETTI_SCENA`; per un viso, una in `ESPRESSIONI` e una in `ricava.VISI`.
 - **La vignetta nelle storie.** La vignetta di copertina è il campo `disegno` del post: la disegna `carosello.js`

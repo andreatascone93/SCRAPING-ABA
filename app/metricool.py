@@ -880,7 +880,7 @@ def manda_reel(sid: str, pid: str, giorno: str, ora: str, avanzamento=None) -> d
         raise NonSiPuo("Prima esporta il video del reel («Esporta il video»).")
     if video.stat().st_size > MAX_VIDEO:
         raise NonSiPuo("Il video pesa più di 95 MB: è troppo per mandarlo da qui.")
-    testo = dv.testo_da_copiare(dv.arricchisci(json.loads(json.dumps(p)), sid))
+    testo = dv.testo_da_copiare(dv.arricchisci(json.loads(json.dumps(p)), sid), reel=True)
     if len(testo) > MAX_TESTO:
         raise NonSiPuo(f"La didascalia con fonte e hashtag è di {len(testo)} caratteri: Instagram ne accetta {MAX_TESTO}. Accorciala.")
     file, nomi = [video.read_bytes()], ["reel.mp4"]

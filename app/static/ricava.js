@@ -257,9 +257,11 @@ function campoRighe(c, dove, suCambio) {
   ridisegna();
   return box;
 }
-// «se»: il campo si vede solo con quella scelta; «senza»: si vede con tutte le altre (anche quando la scelta non è ancora fatta)
-const visibile = (c, dove) => (!c.se || Object.entries(c.se).every(([k, v]) => (dove[k] || "") === v || (!dove[k] && k === "lato" && v === "fronte")))
-  && (!c.senza || Object.entries(c.senza).every(([k, v]) => (dove[k] || "") !== v));
+// «se»: il campo si vede solo con quella scelta; «senza»: si vede con tutte le altre (anche quando la scelta non è ancora fatta).
+// La scelta può essere una sola o una lista
+const unaDi = (v, x) => (Array.isArray(v) ? v.includes(x) : v === x);
+const visibile = (c, dove) => (!c.se || Object.entries(c.se).every(([k, v]) => unaDi(v, dove[k] || "") || (!dove[k] && k === "lato" && v === "fronte")))
+  && (!c.senza || Object.entries(c.senza).every(([k, v]) => !unaDi(v, dove[k] || "")));
 const assesta = dentro => $$("textarea", dentro).forEach(x => (x._aggiorna ? x._aggiorna() : alta(x)));
 
 // ------------------------------------------------------------------ il copione: le scene

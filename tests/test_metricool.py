@@ -461,7 +461,7 @@ class Metricool(unittest.TestCase):
         self.assertEqual(remoto["publicationDate"]["dateTime"], f"{dopo}T18:30:00")
         self.assertTrue(remoto["origine"][0].endswith("reel.mp4") and remoto["videoThumbnailUrl"].endswith("reel-copertina.jpg"))
         p = dv._trova(dv.leggi(sid), pid)
-        self.assertEqual(remoto["text"], dv.testo_da_copiare(dv.arricchisci(json.loads(json.dumps(p)), sid)))
+        self.assertEqual(remoto["text"], dv.testo_da_copiare(dv.arricchisci(json.loads(json.dumps(p)), sid), reel=True))
         self.assertEqual(p["stato"], "approvato")
         self.assertIsNone(p.get("metricool"))          # il carosello resta una cosa a sé
         self.assertEqual(self.altri(sid, pid)["reel"]["stato"]["stato"], "programmato")
