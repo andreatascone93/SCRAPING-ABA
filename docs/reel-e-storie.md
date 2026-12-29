@@ -96,6 +96,14 @@ tornano a colori, con la frase che chiude e le fonti in piccolo. Si possono risc
 loro righe, e mettere le fonti; dura ventotto secondi e fa da sola quasi tutto il reel: prima basta la domanda
 (un'apertura), trenta secondi in tutto. Anche questa si sceglie solo a mano.
 
+Lo stesso numero si può **spezzare in due scene** con il campo «Quale parte del numero», per far cominciare il reel
+dalla parte che si guarda più volentieri: prima «Solo le tre scenette» (il primo fotogramma è già la prima scenetta
+in onda, e alla fine resta la frase che chiude), poi la domanda in un'apertura, poi «Solo lo schemino del
+selezionismo», che resta fermo con le fonti in fondo. La fine del video è il suo inizio: quando Instagram lo fa
+ripartire, lo schemino porta di nuovo alle tre fonti e il filo continua. Così dura ventinove secondi. Conviene
+scegliere a mano la copertina sul fotogramma della domanda («Usa questo fotogramma»), perché quella che Postilla
+prende da sola è la fine della prima scena.
+
 Nelle figure a mezzo busto di queste scenette la testa resta sempre appoggiata al busto, alla distanza della
 copertina: l'espressione cambia il viso, non lo alza. E quello che una figura porta alla bocca (le bacchette)
 passa davanti al viso, non dietro.
@@ -281,11 +289,16 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
   grigio è un riempimento con `globalCompositeOperation = "saturation"` più un velo di carta. `qpFerma` tiene la
   testa delle figure a mezzo busto appoggiata al busto (toglie `dx` e `dy` dell'espressione). La prima
   finestra riusa `qpQuadro` (`tfTelefono`, con le tappe in `TF.tel`); le altre due sono `tfImita` e `tfRegole`,
-  disegnate nelle misure del riquadro di «Qui prende!»; `tfDueVolte` fa scorrere la volta dopo. I numeri fatti
+  disegnate nelle misure del riquadro di «Qui prende!»; `tfDueVolte` fa scorrere la volta dopo. Il campo `parte`
+  (`ricava.PARTI_TRE_FONTI`, nel motore `TF_PARTI`) spezza il numero: con `scenette` il tempo della scena parte da
+  `TF.fasce[0].a` (la prima fascia è già in onda, il titolo è già scritto, i suoni di prima non si registrano e
+  tutto entra salendo di un filo), con `schema` si ferma un attimo prima di `TF.atto2` e le fonti stanno in fondo
+  allo schemino; `tfDisegna` è il disegno comune. Una scena che esce (`disegnaReel`) si disegna su una tela a parte
+  e sfuma tutta insieme: sfumando un tratto alla volta, dove due forme si coprono si vedrebbe quella sotto. I numeri fatti
   apposta sono elencati in `ricava.NUMERI`, quelli che raccontano i tre passi in `ricava.PASSI_NUMERI`.
   Le chiavi di oggetti, modi e visi sono le stesse di `ricava.OGGETTI_SCENA`,
   `COME_MOMENTO` e `VISI` (una prova lo controlla). Nello schema i campi con `a_mano` (la scelta della scenetta e
-  i due campi del regalo, i passi di «Qui prende!» e delle tre fonti, le fonti in fondo) restano fuori dal prompt di Claude; `se` e `senza` dicono alla
+  i due campi del regalo, i passi di «Qui prende!» e delle tre fonti, la parte e le fonti in fondo) restano fuori dal prompt di Claude; `se` e `senza` dicono alla
   pagina con quale scenetta (una, o una lista) un campo si vede. Il prompt del reel ha un blocco suo, `ISTRUZIONI_VIGNETTA`, e nella risposta i momenti sono
   `<momento chi="altro" come="dice" viso="curioso">…</momento>`. Per aggiungere un oggetto: una voce in `OGGETTI`
   e una in `ricava.OGGETTI_SCENA`; per un viso, una in `ESPRESSIONI` e una in `ricava.VISI`.

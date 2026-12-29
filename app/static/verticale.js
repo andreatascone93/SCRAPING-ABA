@@ -1509,6 +1509,12 @@ function scenettaQuiPrende(c, s, t, m, o) {
 // fonte di variabilità (estinzione, imitazione, regole). Si riproducono una alla volta: quella in onda si apre ed è a
 // colori, le altre restano strette e in grigio; ognuna fa tutta la strada (variazione, selezione, ritenzione). Alla
 // fine tornano tutte a colori, con la frase che chiude e le fonti.
+// Il numero si può anche spezzare in due scene (campo «parte»), per cominciare il reel dalle scenette e chiuderlo con
+// la domanda e lo schemino: così, quando il reel riparte da capo, la fine porta di nuovo all'inizio. «scenette» è il
+// solo secondo atto e comincia con la prima fascia già in onda (niente titolo che si scrive: il primo fotogramma è
+// già una scena); «schema» è il solo primo atto, che resta fermo alla fine, con le fonti in fondo.
+const TF_PARTI = ["scenette", "schema"];
+const tfParte = s => TF_PARTI.includes(s.parte) ? s.parte : "";
 const TF_TITOLI = ["[[Selezionismo]] comportamentale", "La stessa logica dell'evoluzione:", "Tre fonti di variabilità",
   "Senza variazione non c'è niente da selezionare."];
 // i tre passi: il nome e la riga che lo spiega mentre è acceso
@@ -1739,25 +1745,43 @@ function tfFascia(c, ts, j, y, h, col) {
   cornice(); c.lineWidth = 6; c.lineJoin = "round"; c.strokeStyle = `rgb(${g},${g - 2},${g + 5})`; c.stroke();
 }
 function scenettaTreFonti(c, s, t, m, o) {
-  const t0 = m.scena.t0, ts = t - t0, tinta = o.tinta, G = TFG, passi = qpPassi(s, TF_PASSI);
+  // Le scenette da sole cominciano dal secondo in cui la prima fascia è in onda; lo schemino da solo si ferma un attimo
+  // prima del secondo atto, e lì resta
+  const parte = tfParte(s), scenette = parte === "scenette", schema = parte === "schema";
+  const t0 = m.scena.t0 - (scenette ? TF.fasce[0].a : 0), ts = schema ? Math.min(t - t0, TF.atto2 - .01) : t - t0;
+  const tinta = o.tinta, G = TFG, passi = qpPassi(s, TF_PASSI);
   if (ts < TF.fine) segna(t); else segna(Math.floor(ts * 12));
   if (REG) {
-    suona("fk", "tratto", t0 + TF.schema.colonne, { d: .35, g: .4, v: 0 });
-    TF.schema.righe.forEach((x, i) => suona("fq" + i, "tic", t0 + x, { g: .7, v: i }));                          // le righe dello schemino
-    suona("fa", "tratto", t0 + TF.atto2, { d: .45, g: .5, v: 1 });                                               // i passi salgono in alto
-    TF.fasce.forEach((f, j) => {
-      suona("fe" + j, "tratto", t0 + f.a - TF.apre, { d: .35, g: .5, v: j + 2 });                                // la fascia che si apre
-      suona("fs" + j, "campanello", t0 + f.sel + .06, { g: j ? .7 : .85, v: j });                                // il rinforzo
-      suona("fr" + j, "tratto", t0 + f.rit, { d: .3, g: .4, v: j + 6 });                                         // la volta dopo
-    });
-    TF.tel.forEach((q, i) => {
-      if (q.da > 0 && !q.dopo) suona("ft" + i, "tratto", t0 + q.da, { d: .3, g: .35, v: i + 9 });
-      if (!QP_LUOGHI[q.p].prende) suona("fn" + i, "tac", t0 + q.esito, { g: .8, v: i });
-    });
-    suona("fb", "tic", t0 + TF.fasce[1].a + TF.boccone, { g: .7, v: 1 });                                        // il boccone preso
-    TF.pezzi.forEach((x, i) => suona("fm" + i, "tac", t0 + TF.fasce[2].a + x, { g: .8, v: i + 2 }));             // i pezzi del mobile
-    suona("fz", "tic", t0 + TF.insieme, { g: .7, v: 3 });
+    const su = (k, nome, quando, altro) => { if (quando >= m.scena.t0 - .001) suona(k, nome, quando, altro); };   // niente suoni di prima che la scena cominci
+    if (!scenette) {
+      su("fk", "tratto", t0 + TF.schema.colonne, { d: .35, g: .4, v: 0 });
+      TF.schema.righe.forEach((x, i) => su("fq" + i, "tic", t0 + x, { g: .7, v: i }));                           // le righe dello schemino
+    }
+    if (!parte) su("fa", "tratto", t0 + TF.atto2, { d: .45, g: .5, v: 1 });                                      // i passi salgono in alto
+    if (!schema) {
+      TF.fasce.forEach((f, j) => {
+        su("fe" + j, "tratto", Math.max(t0 + f.a - TF.apre, m.scena.t0), { d: .35, g: .5, v: j + 2 });          // la fascia che si apre (nelle scenette da sole la prima è già aperta: il fruscio è quello dell'entrata)
+        su("fs" + j, "campanello", t0 + f.sel + .06, { g: j ? .7 : .85, v: j });                                 // il rinforzo
+        su("fr" + j, "tratto", t0 + f.rit, { d: .3, g: .4, v: j + 6 });                                          // la volta dopo
+      });
+      TF.tel.forEach((q, i) => {
+        if (q.da > 0 && !q.dopo) su("ft" + i, "tratto", t0 + q.da, { d: .3, g: .35, v: i + 9 });
+        if (!QP_LUOGHI[q.p].prende) su("fn" + i, "tac", t0 + q.esito, { g: .8, v: i });
+      });
+      su("fb", "tic", t0 + TF.fasce[1].a + TF.boccone, { g: .7, v: 1 });                                         // il boccone preso
+      TF.pezzi.forEach((x, i) => su("fm" + i, "tac", t0 + TF.fasce[2].a + x, { g: .8, v: i + 2 }));              // i pezzi del mobile
+      su("fz", "tic", t0 + TF.insieme, { g: .7, v: 3 });
+    }
   }
+  // le scenette da sole entrano tutte insieme, già disegnate, salendo di un filo in un quarto di secondo (senza
+  // sfumare: dove due forme si coprono, sfumandole una alla volta si vedrebbe quella sotto). Così anche quando il
+  // reel riparte da capo: lo schemino esce salendo, le scenette arrivano da sotto
+  if (scenette && t < m.scena.t0) return;
+  const entra = scenette ? dolce(clamp((t - m.scena.t0) / .25)) : 1;
+  c.save(); c.translate(0, (1 - entra) * 22);
+  try { tfDisegna(c, s, t, m, { ts, tinta, G, passi, scenette, schema }); } finally { c.restore(); }
+}
+function tfDisegna(c, s, t, m, { ts, tinta, G, passi, scenette, schema }) {
   const via = 1 - fase(ts, TF.atto2, .25), kM = dolce(fase(ts, TF.atto2, .45)), tutti = fase(ts, TF.insieme, .3);
   // La riga dei passi. Alla pari finché nessuna fascia è in onda (e alla fine); con una fascia in onda (kG) il passo
   // in corso si allarga e si scrive in grande, gli altri si stringono al solo numero
@@ -1766,7 +1790,7 @@ function scenettaTreFonti(c, s, t, m, o) {
   const larghi = acc.map(a => tra((G.w - 2 * G.gap) / 3, G.qMin + libero * (a / Math.max(1, somma) + resto), kG));
   const qy = tra(G.pY, G.qY, kB), qh = tra(G.pH, G.qH, kB), acceso = somma > 0 ? acc.indexOf(Math.max(...acc)) : -1;
   // primo atto: il titolo, la riga, lo schemino
-  if (via > 0 || REG) {
+  if (!scenette && (via > 0 || REG)) {
     const bt = m.t0, aR = fase(ts, TF.schema.riga, .3) * via;
     scriviB(c, adatta(c, TF_TITOLI[0], { max: 96, min: 60, larg: LG, righe: 2 }), X, G.tY, { ...B(t, bt), a: E(t, bt) * via, ev: EV(t, bt), sfuma: via, tinta });
     if (aR > 0) { c.save(); c.globalAlpha *= aR; c.font = `500 46px ${F_TXT}`; c.fillStyle = TESTO; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(TF_TITOLI[1], X, 632); c.restore(); }
@@ -1821,6 +1845,13 @@ function scenettaTreFonti(c, s, t, m, o) {
     }
     c.restore();
   });
+  const leFonti = a => {                                                                       // in fondo, a cose fatte, le fonti
+    if (!s.fonti || a <= 0) return;
+    let px = 27; c.font = `500 ${px}px ${F_TXT}`;
+    while (px > 18 && c.measureText(s.fonti).width > G.w) c.font = `500 ${--px}px ${F_TXT}`;     // una riga sola: se è lunga, più piccola
+    c.save(); c.globalAlpha *= a; c.fillStyle = GRIGIO; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(s.fonti, X, G.y1 - 14); c.restore();
+  };
+  if (schema) return leFonti(fase(ts, TF.schema.righe[2] + .9, .4));
   if (ts < TF.atto2 && !REG) return;
   // secondo atto: il titolo (grande, poi piccolo sopra la riga dei passi), la riga che spiega il passo in corso (alla
   // fine la frase che chiude) e le tre fasce
@@ -1831,7 +1862,7 @@ function scenettaTreFonti(c, s, t, m, o) {
     c.save(); c.globalAlpha *= a; c.fillStyle = colore; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(testo, G.x, G.rY); c.restore();
   };
   c.save(); c.translate(X, tra(G.tY, G.eY, kB)); c.scale(kT, kT); c.translate(-X, -G.tY);
-  scriviB(c, adatta(c, TF_TITOLI[2], { max: 66, min: 46, larg: LG, righe: 1, bilancia: false }), X, G.tY, { ...B(t, b2), a: E(t, b2), tinta });
+  scriviB(c, adatta(c, TF_TITOLI[2], { max: 66, min: 46, larg: LG, righe: 1, bilancia: false }), X, G.tY, b2 ? { ...B(t, b2), a: E(t, b2), tinta } : { a: 1, tinta });
   c.restore();
   if (acceso >= 0) unaRiga(passi[acceso][1], 500, TESTO, clamp(acc[acceso] * 2 - 1) * kB * (1 - tutti));
   unaRiga(TF_TITOLI[3], 700, INK, fase(ts, TF.insieme + .15, .3));
@@ -1846,13 +1877,7 @@ function scenettaTreFonti(c, s, t, m, o) {
     });
     c.restore();
   }
-  // in fondo, a cose fatte, le fonti
-  const aF = s.fonti ? fase(ts, TF.insieme + .5, .4) : 0;
-  if (aF > 0) {
-    let px = 27; c.font = `500 ${px}px ${F_TXT}`;
-    while (px > 18 && c.measureText(s.fonti).width > G.w) c.font = `500 ${--px}px ${F_TXT}`;     // una riga sola: se è lunga, più piccola
-    c.save(); c.globalAlpha *= aF; c.fillStyle = GRIGIO; c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(s.fonti, X, G.y1 - 14); c.restore();
-  }
+  leFonti(fase(ts, TF.insieme + .5, .4));
 }
 // gesto: quanto dura la scenetta prima della frase; frase: quando comincia a scriversi; coda: quanto resta ferma alla fine
 const ANIMAZIONI = { regalo: { gesto: RG.frase, frase: RG.frase, coda: .9, disegna: scenettaRegalo } };
@@ -1878,6 +1903,12 @@ TIPI.vignetta = {
       ], { da: .05, coda: .5 }];
     }
     if (s.animazione === "tre_fonti") {
+      const parte = tfParte(s);
+      if (parte === "scenette") return [[{ id: "scena", entra: 0, gesto: TF.fine - TF.fasce[0].a }], { da: .05, coda: .3 }];
+      if (parte === "schema") return [[
+        { id: "scena", entra: 0, gesto: TF.atto2 },
+        { id: "t0", con: "scena", dopo: .05, testo: TF_TITOLI[0], ruolo: "titolo" },
+      ], { da: .05, coda: .5 }];
       return [[
         { id: "scena", entra: 0, gesto: TF.fine },
         { id: "t0", con: "scena", dopo: .05, testo: TF_TITOLI[0], ruolo: "titolo" },
@@ -2019,11 +2050,16 @@ function disegnaReel(canvas, reel, t, o = {}, scala = 1, opz = {}) {
         carta(cf); testata(cf, o, col); disegnaScena(cf, reel, tm, i, tl, o, col);
         giraPagina(c, _foglio, esce);
       }
-    } else {
+    } else if (esce <= 0) disegnaScena(c, reel, tm, i, tl, o, col);
+    else {
+      // la scena che esce si disegna a parte e sfuma tutta insieme: sfumando un tratto alla volta, dove due forme si
+      // coprono (in una vignetta: il braccio davanti al busto) si vedrebbe quella sotto
       const u = 1 - dolce(esce);
-      c.save(); c.globalAlpha = u; c.translate(0, -(1 - u) * 16);
-      disegnaScena(c, reel, tm, i, tl, o, col);
-      c.restore();
+      _foglio = _foglio || document.createElement("canvas");
+      const cf = tela(_foglio, scala);
+      cf.save(); cf.setTransform(1, 0, 0, 1, 0, 0); cf.clearRect(0, 0, _foglio.width, _foglio.height); cf.restore();
+      disegnaScena(cf, reel, tm, i, tl, o, col);
+      c.save(); c.globalAlpha = u; c.translate(0, -(1 - u) * 16); c.drawImage(_foglio, 0, 0, W, H); c.restore();
     }
   }
   if (opz.zone) zone(c, "reel");
