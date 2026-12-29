@@ -149,14 +149,14 @@
     <div class="riquadro v-proposta nascosto" id="v-st-proposta"></div>
     <div class="v-st-elenco" id="v-st-elenco"></div>
   </section>
-  <textarea class="nascosto d-da-copiare" aria-hidden="true">{{ p.da_copiare }}</textarea>
+  <textarea class="nascosto d-da-copiare" aria-hidden="true">{{ da_copiare_reel }}</textarea>
 </div>
 {% endblock %}
 {% block script %}
 <script>window.DIVULGA = {{ dati_js|tojson }};</script>
-<script src="/static/carosello.js?v=15"></script>
-<script src="/static/verticale.js?v=6"></script>
+<script src="/static/carosello.js?v=16"></script>
+<script src="/static/verticale.js?v=7"></script>
 <script src="/static/suoni.js?v=2"></script>
-<script src="/static/ricava.js?v=8"></script>
+<script src="/static/ricava.js?v=9"></script>
 <script src="/static/metricool.js?v=3"></script>
 {% endblock %}

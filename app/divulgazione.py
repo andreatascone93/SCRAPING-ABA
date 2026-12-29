@@ -1997,8 +1997,12 @@ def citazione_breve(a: dict) -> str:
     return ", ".join(x for x in (f"{chi} ({a['anno']})" if a.get("anno") else chi, a.get("rivista")) if x)
 
 
-def testo_da_copiare(p: dict) -> str:
-    """Didascalia + fonte + hashtag, pronta da incollare su Instagram."""
+def testo_da_copiare(p: dict, reel: bool = False) -> str:
+    """Didascalia + fonte + hashtag, pronta da incollare su Instagram. Per il reel è la stessa senza la riga che manda
+    alla slide della sintesi («🔖 Alla slide 10 trovi la sintesi…»): il reel sta in piedi da solo, e quella slide non ce l'ha."""
+    didascalia = p.get("didascalia", "").strip()
+    if reel:
+        didascalia = re.sub(r"\n{3,}", "\n\n", "\n".join(r for r in didascalia.split("\n") if not r.lstrip().startswith("🔖"))).strip()
     if p.get("tipo") == "gruppo":
         fonte = "📄 Fonti:\n" + "\n".join(
             f"[{i}] {citazione_breve(a)}" + (f" doi.org/{a['doi']}" if a.get("doi") else "")
@@ -2006,7 +2010,7 @@ def testo_da_copiare(p: dict) -> str:
     else:
         fonte = "📄 Fonte: " + citazione(p["articolo"]) + (f" https://doi.org/{p['articolo']['doi']}" if p["articolo"].get("doi") else "")
     tag = " ".join("#" + h for h in p.get("hashtag") or [])
-    return "\n\n".join(x for x in (p.get("didascalia", "").strip(), fonte, tag) if x)
+    return "\n\n".join(x for x in (didascalia, fonte, tag) if x)
 
 
 # --------------------------------------------------------------------------- #

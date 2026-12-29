@@ -71,6 +71,35 @@ affaccia chi ascolta dice la frase nel fumetto a denti stretti. Si scrivono l'oc
 l'urlo («AAAH!» se resta vuoto) e il nome di chi ascolta («la zia» se resta vuoto); dura circa nove secondi e mezzo.
 Questa si sceglie solo a mano: Claude non la propone.
 
+Dal 29/12/2026 c'è anche **«Qui prende!»**, il numero fatto per il N°2 dei «Principi del comportamento»: è la
+vignetta della copertina che si muove e racconta i tre passi del selezionismo. In una casa nuova il telefono non
+prende: chi telefona prova in corridoio, sul balcone e in cucina, e ogni volta le tacche restano vuote (la
+variazione); alla finestra le tacche si riempiono e compare il fumetto «Qui prende!» (la selezione); il giorno dopo
+va dritto alla finestra (la ritenzione). Sopra il riquadro si scrive il passo, con il suo numero e la sua riga;
+sotto resta il registro dei tentativi, con una croce o un sì accanto a ogni luogo. Si scrive l'occhiello e, se
+servono parole diverse, i tre passi (una riga lasciata vuota resta quella di serie); dura undici secondi. Anche
+questa si sceglie solo a mano. Un reel fatto così sta in piedi da solo: dopo la vignetta basta una chiusura con la
+frase che resta e le fonti, senza rimandi al carosello (sedici secondi in tutto), o una scheda di teoria in più.
+
+Per lo stesso post c'è anche **«Tre fonti»**, a schermo diviso, in due tempi. Prima il titolo «Selezionismo
+comportamentale» e uno schemino a due colonne, in una specie e in un individuo, lungo i tre passi: variazione (le
+caratteristiche, le risposte), selezione (dall'ambiente, dalle conseguenze), ritenzione (nelle generazioni, nel
+repertorio). Poi i nomi dei tre passi salgono in una riga in alto e sotto restano tre fasce, una per fonte di
+variabilità: l'estinzione (il telefono che non prende in corridoio e sul balcone, e alla finestra sì),
+l'imitazione (a tavola, chi non ha mai usato le bacchette guarda un modello e lo rifà) e le regole (un signore
+monta un mobile con il foglio delle istruzioni in mano e, prima di cominciare, dice «Mai fatto prima!»). Le fasce
+si riproducono una alla volta: quella in onda si apre grande ed è a colori, le altre restano strette e in grigio;
+ognuna fa tutta la strada (cinque secondi e mezzo), e in alto il passo in corso diventa una casella larga con il
+nome in grande e sotto la riga che lo spiega, mentre gli altri due restano un numero. Quando una risposta
+incontra il rinforzo suona il campanello e accanto al nome della fonte compare il sì. Alla fine le tre fasce
+tornano a colori, con la frase che chiude e le fonti in piccolo. Si possono riscrivere i nomi dei tre passi e le
+loro righe, e mettere le fonti; dura ventotto secondi e fa da sola quasi tutto il reel: prima basta la domanda
+(un'apertura), trenta secondi in tutto. Anche questa si sceglie solo a mano.
+
+Nelle figure a mezzo busto di queste scenette la testa resta sempre appoggiata al busto, alla distanza della
+copertina: l'espressione cambia il viso, non lo alza. E quello che una figura porta alla bocca (le bacchette)
+passa davanti al viso, non dietro.
+
 Se si usa per intero una proposta di Claude, la vignetta che c'era lascia il posto alla sua (resta nel copione di
 prima, che si riprende con «Torna al copione di prima»).
 
@@ -176,6 +205,8 @@ Sondaggi, adesivi e link si aggiungono dall'app di Instagram al momento di pubbl
   suoni sono spenti o se il browser non è riuscito a caricarli: la pagina lo dice accanto al video),
   `reel-copertina.jpg` e `reel-didascalia.txt`. Dal Mac «Apri la cartella» la mostra nel Finder; da iPad e
   telefono c'è «Condividi», che passa il video a Instagram o a Foto e copia la didascalia.
+  La didascalia del reel è quella del post senza la riga «🔖 Alla slide N trovi la sintesi», che vale solo per il
+  carosello (`divulgazione.testo_da_copiare(p, reel=True)`): così esce anche su Metricool.
 - Se dopo l'esportazione il copione cambia, la pagina avvisa che il video salvato è quello di prima.
 - **«Immagini delle storie»** (scheda Storie): PNG 1080×1920, `storia-01.png`, `storia-02.png`… nella stessa
   cartella (dal Mac) oppure in «Condividi» (da iPad e telefono).
@@ -233,10 +264,29 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
   `ESPRESSIONI` (i numeri di un viso: `mescola` passa da uno all'altro), `POSE` delle braccia, `momentiDi` (le righe
   con le loro parole, quattro al massimo). Ogni momento è una battuta della regia: un «dice» o un «pensa» durano
   quanto serve a scriverli e leggerli, un «urla» e un «tace» hanno un gesto fisso. Tutto resta una funzione del
-  tempo, come le scritte. Le chiavi di oggetti, modi e visi sono le stesse di `ricava.OGGETTI_SCENA`,
+  tempo, come le scritte. Con `animazione: "qui_prende"` passa a `scenettaQuiPrende`: le tappe e i loro tempi
+  stanno in `QP` (quando entra ogni riquadro, quando il telefono si alza, quando si vede l'esito), i quattro luoghi
+  in `QP_LUOGHI` (che cosa si disegna dietro e davanti alla figura, quale mano tiene il telefono e dove arriva),
+  i passi in `QP_PASSI` (la scena li può riscrivere con `passi`); la figura è `vgPersona` della copertina, presa da
+  `Carosello.PEZZI`, con il viso dei reel (`viso` con `ciuffo: false`) e i capelli della copertina. I nomi dei
+  passi sono battute della regia attaccate alla scena (`con: "scena"`), quindi si battono a macchina e seguono il
+  ritmo; i gesti no. Con `animazione: "tre_fonti"` passa a `scenettaTreFonti`: i tempi stanno in `TF` (`schema`
+  per lo schemino, `atto2` quando i passi salgono in alto, `piccolo` quando il titolo si rimpicciolisce e la riga
+  dei passi si ingrandisce, e per ogni fascia `a` quando comincia, `sel` quando incontra il rinforzo, `rit` quando
+  passa alla volta dopo, `b` quando finisce: per rallentare o stringere basta cambiare questi numeri), le misure in
+  `TFG`, i testi in `TF_TITOLI`, `TF_SCHEMA`, `TF_FONTI` e `TF_PASSI`. `tfAccesi` dice quanto è acceso ogni passo
+  (la casella di quello in corso si allarga, le altre si stringono al numero), `tfAltezze` quanto è alta ogni
+  finestra (alla pari, aperta, stretta) e `tfFascia` disegna una fascia: la scena sta ferma al primo fotogramma
+  finché non tocca a lei e all'ultimo dopo, aperta è in scala 1 e stretta in scala 0,8 sulla striscia dei visi, e il
+  grigio è un riempimento con `globalCompositeOperation = "saturation"` più un velo di carta. `qpFerma` tiene la
+  testa delle figure a mezzo busto appoggiata al busto (toglie `dx` e `dy` dell'espressione). La prima
+  finestra riusa `qpQuadro` (`tfTelefono`, con le tappe in `TF.tel`); le altre due sono `tfImita` e `tfRegole`,
+  disegnate nelle misure del riquadro di «Qui prende!»; `tfDueVolte` fa scorrere la volta dopo. I numeri fatti
+  apposta sono elencati in `ricava.NUMERI`, quelli che raccontano i tre passi in `ricava.PASSI_NUMERI`.
+  Le chiavi di oggetti, modi e visi sono le stesse di `ricava.OGGETTI_SCENA`,
   `COME_MOMENTO` e `VISI` (una prova lo controlla). Nello schema i campi con `a_mano` (la scelta della scenetta e
-  i due campi del regalo) restano fuori dal prompt di Claude; `se` e `senza` dicono alla pagina con quale scenetta
-  un campo si vede. Il prompt del reel ha un blocco suo, `ISTRUZIONI_VIGNETTA`, e nella risposta i momenti sono
+  i due campi del regalo, i passi di «Qui prende!» e delle tre fonti, le fonti in fondo) restano fuori dal prompt di Claude; `se` e `senza` dicono alla
+  pagina con quale scenetta (una, o una lista) un campo si vede. Il prompt del reel ha un blocco suo, `ISTRUZIONI_VIGNETTA`, e nella risposta i momenti sono
   `<momento chi="altro" come="dice" viso="curioso">…</momento>`. Per aggiungere un oggetto: una voce in `OGGETTI`
   e una in `ricava.OGGETTI_SCENA`; per un viso, una in `ESPRESSIONI` e una in `ricava.VISI`.
 - **La vignetta nelle storie.** La vignetta di copertina è il campo `disegno` del post: la disegna `carosello.js`
