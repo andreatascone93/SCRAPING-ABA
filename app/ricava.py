@@ -86,6 +86,10 @@ ANIMAZIONI = {"scena": "Da comporre: oggetto e momenti", "regalo": "Il regalo sc
               "tre_fonti": "Selezionismo e tre fonti di variabilità"}
 NUMERI = ["regalo", "qui_prende", "tre_fonti"]
 PASSI_NUMERI = ["qui_prende", "tre_fonti"]      # i numeri che raccontano i tre passi del selezionismo
+# «tre_fonti» si può spezzare in due scene, per cominciare il reel dalle scenette e chiuderlo con lo schemino (in mezzo
+# sta la domanda, in un'apertura): quando il reel riparte da capo, la fine porta di nuovo all'inizio
+PARTI_TRE_FONTI = {"": "Tutto: prima lo schemino, poi le tre scenette", "scenette": "Solo le tre scenette",
+                   "schema": "Solo lo schemino del selezionismo"}
 OGGETTI_SCENA = {"": "Niente", "libro": "Un libro: una pagina gira", "foglio": "Un foglio: la matita scrive",
                  "sveglia": "Una sveglia: ticchetta e suona", "telefono": "Un telefono: arriva una notifica",
                  "pacco": "Un pacco chiuso: le mani lo smuovono"}
@@ -157,6 +161,7 @@ TIPI_SCENA: dict[str, dict] = {
         # QP_PASSI e TF_PASSI)
         _c("passi", "I tre passi, se vanno scritti diversamente (di serie: Variazione, Selezione, Ritenzione)", "righe", quante=3,
            se={"animazione": PASSI_NUMERI}, a_mano=True, sotto=[_c("nome", "Passo", max=14), _c("riga", "Riga sotto", max=48)]),
+        _c("parte", "Quale parte del numero", "scelta", opzioni=PARTI_TRE_FONTI, se={"animazione": "tre_fonti"}, a_mano=True),
         # le tre fonti chiudono da sole il reel: le fonti bibliografiche compaiono alla fine, in piccolo in fondo
         _c("fonti", "Fonti, in piccolo in fondo (separate da un punto in mezzo: ·)", max=90, se={"animazione": "tre_fonti"}, a_mano=True)]},
 }
