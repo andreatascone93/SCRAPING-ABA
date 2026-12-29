@@ -81,6 +81,17 @@ servono parole diverse, i tre passi (una riga lasciata vuota resta quella di ser
 questa si sceglie solo a mano. Un reel fatto così sta in piedi da solo: dopo la vignetta basta una chiusura con la
 frase che resta e le fonti, senza rimandi al carosello (sedici secondi in tutto), o una scheda di teoria in più.
 
+Per lo stesso post c'è anche **«Tre fonti»**, a schermo diviso: tre fasce una sopra l'altra, ognuna con a sinistra
+il nome di una fonte di variabilità e tre righe corte, e a destra una finestra con il suo esempio. Sotto
+«Variazione» le fasce entrano una alla volta: l'estinzione (il telefono che non prende in corridoio, sul balcone e
+in cucina), l'imitazione (a tavola, chi non ha mai usato le bacchette guarda un modello e lo rifà) e le regole (un
+signore monta un mobile con il foglio delle istruzioni in mano e, prima di cominciare, dice «Mai fatto prima!»).
+Sotto «Selezione» ognuna delle tre risposte incontra il rinforzo e accanto al nome compare il sì; sotto
+«Ritenzione» ogni finestra passa alla volta dopo, dove si riparte da lì. Si possono riscrivere i tre passi e
+mettere le fonti, che compaiono in piccolo in fondo; dura quattordici secondi e chiude da sola il reel. Prima
+bastano la domanda (un'apertura) e la risposta generale (un'affermazione): ventun secondi in tutto. Anche questa
+si sceglie solo a mano.
+
 Se si usa per intero una proposta di Claude, la vignetta che c'era lascia il posto alla sua (resta nel copione di
 prima, che si riprende con «Torna al copione di prima»).
 
@@ -251,10 +262,16 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
   i passi in `QP_PASSI` (la scena li può riscrivere con `passi`); la figura è `vgPersona` della copertina, presa da
   `Carosello.PEZZI`, con il viso dei reel (`viso` con `ciuffo: false`) e i capelli della copertina. I nomi dei
   passi sono battute della regia attaccate alla scena (`con: "scena"`), quindi si battono a macchina e seguono il
-  ritmo; i gesti no. I numeri fatti apposta sono elencati in `ricava.NUMERI`.
+  ritmo; i gesti no. Con `animazione: "tre_fonti"` passa a `scenettaTreFonti`: i tempi stanno in `TF` (quando si
+  scrivono i passi, quando entra ogni fascia, quando ognuna incontra il rinforzo, `sel`, e quando passa alla volta
+  dopo, `rit`), le misure delle fasce e della finestra in `TFG`, nomi e righe delle fonti in `TF_FONTI`, i passi in
+  `TF_PASSI`. La prima finestra riusa `qpQuadro` (`tfTelefono`, con le tappe in `TF.tel`); le altre due sono
+  `tfImita` e `tfRegole`, disegnate nelle misure del riquadro di «Qui prende!» e rimpicciolite dentro la finestra;
+  `tfDueVolte` fa scorrere la volta dopo. I numeri fatti apposta sono elencati in `ricava.NUMERI`, quelli che
+  raccontano i tre passi in `ricava.PASSI_NUMERI`.
   Le chiavi di oggetti, modi e visi sono le stesse di `ricava.OGGETTI_SCENA`,
   `COME_MOMENTO` e `VISI` (una prova lo controlla). Nello schema i campi con `a_mano` (la scelta della scenetta e
-  i due campi del regalo, i passi di «Qui prende!») restano fuori dal prompt di Claude; `se` e `senza` dicono alla
+  i due campi del regalo, i passi di «Qui prende!» e delle tre fonti, le fonti in fondo) restano fuori dal prompt di Claude; `se` e `senza` dicono alla
   pagina con quale scenetta (una, o una lista) un campo si vede. Il prompt del reel ha un blocco suo, `ISTRUZIONI_VIGNETTA`, e nella risposta i momenti sono
   `<momento chi="altro" come="dice" viso="curioso">…</momento>`. Per aggiungere un oggetto: una voce in `OGGETTI`
   e una in `ricava.OGGETTI_SCENA`; per un viso, una in `ESPRESSIONI` e una in `ricava.VISI`.

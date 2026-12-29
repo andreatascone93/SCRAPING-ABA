@@ -77,13 +77,15 @@ SIMBOLI = {"": "Nessuno", "domanda": "Domanda ?", "attenzione": "Attenzione !", 
            "su": "Freccia su", "giu": "Freccia giù"}
 SEGNI_ELENCO = {"falso": "✗ (non-esempi)", "vero": "✓ (esempi)", "numero": "Numeri", "punto": "Punti"}
 SEGNI_RIGA = {"": "Punto", "piu": "+", "meno": "−", "vero": "✓", "falso": "✗", "su": "↑", "giu": "↓"}
-# La vignetta animata: «scena» si compone (un oggetto, chi ascolta, i momenti); «regalo» e «qui_prende» sono numeri
-# fatti apposta per un post (NUMERI: lì oggetto e momenti non si scelgono)
+# La vignetta animata: «scena» si compone (un oggetto, chi ascolta, i momenti); «regalo», «qui_prende» e «tre_fonti»
+# sono numeri fatti apposta per un post (NUMERI: lì oggetto e momenti non si scelgono)
 MAX_MOMENTO = 40                        # le battute di una scenetta stanno in un fumetto: brevi
 DOPO_LA_FRASE = "È davvero così?"       # il titolo dell'apertura quando la frase del titolo l'ha già detta la scenetta
 ANIMAZIONI = {"scena": "Da comporre: oggetto e momenti", "regalo": "Il regalo scartato (Natale)",
-              "qui_prende": "«Qui prende!»: variazione, selezione, ritenzione"}
-NUMERI = ["regalo", "qui_prende"]
+              "qui_prende": "«Qui prende!»: variazione, selezione, ritenzione",
+              "tre_fonti": "Tre fonti di variabilità (schermo diviso)"}
+NUMERI = ["regalo", "qui_prende", "tre_fonti"]
+PASSI_NUMERI = ["qui_prende", "tre_fonti"]      # i numeri che raccontano i tre passi del selezionismo
 OGGETTI_SCENA = {"": "Niente", "libro": "Un libro: una pagina gira", "foglio": "Un foglio: la matita scrive",
                  "sveglia": "Una sveglia: ticchetta e suona", "telefono": "Un telefono: arriva una notifica",
                  "pacco": "Un pacco chiuso: le mani lo smuovono"}
@@ -141,18 +143,22 @@ TIPI_SCENA: dict[str, dict] = {
                  "cosa": "Una scenetta disegnata che si muove, con i suoi suoni: la figura a soli contorni dietro il tavolo, "
                          "un oggetto che fa il suo gesto, chi ascolta, e da uno a quattro momenti in fila. L'ultimo resta.", "campi": [
         # qui l'occhiello è il gancio del reel e può essere un po' più lungo: verticale.js lo stringe perché stia nella riga
-        {**_OCCHIELLO, "max": 36}, _c("animazione", "Scenetta", "scelta", opzioni=ANIMAZIONI, base="scena", a_mano=True),
+        {**_OCCHIELLO, "max": 36, "senza": {"animazione": "tre_fonti"}},
+        _c("animazione", "Scenetta", "scelta", opzioni=ANIMAZIONI, base="scena", a_mano=True),
         _c("oggetto", "Oggetto sul tavolo", "scelta", opzioni=OGGETTI_SCENA, senza={"animazione": NUMERI}),
-        _c("uditorio", "Chi ascolta (il nome sulla sagoma tratteggiata)", max=12, senza={"animazione": "qui_prende"}),
+        _c("uditorio", "Chi ascolta (il nome sulla sagoma tratteggiata)", max=12, senza={"animazione": PASSI_NUMERI}),
         _c("momenti", "Momenti", "righe", quante=4, senza={"animazione": NUMERI}, sotto=[
             _c("chi", "Chi", "scelta", opzioni=CHI_MOMENTO), _c("come", "Come", "scelta", opzioni=COME_MOMENTO, base="dice"),
             _c("testo", "Parole (per un silenzio: ?! oppure …)", max=MAX_MOMENTO),
             _c("viso", "Viso della figura", "scelta", opzioni=VISI)]),
         _c("frase", "Frase nel fumetto", max=30, serve=True, se={"animazione": "regalo"}, a_mano=True),
         _c("urlo", "Urlo", max=8, vuoto="AAAH!", se={"animazione": "regalo"}, a_mano=True),
-        # i tre passi di «Qui prende!»: una riga che resta vuota vale quella di serie (verticale.js, QP_PASSI)
+        # i tre passi di «Qui prende!» e delle tre fonti: una riga che resta vuota vale quella di serie (verticale.js,
+        # QP_PASSI e TF_PASSI)
         _c("passi", "I tre passi, se vanno scritti diversamente (di serie: Variazione, Selezione, Ritenzione)", "righe", quante=3,
-           se={"animazione": "qui_prende"}, a_mano=True, sotto=[_c("nome", "Passo", max=14), _c("riga", "Riga sotto", max=44)])]},
+           se={"animazione": PASSI_NUMERI}, a_mano=True, sotto=[_c("nome", "Passo", max=14), _c("riga", "Riga sotto", max=48)]),
+        # le tre fonti chiudono da sole il reel: le fonti bibliografiche stanno in fondo alla scena, in piccolo
+        _c("fonti", "Fonti, in piccolo in fondo (separate da un punto in mezzo: ·)", max=90, se={"animazione": "tre_fonti"}, a_mano=True)]},
 }
 
 

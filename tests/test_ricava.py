@@ -117,9 +117,18 @@ class Pulizia(unittest.TestCase):
         self.assertEqual(set(ricava.NUMERI), set(ricava.ANIMAZIONI) - {"scena"})
         self.assertEqual(campi["oggetto"]["senza"], {"animazione": ricava.NUMERI})        # nei numeri fatti apposta oggetto e momenti non si scelgono
         self.assertEqual(campi["momenti"]["senza"], {"animazione": ricava.NUMERI})
-        self.assertEqual(campi["passi"]["se"], {"animazione": "qui_prende"})
+        self.assertEqual(campi["passi"]["se"], {"animazione": ricava.PASSI_NUMERI})
+        # le tre fonti a schermo diviso: i passi come «Qui prende!», le fonti in fondo, niente occhiello né chi ascolta
+        f3 = ricava.pulisci_scena({"id": "vig004", "tipo": "vignetta", "animazione": "tre_fonti", "fonti": "Autrice (2001) · Autore (2002)",
+                                   "passi": [{}, {"riga": "Una riga inventata."}], "oggetto": "sveglia"})
+        self.assertEqual(f3, {"id": "vig004", "tipo": "vignetta", "animazione": "tre_fonti", "oggetto": "sveglia",
+                              "passi": [{"riga": "Una riga inventata."}], "fonti": "Autrice (2001) · Autore (2002)"})
+        self.assertEqual(campi["fonti"]["se"], {"animazione": "tre_fonti"})
+        self.assertEqual(campi["occhiello"]["senza"], {"animazione": "tre_fonti"})
+        self.assertEqual(campi["uditorio"]["senza"], {"animazione": ricava.PASSI_NUMERI})
+        self.assertLessEqual(set(ricava.PASSI_NUMERI), set(ricava.NUMERI))
         a_mano = {c["k"] for c in ricava.TIPI_SCENA["vignetta"]["campi"] if c.get("a_mano")}
-        self.assertEqual(a_mano, {"animazione", "frase", "urlo", "passi"})
+        self.assertEqual(a_mano, {"animazione", "frase", "urlo", "passi", "fonti"})
         limiti = ricava._limiti({"vignetta": ricava.TIPI_SCENA["vignetta"]})
         self.assertIn("oggetto (nessuno | libro | foglio | sveglia | telefono | pacco)", limiti)
         self.assertIn("momenti (al massimo 4: testo max 40)", limiti)
