@@ -247,8 +247,8 @@ class Prove:
         r["arriva_a"] = self.page.url.replace(self.base, "")
         r["che_cosa"] = [" ".join(t.split())[:40] for t in self.page.locator("#p-tipo [data-tipo] b").all_text_contents()]
         r["da_dove"] = [" ".join(t.split())[:40] for t in self.page.locator("#p-origine [data-origine] b").all_text_contents()]
-        if len(r["che_cosa"]) != 3 or len(r["da_dove"]) != 3:
-            note.append("le due scelte (che cosa, da dove) non hanno tre voci l'una")
+        if len(r["che_cosa"]) != 4 or len(r["da_dove"]) != 3:
+            note.append("le due scelte (che cosa, da dove) non hanno quattro e tre voci")
         r["schermata"] = self.scatta("1-con-te-presente")
 
     def script(self, r: dict, note: list[str]) -> None:

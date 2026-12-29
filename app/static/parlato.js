@@ -6,6 +6,10 @@
 //   disegna(c, R, t)   → le grafiche al secondo t, su un contesto 1080×1920 trasparente; rende la «firma»
 //   anteprima(...)     → il video e le grafiche insieme, nella pagina
 //   chiavi(R)          → dove sta il video nel tempo: gli stessi punti li riceve ffmpeg per il video finito
+//   modello(canvas, s) → lo schema di una scena tutto intero, su un foglio: il modello da copiare a mano
+// «Mani e voce» (pr.formato = "mani"): sotto non c'è il volto ma il foglio con le mani che scrivono. Lo schema lo
+// disegna Andrea, quindi la pagina non diventa mai di carta: restano i sottotitoli, i cartellini di apertura,
+// parola chiave e chiusura, e un piccolo segno quando il video scorre accelerato.
 window.Parlato = (() => {
 const V = window.Verticale, A = window.VerticaleAttrezzi, C = window.Carosello;
 const { COLORI, F_TIT, F_TXT, matita } = C;
@@ -113,11 +117,12 @@ function postoVideo(R, fuoco) {            // dove mettere il video 1080×1920 p
 }
 function regia(pr, piano, opz = {}) {
   const perId = Object.fromEntries((piano.battute || []).map(b => [b.id, b]));
-  const durata = piano.durata || 0, fuoco = clamp(pr.fuoco ?? FUOCO, .15, .85);
+  const durata = piano.durata || 0, fuoco = clamp(pr.fuoco ?? FUOCO, .15, .85), mani = pr.formato === "mani";
   const scene = [];
   for (const s of (pr.copione || {}).scene || []) {
     const bb = (s.battute || []).map(b => perId[b.id]).filter(Boolean);
-    if (bb.length) scene.push({ ...s, bb, t0: bb[0].o0, parole: bb.flatMap(b => b.parole), pagina: !!CON_PAGINA[s.tipo] });
+    // con la mano animata titolo, parola chiave e frase finale li scrive la mano sul foglio: niente cartellino doppio
+    if (bb.length) scene.push({ ...s, ...(mani && pr.animata ? { titolo: "", occhiello: "", scritta: "", testo: "" } : {}), bb, t0: bb[0].o0, parole: bb.flatMap(b => b.parole), pagina: !mani && !!CON_PAGINA[s.tipo] });
   }
   scene.forEach((s, i) => { s.t1 = i + 1 < scene.length ? scene[i + 1].t0 : durata; s.n = i; });
   if (scene.length) scene[0].t0 = 0;
@@ -143,7 +148,8 @@ function regia(pr, piano, opz = {}) {
   });
   return { scene, carte: pr.sottotitoli === false ? [] : sottotitoli(piano.battute || []), finestre, video, durata,
     fotogrammi: piano.fotogrammi || Math.round(durata * FPS), colore: COLORI[pr.colore] ? pr.colore : "lilla",
-    alto: clamp(+pr.alto || 0), testata: pr.testata || "", fonti: pr.fonti || "", profilo: opz.profilo || "" };
+    alto: clamp(+pr.alto || 0), testata: pr.testata || "", fonti: pr.fonti || "", profilo: opz.profilo || "",
+    mani, veloci: mani && pr.segno_veloce !== false ? (piano.veloci || []).filter(v => v.o1 - v.o0 >= .4 && v.passo >= 1.25) : [] };
 }
 // Il valore di un campo nel tempo: fermo tra un punto e l'altro, morbido nei passaggi. È la stessa somma che
 // ffmpeg calcola per spostare il video, così l'anteprima e il video finito coincidono.
@@ -235,6 +241,20 @@ function inAlto(c, R, t, s, visibile) {
     if (firma) scritta(c, firma, 110, y + 46, { px: 28, peso: 700, centro: false, colore: INK, a: entra(t, s.t0 + .9, .4) });
   }
   c.restore();
+}
+
+// «Mani e voce»: quando il video delle mani scorre più veloce del vero lo si dice, con un cartellino piccolo in alto
+// a destra (sotto i comandi di Instagram non si leggerebbe)
+function veloce(c, R, t) {
+  const v = R.veloci.find(v => t >= v.o0 && t < v.o1);
+  if (!v) return;
+  const a = Math.min(entra(t, v.o0, .2), 1 - corre(t, v.o1 - .2, .2));
+  if (a <= 0) return;
+  const testo = "» ×" + (v.passo >= 9.5 ? Math.round(v.passo) : String(Math.round(v.passo * 2) / 2).replace(".", ","));
+  S(Math.round(v.passo * 2));
+  const w = 60 + testo.length * 25, x = W - 64 - w, y = 150;
+  cartellino(c, x, y, w, 70, a, "veloce");
+  scritta(c, testo, x + w / 2, y + 48, { px: 36, peso: 800, colore: INK, a });
 }
 
 // ---------------------------------------------------------------- gli schemi sulla pagina
@@ -397,6 +417,7 @@ function disegna(c, R, t) {
     SCHEMI[s.tipo](c, s, t, R.colore); c.restore();
   }
   if (!s.pagina) inAlto(c, R, t, s, clamp(1 - pag * 2.5));
+  if (R.veloci.length) veloce(c, R, t);
   sottotitolo(c, R, t, pag);
   return FIRMA.join(",");
 }
@@ -412,11 +433,24 @@ function anteprima(canvas, R, t, video, scala, { guide = false } = {}) {
   if (guide) zone(c, "reel");
   return firma;
 }
+// Lo schema di una scena com'è alla fine, su un foglio bianco: in «mani e voce» è il modello da copiare a mano.
+// Rende false se la scena non ha uno schema (apertura, scrivi e parla, chiusura).
+function modello(canvas, s, colore, scala = .5) {
+  if (!SCHEMI[s.tipo]) return false;
+  const y0 = PAGINA.y - 40, alto = PAGINA.y1 + 60 - y0;        // il foglio comincia e finisce con lo schema
+  canvas.width = Math.round(W * scala); canvas.height = Math.round(alto * scala);
+  const c = canvas.getContext("2d");
+  FIRMA = []; A.azzera();
+  c.setTransform(scala, 0, 0, scala, 0, -y0 * scala); c.globalAlpha = 1; c.textAlign = "left"; c.setLineDash([]);
+  c.fillStyle = CARTA; c.fillRect(0, 0, W, H);
+  SCHEMI[s.tipo](c, { ...s, t0: 0, t1: 1000, passi: (s.voci || []).map(() => 0), parole: [] }, 900, COLORI[colore] ? colore : "lilla");
+  return true;
+}
 function fotogramma(canvas, R, t) {
   const c = tela(canvas, 1);
   c.clearRect(0, 0, W, H);
   return disegna(c, R, t);
 }
 
-return { W, H, FPS, regia, disegna, anteprima, fotogramma, chiavi, scenaA, sottotitoli, passi, valore, pronto: V.pronto, FINESTRA, PAGINA };
+return { W, H, FPS, regia, disegna, anteprima, fotogramma, chiavi, modello, scenaA, sottotitoli, passi, valore, pronto: V.pronto, FINESTRA, PAGINA };
 })();

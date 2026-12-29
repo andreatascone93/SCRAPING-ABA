@@ -1,7 +1,7 @@
 # Con te presente: i contenuti con la tua faccia
 
 Dal 22/12/2026 in Divulgazione c'è una sezione a parte, **«Con te presente»**, per i contenuti in cui ci sei tu.
-I formati sono tre:
+I formati sono quattro (il quarto, **«Mani e voce»**, senza volto, ha la sua guida in `mani-e-voce.md`); gli altri tre:
 
 - il **reel parlato**: Postilla scrive lo script, tu ti riprendi mentre lo dici, lei taglia, monta, colora e
   mette sopra sottotitoli e schemi. Alla fine c'è un video verticale pronto, che resta correggibile in ogni sua
