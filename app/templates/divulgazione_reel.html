@@ -41,6 +41,7 @@
       {% if guardabile %}<button type="button" class="rc-schermo" data-guarda aria-label="Guarda «{{ x.titolo }}»" title="Guarda">
       {% else %}<a class="rc-schermo" href="{{ x.link }}" aria-label="Apri «{{ x.titolo }}»" title="Apri">{% endif %}
         {% if x.tipo == 'post' and x.reel %}<canvas width="270" height="480" aria-hidden="true"></canvas>
+        {% if x.reel.copertina_da and x.video and x.copertina %}<img class="rc-copertina" src="{{ x.copertina }}?v={{ x.video.il|urlencode }}" alt="" decoding="async">{% endif %}
         {% else %}<span class="rc-carta">{{ icon('video') }}<b>{{ x.titolo }}</b></span>
         {% if x.video and x.copertina %}<img class="rc-copertina" src="{{ x.copertina }}?v={{ x.video.il|urlencode }}" alt="" decoding="async">{% endif %}
         {% endif %}

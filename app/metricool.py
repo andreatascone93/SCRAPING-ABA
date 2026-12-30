@@ -816,10 +816,30 @@ def stato_altri(sid: str, pid: str) -> dict:
             "giorno_post": giorno, "ora_post": p.get("ora") or "", "titolo": p.get("gancio") or "",
             "reel": {"video": bool(video), "durata": (p.get("reel_video") or {}).get("durata") if video else None,
                      "vecchio": bool(video) and copione != ricava.impronta(p.get("reel")),
-                     "stato": stato_altro(m, bool(m) and bool(video) and m.get("copione") != copione)},
+                     "stato": stato_altro(m, bool(m) and bool(video) and (m.get("copione") != copione or _reel_cambiato(m, p, sid)))},
             "storie": {x["id"]: stato_altro(altri.get(f"storia:{x['id']}"), bool(altri.get(f"storia:{x['id']}")) and
                                             altri[f"storia:{x['id']}"].get("impronta") != _impronta_di(x))
                        for x in p.get("storie") or []}}
+
+
+def _impronte_reel(p: dict, sid: str) -> dict:
+    """Didascalia e copertina del reel come sono adesso: se cambiano dopo l'invio, su Metricool c'è quello di prima."""
+    import ricava
+    testo = dv.testo_da_copiare(dv.arricchisci(json.loads(json.dumps(p)), sid), reel=True)
+    cop = ricava.file_copertina(p)
+    try:
+        cop_h = hashlib.sha1(cop.read_bytes()).hexdigest()[:16] if cop else ""
+    except OSError:
+        cop_h = ""
+    return {"testo": hashlib.sha1(testo.encode("utf-8")).hexdigest()[:16], "copertina": cop_h}
+
+
+def _reel_cambiato(m: dict, p: dict, sid: str) -> bool:
+    """Un invio di prima di questo controllo non ha le impronte: per quello vale solo il copione."""
+    if "testo" not in m:
+        return False
+    ora = _impronte_reel(p, sid)
+    return ora["testo"] != m.get("testo") or ora["copertina"] != m.get("copertina")
 
 
 def _impronta_di(x) -> str:
@@ -893,7 +913,8 @@ def manda_reel(sid: str, pid: str, giorno: str, ora: str, avanzamento=None) -> d
     info = _info(testo, urls[:1], q, marca, tipo="REEL", copertina=urls[1] if len(urls) > 1 else "")
     remoto, link = _crea_o_aggiorna((p.get(ALTRI) or {}).get("reel"), q, marca, info, testo)
     scheda = {"uuid": str(remoto["uuid"]), "id": str(remoto.get("id") or ""), "quando": q, "tipo": "REEL", "link": link,
-              "copione": (p.get("reel_video") or {}).get("copione"), "inviato": datetime.now().isoformat(timespec="seconds")}
+              "copione": (p.get("reel_video") or {}).get("copione"), "inviato": datetime.now().isoformat(timespec="seconds"),
+              **_impronte_reel(p, sid)}
     _segna(sid, pid, lambda x: x.setdefault(ALTRI, {}).__setitem__("reel", scheda))
     registro().info("Metricool: reel di %s/%s programmato per %s", sid, pid, q)
     return {"messaggio": f"Reel programmato su Instagram per {_a_parole(q)}", "quando": q, "link": link}
