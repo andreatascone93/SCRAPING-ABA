@@ -1990,5 +1990,5 @@ function disegnaVisivo(canvas, tipo, colore = "lilla") {
 return { W, H, chiusura, disegna, elencoSlide, anteprima, immagini, esporta, pronto, NOMI_VISIVI, NOMI_SIMBOLI, LAYOUT, disegnaVisivo, VIGNETTE, vignettaDi,
   caricaFoto, fotoUrl, conFoto, chiaveFoto,           // le foto di «Con te presente» (presenza_foto.js)
   COLORI, MATITA, GRAFICI, F_TIT, F_TXT, matita,       // la tavolozza e la matita servono anche a reel e storie (verticale.js)
-  PEZZI: { sagoma, tracciatoIn, maglioneRenne, vgPersona } };     // i pezzi delle vignette che i reel animano
+  PEZZI: { sagoma, tracciatoIn, maglioneRenne, vgPersona, trattini, arto, vgPanettone, vgCanditi } };     // i pezzi delle vignette che i reel animano
 })();

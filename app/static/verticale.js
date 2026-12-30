@@ -1879,6 +1879,204 @@ function tfDisegna(c, s, t, m, { ts, tinta, G, passi, scenette, schema }) {
   }
   leFonti(fase(ts, TF.insieme + .5, .4));
 }
+// ---------------------------------------------------------------- «Da gennaio, palestra»: la scena che cambia
+// La copertina del post di Capodanno sulla counterselection che si muove (dal 30/12/2026). Una scena sola: il divano,
+// il panettone, la borsa con la ragnatela. Prima l'iscrizione (un addebito che arriva comunque: nessuno si muove), poi
+// nell'ambiente entra un pezzo per ogni variabile indipendente: la mensola con la quota che cresce, il barattolo con
+// la somma da perdere, l'uditorio. Sono tratteggiati finché nessuna conseguenza è stata contattata. Alla fine il divano
+// resta vuoto, la borsa non c'è più, e a ogni allenamento segnato sul calendario le conseguenze si colorano.
+const { trattini: vgTrattini, arto: vgArto, vgPanettone, vgCanditi } = C.PEZZI;
+const CS_PASSI = [["«Da gennaio, palestra»", "L'iscrizione: un addebito che arriva comunque."],
+  ["Una quota che cresce", "Più allenamenti di fila, più costa interrompere."],
+  ["Una somma da perdere", "Vale se la cifra ha valore per chi la perde."],
+  ["Un uditorio", "Persone la cui approvazione ha valore (MO)."],
+  ["Counterselection", "Modificare oggi l'ambiente che seleziona il comportamento di domani."]];
+const CS_FONTI = "Donahoe e Palmer (2004) · Batchelder et al. (2023) · Patel et al. (2016) · Fournier e Andrade (2024)";
+const CSG = { x: 96, y: 650, w: 888, h: 770, dy: 298 };
+// i tempi, in secondi: cal = il calendario passa a gennaio; add = compare l'addebito; v = quando entra ogni variabile;
+// salto = il giorno saltato (una moneta lascia il barattolo); via = la figura va in palestra; segni = gli allenamenti
+const CS = { cal: 1, add: 2.1, v: [5.4, 10.4, 15.6], salto: 12.3, via: 20.8, segni: [21.8, 22.6, 23.4], fine: 27.2,
+  ciglia: [3.4, 7.2, 9.3, 14.4, 17.9, 19.6] };
+CS.passi = [.15, CS.v[0], CS.v[1], CS.v[2], CS.via + .2];
+function csMonete(c, x, y, n, pieno, k = 1) {                      // una pila di n monete con la base in (x, y)
+  for (let i = 0; i < n; i++) {
+    const yy = y - i * 15 * k;
+    c.save();
+    if (!pieno) c.setLineDash([9, 8]);
+    sagoma(c, () => { c.moveTo(x - 30 * k, yy - 14 * k); c.lineTo(x - 30 * k, yy); c.ellipse(x, yy, 30 * k, 9 * k, 0, Math.PI, 0, true); c.lineTo(x + 30 * k, yy - 14 * k); c.closePath(); }, pieno ? matita(c, "limone") : FOGLIO, pieno ? 5 : 4);
+    sagoma(c, () => c.ellipse(x, yy - 14 * k, 30 * k, 9 * k, 0, 0, 7), pieno ? COLORI.limone[0] : FOGLIO, pieno ? 5 : 4);
+    c.restore();
+  }
+}
+function csCalendario(c, ts) {
+  const giorni = [[-9, "DICEMBRE", "31", ""], [CS.cal, "GENNAIO", "7", ""], [CS.salto, "GENNAIO", "8", "falso"],
+    [CS.segni[0], "GENNAIO", "9", "vero"], [CS.segni[1], "GENNAIO", "11", "vero"], [CS.segni[2], "GENNAIO", "13", "vero"]];
+  let i = 0; while (i + 1 < giorni.length && ts >= giorni[i + 1][0]) i++;
+  const [t0, mese, n, segno] = giorni[i], k = i ? fase(ts, t0, .3) : 1;
+  c.save(); c.translate(752, 166); c.rotate(.05); c.scale(1.08, 1.08);
+  vgTrattini(c, [[0, -96, 0, -74]], 4); sagoma(c, () => c.arc(0, -98, 6, 0, 7), INK, 0);
+  c.save(); c.translate(0, -76); c.scale(1, .25 + .75 * rimbalzo(k)); c.translate(0, 76);        // il foglio nuovo cala dall'alto
+  sagoma(c, () => tracciatoIn(c, -68, -76, 136, 156, 12), FOGLIO, 6);
+  c.save(); c.beginPath(); tracciatoIn(c, -68, -76, 136, 156, 12); c.clip();
+  c.fillStyle = COLORI[mese === "DICEMBRE" ? "corallo" : "menta"][0]; c.fillRect(-68, -76, 136, 46); vgTrattini(c, [[-68, -30, 68, -30]], 5); c.restore();
+  sagoma(c, () => tracciatoIn(c, -68, -76, 136, 156, 12), null, 6);
+  c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+  c.font = `800 21px ${F_TIT}`; c.fillText(mese, 0, -52);
+  c.font = `800 88px ${F_TIT}`; c.fillText(n, 0, 28);
+  c.restore();
+  if (segno) icona(c, segno, 62, 76, 34, fase(ts, t0 + .22, .3));
+  c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic";
+}
+function csTesta(c, x, y, r, ts, quando, guarda, contento) {      // una persona dell'uditorio: testa tratteggiata, poi a colori
+  const k = fase(ts, quando, .3); if (k <= 0) return;
+  c.save(); c.translate(x, y); c.scale(rimbalzo(k), rimbalzo(k)); c.globalAlpha *= clamp(k * 3);
+  c.save(); if (!contento) c.setLineDash([11, 9]);
+  sagoma(c, () => tracciatoIn(c, -r * 1.05, r * .86, r * 2.1, r * 1.2, r * .5), contento ? matita(c, "lilla") : FOGLIO, 5);
+  sagoma(c, () => c.arc(0, 0, r, 0, 7), FOGLIO, 5); c.restore();
+  [-1, 1].forEach(d => sagoma(c, () => c.arc(d * r * .36 + guarda[0], -r * .08 + guarda[1], 5.5, 0, 7), INK, 0));
+  c.lineWidth = 5; c.strokeStyle = INK; c.lineCap = "round"; c.beginPath();
+  if (contento) { c.moveTo(-r * .34, r * .34); c.quadraticCurveTo(0, r * .66, r * .34, r * .34); } else { c.moveTo(-r * .22, r * .44); c.lineTo(r * .22, r * .44); }
+  c.stroke(); c.restore();
+}
+function scenettaCounterselection(c, s, t, m, o) {
+  const t0 = m.scena.t0, ts = t - t0, tinta = o.tinta, G = CSG, DY = G.dy;
+  if (ts < CS.fine) segna(t); else segna(Math.floor(ts * 12));
+  const via = fase(ts, CS.via, .5), fatti = CS.segni.filter(x => ts >= x).length;
+  if (REG) {
+    suona("cs0", "tratto", t0 + CS.cal, { d: .3, g: .6, v: 1 }); suona("cs1", "tac", t0 + CS.add, { g: .8, v: 1 }); suona("cs2", "tic", t0 + CS.add + .7, { g: .7, v: 2 });
+    CS.v.forEach((x, i) => { suona("csv" + i, "tratto", t0 + x + .3, { d: .4, g: .6, v: i + 3 }); [0, 1, 2].forEach(j => suona("csp" + i + j, j % 2 ? "tac" : "tic", t0 + x + .55 + j * .35, { g: .7, v: j })); });
+    suona("css", "tac", t0 + CS.salto + .1, { g: .9, v: 5 }); suona("csm", "tic", t0 + CS.salto + .55, { g: .8, v: 6 });
+    suona("csa", "tratto", t0 + CS.via, { d: .5, g: .7, v: 7 });
+    CS.segni.forEach((x, i) => suona("csc" + i, "campanello", t0 + x + .15, { g: .7 + i * .1, v: i }));
+    suona("cse", "evidenziatore", t0 + CS.segni[2] + .7, { d: .5, g: .9, v: 3 });
+  }
+  // in alto: il passo (per le tre variabili con il numero) e la sua riga
+  CS_PASSI.forEach(([nome, riga], i) => {
+    const bn = m["p" + i], br = m["d" + i], poi = m["p" + (i + 1)], va = poi ? 1 - fase(t, poi.t0 - .32, .22) : 1, num = i >= 1 && i <= 3;
+    if (!REG && (va <= 0 || t < bn.t0)) return;
+    if (num) { c.save(); c.globalAlpha *= va; icona(c, String(i), X + 50, 462, 48, PI(t, bn, .4), "limone"); c.restore(); }
+    scriviB(c, adatta(c, nome, { max: 92, min: 54, larg: num ? 740 : LG, righe: 1, bilancia: false }), X + (num ? 128 : 0), 406, { ...B(t, bn), a: E(t, bn) * va, sfuma: va, tinta });
+    scriviB(c, adatta(c, riga, { ...corpo(48), max: 48, min: 32, larg: LG, righe: 2, bilancia: true }), X, 530, { ...B(t, br), a: E(t, br) * va, sfuma: va, colore: TESTO, tinta });
+  });
+  const riquadro = () => tracciatoIn(c, 0, 0, G.w, G.h, 34);
+  c.save(); c.translate(G.x, G.y);
+  c.save(); c.beginPath(); riquadro(); c.clip();
+  c.fillStyle = FOGLIO; c.fillRect(0, 0, G.w, G.h); c.lineJoin = "round"; c.lineCap = "round";
+  c.translate(-6, 0);
+  csCalendario(c, ts);
+  // l'addebito: un cartellino al muro, e la moneta che se ne va comunque
+  const kA = fase(ts, CS.add, .3);
+  if (kA > 0) {
+    c.save(); c.translate(178, 86); c.rotate(-.03); c.scale(rimbalzo(kA), rimbalzo(kA)); c.globalAlpha *= clamp(kA * 3) * (1 - .55 * fase(ts, CS.v[0] - .2, .4));
+    sagoma(c, () => tracciatoIn(c, -138, -44, 276, 88, 12), FOGLIO, 5);
+    c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `800 25px ${F_TIT}`; c.fillText("ABBONAMENTO", 0, -14);
+    c.font = `600 23px ${F_TXT}`; c.fillStyle = GRIGIO; c.fillText("addebito ogni mese", 0, 18);
+    c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic";
+    const kM = fase(ts, CS.add + .6, .9);
+    if (kM > 0 && kM < 1) { c.save(); c.globalAlpha *= 1 - kM * kM; csMonete(c, 300 - 150 * kM, 120 - 150 * dolce(kM), 1, true, .8); c.restore(); }
+  }
+  // 1. la mensola con la quota che cresce
+  const k1 = fase(ts, CS.v[0] + .3, .35);
+  if (k1 > 0) {
+    c.save(); c.globalAlpha *= clamp(k1 * 2);
+    lineette(c, [[40, 292, 40 + 270 * dolce(k1), 292]], 7, INK);
+    [0, 1, 2].forEach(j => {
+      const kp = fase(ts, CS.v[0] + .55 + j * .35, .3); if (kp <= 0) return;
+      c.save(); c.translate(88 + j * 88, 286); c.scale(1, rimbalzo(kp)); csMonete(c, 0, 0, j + 1, fatti > j && fase(ts, CS.segni[j] + .15, .01) > 0); c.restore();
+      c.font = `700 24px ${F_TIT}`; c.fillStyle = GRIGIO; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText((j + 1) + "°", 88 + j * 88, 318);
+    });
+    c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic";
+  }
+  // 3. l'uditorio: tre persone che guardano
+  [0, 1, 2].forEach(j => csTesta(c, 384 + j * 92, 132 + (j % 2 ? -24 : 0), 36, ts, CS.v[2] + .45 + j * .3, via > 0 ? [0, 0] : [-3 + (1 - j) * 3, 6], fatti > j));
+  [0, 1, 2].forEach(j => tfStella(c, 414 + j * 92, 92 + (j % 2 ? -24 : 0), fase(ts, CS.segni[j] + .25, .3) * .8));
+  const kF = fase(ts, CS.v[2] + 1.7, .25) * (1 - fase(ts, CS.v[2] + 4.2, .25));
+  if (kF > 0) {
+    const F = { x: 322, y: 232, w: 330, h: 70, px: 500, py: 206 };
+    fumetto(c, F.x, F.y, F.w, F.h, F.px, F.py, kF);
+    c.save(); c.globalAlpha *= clamp(kF * 2.5); c.font = `800 36px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("Com'è andata?", F.x + F.w / 2, F.y + F.h / 2 + 2); c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic";
+  }
+  // la scena della copertina, più in basso: pavimento, divano, chi ci sta seduto, tavolino, borsa
+  c.save(); c.translate(0, DY);
+  const TERRA = 432, SEDUTA = 322, FX = 400, FY = 152, K = .5, tela = matita(c, "lilla");
+  lineette(c, [[30, TERRA, 870, TERRA]], 6, INK);
+  [218, 556].forEach(x => sagoma(c, () => c.rect(x, TERRA - 26, 26, 24), INK, 0));
+  sagoma(c, () => tracciatoIn(c, 196, 176, 408, 220, 44), tela, 7);
+  const su = -34 * dolce(via), qui = 1 - fase(ts, CS.via + .15, .35);
+  let chi = null;
+  if (qui > 0) {
+    c.save(); c.globalAlpha *= qui; c.translate(60 * dolce(via), su);
+    chi = vgPersona(c, { x: FX, y: FY, k: K, maglia: "menta", e: {}, mani: [null, { x: 536, y: 250, g: 20, h: 84 }] }, SEDUTA);
+    c.restore();
+  }
+  sagoma(c, () => tracciatoIn(c, 232, SEDUTA, 336, 88, 20), tela, 7);
+  [164, 548].forEach(x => sagoma(c, () => tracciatoIn(c, x, 262, 88, 148, 34), tela, 7));
+  const fetta = () => {
+    sagoma(c, () => { c.moveTo(-27, 46); c.lineTo(-25, -22); c.lineTo(22, -22); c.arc(32, -2, 16, Math.PI * 1.36, Math.PI * .72, true); c.lineTo(27, 46); c.closePath(); }, matita(c, "limone"), 5.5);
+    sagoma(c, () => { c.moveTo(-29, -20); c.bezierCurveTo(-34, -62, 34, -62, 25, -20); c.closePath(); }, matita(c, "pesca"), 5.5);
+    vgCanditi(c, [[-10, -2], [6, 16], [-12, 26]], 4.5);
+  };
+  if (qui > 0) {
+    c.save(); c.globalAlpha *= qui; c.translate(60 * dolce(via), su);
+    [356, 444].forEach(x => { vgArto(c, [[x, 330], [x, 404]], 30, matita(c, "menta")); sagoma(c, () => tracciatoIn(c, x - 24, 398, 62, 32, 15), matita(c, "corallo"), 5.5); });
+    c.save(); c.translate(556, 184); c.rotate(.22); c.scale(1.22, 1.22); fetta(); c.restore();
+    chi.mano(1); chi.mano(0);
+    const sg = { sereno: [9, -3], su1: [-13, -9], giu: [-13, 8], su3: [3, -12], borsa: [13, 8] };
+    const visi = [{ t: -9, e: tfViso("contento", sg.sereno) }, { t: CS.v[0] + .5, e: tfViso("curioso", sg.su1) }, { t: CS.v[0] + 3.4, e: tfViso("sereno", sg.sereno) },
+      { t: CS.v[1] + .5, e: tfViso("curioso", sg.giu) }, { t: CS.salto + .3, e: tfViso("tirato", sg.giu) }, { t: CS.v[2] + .5, e: tfViso("sorpreso", sg.su3) },
+      { t: CS.v[2] + 2.2, e: tfViso("perplesso", sg.su3) }, { t: CS.v[2] + 3.9, e: tfViso("pensoso", sg.borsa) }, { t: CS.via - .35, e: tfViso("contento", sg.borsa) }];
+    tfTesta(c, FX, FY, K, tfVisoA(visi, ts, CS.ciglia.some(x => ts >= x && ts < x + .12)), "pesca");
+    c.restore();
+  }
+  if (via >= 1) { c.save(); c.translate(590, 250); c.rotate(1.2); c.scale(.9, .9); fetta(); c.restore(); }       // la fetta resta sul bracciolo
+  // il tavolino col panettone
+  vgTrattini(c, [[84, 372, 84, TERRA], [60, TERRA, 108, TERRA]], 7);
+  sagoma(c, () => tracciatoIn(c, 22, 352, 124, 20, 9), FOGLIO, 6);
+  sagoma(c, () => c.ellipse(84, 350, 56, 9, 0, 0, 7), FOGLIO, 5);
+  vgPanettone(c, 84, 346, .92);
+  // 2. il barattolo con la somma da perdere, sul bracciolo: al giorno saltato una moneta se ne va
+  const k2 = fase(ts, CS.v[1] + .4, .3);
+  if (k2 > 0) {
+    const perse = ts >= CS.salto + .45 ? 1 : 0, kM = fase(ts, CS.salto + .45, .9);
+    c.save(); c.translate(208, 262); c.scale(rimbalzo(k2), rimbalzo(k2)); c.globalAlpha *= clamp(k2 * 3);
+    csMonete(c, 0, -8, 4 - perse, true, .78);
+    c.save(); c.globalAlpha *= .9; sagoma(c, () => tracciatoIn(c, -40, -104, 80, 104, 14), null, 6); c.restore();
+    lineette(c, [[-46, -104, 46, -104]], 8, INK);
+    c.restore();
+    if (kM > 0 && kM < 1) {
+      c.save(); c.globalAlpha *= 1 - kM * kM; csMonete(c, 208 - 190 * kM, 140 - 120 * Math.sin(Math.PI * kM * .8), 1, true, .78);
+      c.restore();
+    }
+    const kT = fase(ts, CS.salto + .5, .3) * (1 - fase(ts, CS.salto + 2.2, .3));
+    if (kT > 0) { c.save(); c.globalAlpha *= kT; c.translate(118, 196 - 30 * fase(ts, CS.salto + .5, 1.6)); sagoma(c, () => c.arc(0, 0, 26, 0, 7), COLORI.corallo[0], 5); lineette(c, [[-12, 0, 12, 0]], 6, INK); c.restore(); }
+  }
+  // la borsa della palestra, con la ragnatela finché resta lì
+  const borsa = 1 - fase(ts, CS.via + .1, .4);
+  if (borsa > 0) {
+    c.save(); c.globalAlpha *= borsa; c.translate(-70 * dolce(via), -60 * dolce(via));
+    const mx = 752, my = 352, mr = 50, gradi = [200, 232, 270, 308, 340];
+    c.lineWidth = 3; c.strokeStyle = INK;
+    gradi.forEach(g => { const a = g * Math.PI / 180; c.beginPath(); c.moveTo(mx, my); c.lineTo(mx + Math.cos(a) * mr, my + Math.sin(a) * mr); c.stroke(); });
+    [.36, .68].forEach(q => { c.beginPath();
+      gradi.forEach((g, i, tt) => { const a = g * Math.PI / 180, x = mx + Math.cos(a) * mr * q, y = my + Math.sin(a) * mr * q;
+        if (!i) c.moveTo(x, y); else { const b = (g + tt[i - 1]) / 2 * Math.PI / 180; c.quadraticCurveTo(mx + Math.cos(b) * mr * q * .8, my + Math.sin(b) * mr * q * .8, x, y); } });
+      c.stroke(); });
+    [[16, INK], [7, COLORI.limone[0]]].forEach(([sp, col]) => { c.lineWidth = sp; c.strokeStyle = col; c.beginPath(); c.arc(mx, my, mr, Math.PI * 1.04, Math.PI * 1.96); c.stroke(); });
+    sagoma(c, () => tracciatoIn(c, 646, 346, 212, 86, 36), matita(c, "cielo"), 7);
+    vgTrattini(c, [[676, 366, 828, 366]], 4);
+    sagoma(c, () => tracciatoIn(c, 684, 378, 136, 38, 8), FOGLIO, 4.5);
+    c.font = `800 23px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("PALESTRA", 752, 398);
+    c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic";
+  }
+  c.restore();
+  c.restore();
+  c.beginPath(); riquadro(); c.lineWidth = 7; c.strokeStyle = INK; c.lineJoin = "round"; c.stroke();
+  c.restore();
+  const kFo = fase(ts, CS.segni[2] + 1.2, .4);
+  if (kFo > 0) { c.save(); c.globalAlpha *= kFo; let px = 25; c.font = `600 ${px}px ${F_TXT}`; const f = String(s.fonti || "").trim() || CS_FONTI;
+    while (px > 16 && c.measureText(f).width > G.w - 20) { px--; c.font = `600 ${px}px ${F_TXT}`; }
+    c.fillStyle = GRIGIO; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(f, W / 2, G.y + G.h + 34); c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic"; }
+}
 // gesto: quanto dura la scenetta prima della frase; frase: quando comincia a scriversi; coda: quanto resta ferma alla fine
 const ANIMAZIONI = { regalo: { gesto: RG.frase, frase: RG.frase, coda: .9, disegna: scenettaRegalo } };
 // Una vignetta animata: l'occhiello, il gesto (che dura sempre uguale) e le parole, che si scrivono. «regalo» e
@@ -1899,6 +2097,14 @@ TIPI.vignetta = {
         s.occhiello && { id: "occhiello", con: "scena", dopo: 0, testo: s.occhiello, entra: .35 },
         ...qpPassi(s).flatMap(([nome, riga], i) => [
           { id: "p" + i, con: "scena", dopo: QP.passi[i], testo: nome, ruolo: "titolo" },
+          { id: "d" + i, con: "p" + i, dopoVis: .12, testo: riga, ruolo: "corpo" }]),
+      ], { da: .05, coda: .5 }];
+    }
+    if (s.animazione === "counterselection") {
+      return [[
+        { id: "scena", entra: 0, gesto: CS.fine },
+        ...CS_PASSI.flatMap(([nome, riga], i) => [
+          { id: "p" + i, con: "scena", dopo: CS.passi[i], testo: nome, ruolo: "titolo" },
           { id: "d" + i, con: "p" + i, dopoVis: .12, testo: riga, ruolo: "corpo" }]),
       ], { da: .05, coda: .5 }];
     }
@@ -1924,7 +2130,7 @@ TIPI.vignetta = {
         : { id: "m" + i, testo: x.testo, ruolo: "titolo", pausa: allaFine && i === mom.length - 1 ? .8 : .34 }),
     ], { da: .05, coda: .9 }];
   },
-  disegna(c, s, t, m, o) { ({ regalo: scenettaRegalo, qui_prende: scenettaQuiPrende, tre_fonti: scenettaTreFonti }[s.animazione] || scenetta)(c, s, t, m, o); },
+  disegna(c, s, t, m, o) { ({ regalo: scenettaRegalo, qui_prende: scenettaQuiPrende, tre_fonti: scenettaTreFonti, counterselection: scenettaCounterselection }[s.animazione] || scenetta)(c, s, t, m, o); },
 };
 
 // ---------------------------------------------------------------- il reel
