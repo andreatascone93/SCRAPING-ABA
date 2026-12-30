@@ -183,6 +183,9 @@
     <div class="campo" style="margin:14px 0 16px"><label for="email">Email per Unpaywall <span class="muto piccolo">(consigliata)</span></label>
       <input type="email" id="email" value="{{ imp.email_unpaywall }}" placeholder="nome@esempio.it">
       <span class="aiuto">Unpaywall è gratuito ma vuole un indirizzo email nelle richieste, solo per sapere chi lo usa: non manda messaggi. Con l'email trovo qualche PDF in più; se lo lasci vuoto, lo salto.</span></div>
+    <div class="campo" style="margin:0 0 16px"><label for="email_crossref">Email per Crossref <span class="muto piccolo">(consigliata)</span></label>
+      <input type="email" id="email_crossref" value="{{ imp.email_crossref }}" placeholder="nome@esempio.it">
+      <span class="aiuto">Crossref è l'archivio da cui prendo le novità delle riviste seguite. Con un indirizzo email nelle richieste risponde con limiti più larghi e meno errori; non manda messaggi.</span></div>
     <div class="campo"><label for="chiave">Chiave OpenAlex (facoltativa)</label>
       <input type="password" id="chiave" value="{{ imp.openalex_api_key }}" placeholder="Incolla qui la chiave">
       <span class="aiuto">Senza chiave OpenAlex a volte rallenta le ricerche. Una chiave gratuita si chiede su openalex.org/settings/api.</span></div>
@@ -367,7 +370,7 @@ async function salvaReport() {
   catch (e) { toast(e.message, 6000); }
 }
 async function salvaServizi() {
-  try { const r = await api("/api/impostazioni", { email_unpaywall: document.getElementById("email").value.trim(), openalex_api_key: document.getElementById("chiave").value.trim() }); toast(r.messaggio); }
+  try { const r = await api("/api/impostazioni", { email_unpaywall: document.getElementById("email").value.trim(), email_crossref: document.getElementById("email_crossref").value.trim(), openalex_api_key: document.getElementById("chiave").value.trim() }); toast(r.messaggio); }
   catch (e) { toast(e.message); }
 }
 async function salvaRiprova(el) {

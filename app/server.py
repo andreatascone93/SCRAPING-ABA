@@ -978,7 +978,7 @@ async def salva_impostazioni(request: Request):
     import pianifica
     d = await request.json()
     prima = impostazioni.leggi()
-    nuove = {k: d[k] for k in ("email_unpaywall", "openalex_api_key", "report_attivo", "report_ora", "motore_ia",
+    nuove = {k: d[k] for k in ("email_unpaywall", "email_crossref", "openalex_api_key", "report_attivo", "report_ora", "motore_ia",
                                "riprova_pdf", "claude_modo", "consumi_auto") if k in d}
     if "consumi_auto" in nuove:
         nuove["consumi_auto"] = bool(nuove["consumi_auto"])
