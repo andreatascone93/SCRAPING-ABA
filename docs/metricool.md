@@ -52,3 +52,13 @@ Nella pagina «Reel e storie» di un post (Banco del post → «Ricava reel» / 
 - Ogni reel e ogni storia conta come un post nel tetto dei 20 in programma del piano Free (da verificare sul conto: Metricool non lo dice in modo chiaro per le storie).
 - Mai provato dal vivo: se un profilo Creator pubblica le storie da solo. Se non esce, usare la notifica.
 
+## Da dove partono i file
+
+Metricool prende immagini e video solo da un indirizzo pubblico. Dal 30/12/2026 la prima strada è il Mac stesso:
+
+- Postilla apre un piccolo server solo locale che dà soltanto i file in partenza, a un indirizzo con un gettone casuale;
+- chiede a Tailscale di renderlo pubblico con Funnel sulla porta 8443 (`https://<mac>.<rete>.ts.net:8443/<gettone>/<file>`);
+- programma il post, poi toglie i file e richiude Funnel.
+
+Se Tailscale non c'è, se Funnel non è acceso, o se Metricool non riesce a prendere i file da lì, si passa dai siti di passaggio (`metricool.APPOGGI`), con il controllo che ogni file sia arrivato intero. La prima volta Tailscale può chiedere di accendere Funnel dal proprio account: il collegamento finisce nel registro e in `/api/metricool/stato` (`funnel_da_accendere`).
+

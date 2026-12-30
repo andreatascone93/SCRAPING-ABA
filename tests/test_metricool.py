@@ -51,6 +51,7 @@ class MetricoolFinto:
         self.cade_litterbox = False
         self.pesi: dict[str, int] = {}         # indirizzo sul sito di passaggio -> byte arrivati
         self.file_vuoti = 0                    # quante volte il sito tiene un file vuoto prima di tenerlo intero
+        self.alla_copia = None                 # cosa fa Metricool quando va a prendersi i file (per le prove)
         self.inciampi = 0                      # quante volte Metricool inciampa copiando i file prima di riuscire
         self.vuoti = 0                         # quante volte il sito di passaggio risponde a vuoto prima di riuscire
         self.flusso = False                    # risponde come flusso di eventi invece che JSON
@@ -126,6 +127,8 @@ class MetricoolFinto:
 
     def _salva(self, uuid, arg):
         info = json.loads(arg["info"])
+        if self.alla_copia:
+            self.alla_copia(info)
         if self.inciampi:
             self.inciampi -= 1
             raise ValueError("Metricool hit an internal error while storing the media at 'https://files.catbox.moe/x.jpg'. "
@@ -363,6 +366,44 @@ class Metricool(unittest.TestCase):
         s2 = self.manda(sid2, pid2, n=2)
         self.assertEqual(s2["stato"], "errore")
         self.assertIn("internal error", json.dumps(s2))
+
+    def test_i_file_partono_dal_mac(self):
+        """Con Tailscale i file li serve Postilla stessa, solo per il tempo dell'invio; i siti restano di riserva."""
+        import urllib.error
+        import urllib.request
+        self.collegato()
+        sid, pid, d = self.post_in_calendario()
+        aperto, presi = [], []
+
+        def copia(info):                       # Metricool che scarica i file mentre programma il post
+            for u in info["media"]:
+                self.assertTrue(u.startswith("https://mac-di-prova.ts.net:8443/"), u)
+                locale = u.replace("https://mac-di-prova.ts.net:8443", f"http://127.0.0.1:{mc._dal_mac['porta']}")
+                with urllib.request.urlopen(locale, timeout=5) as r:
+                    presi.append((r.headers["Content-Type"], r.read()))
+        self.m.alla_copia = copia
+        with mock.patch.object(mc, "_apri_funnel", lambda porta: aperto.append(porta) or "https://mac-di-prova.ts.net:8443"), \
+                mock.patch.object(mc, "_chiudi_funnel", lambda: aperto.append("chiuso")), mock.patch.object(mc, "PAUSA_FUNNEL", 0):
+            self.assertEqual(self.manda(sid, pid, n=2)["stato"], "fatto")
+            self.assertEqual(presi, [("image/jpeg", JPEG), ("image/jpeg", JPEG)])
+            self.assertEqual((aperto[-1], self.m.caricate), ("chiuso", []))          # passaggio richiuso, nessun sito usato
+            # finito l'invio lo sportello non dà più niente, nemmeno all'indirizzo di prima
+            vecchio = self.m.post["u1"]["origine"][0].replace("https://mac-di-prova.ts.net:8443", f"http://127.0.0.1:{mc._dal_mac['porta']}")
+            with self.assertRaises(urllib.error.HTTPError):
+                urllib.request.urlopen(vecchio, timeout=5)
+            self.assertEqual(mc._dal_mac["file"], {})
+            # se Metricool non riesce a prenderli dal Mac, si passa dai siti e il post parte lo stesso
+            def rifiuta(info):
+                if "ts.net" in info["media"][0]:
+                    raise ValueError("The media at 'https://mac-di-prova.ts.net:8443/x.jpg' could not be downloaded")
+            self.m.alla_copia = rifiuta
+            self.assertEqual(self.manda(sid, pid, n=2)["stato"], "fatto")
+            self.assertTrue(self.m.post["u1"]["origine"][0].startswith("https://litter.catbox.moe/"))
+            # un rifiuto che non riguarda i file resta un rifiuto: niente secondo giro
+            self.m.alla_copia = lambda info: (_ for _ in ()).throw(ValueError("You have reached the limit of 20 scheduled posts"))
+            prima = len(self.m.caricate)
+            self.assertEqual(self.manda(sid, pid, n=2)["stato"], "errore")
+            self.assertEqual(len(self.m.caricate), prima)
 
     def test_rifiuto_di_metricool_con_le_sue_parole(self):
         self.collegato()
