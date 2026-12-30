@@ -465,6 +465,20 @@ class Metricool(unittest.TestCase):
         self.assertEqual(p["stato"], "approvato")
         self.assertIsNone(p.get("metricool"))          # il carosello resta una cosa a sé
         self.assertEqual(self.altri(sid, pid)["reel"]["stato"]["stato"], "programmato")
+        # la didascalia del reel o la copertina cambiate dopo l'invio: là c'è quella di prima
+        self.c.post(f"/api/ricava/{sid}/{pid}/reel/didascalia", json={"testo": "Scritta per il reel."})
+        self.assertEqual(self.altri(sid, pid)["reel"]["stato"]["stato"], "superato")
+        self.c.post(f"/api/ricava/{sid}/{pid}/reel/didascalia", json={"testo": ""})
+        self.assertEqual(self.altri(sid, pid)["reel"]["stato"]["stato"], "programmato")
+        copertina = ricava.file_copertina(dv._trova(dv.leggi(sid), pid))
+        vecchia = copertina.read_bytes()
+        copertina.write_bytes(vecchia + b"\0")
+        self.assertEqual(self.altri(sid, pid)["reel"]["stato"]["stato"], "superato")
+        copertina.write_bytes(vecchia)
+        # un invio di prima di questo controllo (senza impronte) guarda solo il copione
+        mc._segna(sid, pid, lambda q: [q["metricool_altri"]["reel"].pop(k) for k in ("testo", "copertina")])
+        self.c.post(f"/api/ricava/{sid}/{pid}/reel/didascalia", json={"testo": "Scritta per il reel."})
+        self.assertEqual(self.altri(sid, pid)["reel"]["stato"]["stato"], "programmato")
         # video esportato di nuovo dopo l'invio: lo dice, e rimandarlo riscrive lo stesso post
         mc._segna(sid, pid, lambda q: q["reel_video"].update({"copione": "altro"}))
         self.assertEqual(self.altri(sid, pid)["reel"]["stato"]["stato"], "superato")

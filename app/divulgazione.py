@@ -2000,6 +2000,8 @@ def citazione_breve(a: dict) -> str:
 def testo_da_copiare(p: dict, reel: bool = False) -> str:
     """Didascalia + fonte + hashtag, pronta da incollare su Instagram. Per il reel è la stessa senza la riga che manda
     alla slide della sintesi («🔖 Alla slide 10 trovi la sintesi…»): il reel sta in piedi da solo, e quella slide non ce l'ha."""
+    if reel and str(p.get("reel_didascalia") or "").strip():     # la didascalia scritta per il reel: va com'è, fonte e hashtag compresi
+        return str(p["reel_didascalia"]).strip()
     didascalia = p.get("didascalia", "").strip()
     if reel:
         didascalia = re.sub(r"\n{3,}", "\n\n", "\n".join(r for r in didascalia.split("\n") if not r.lstrip().startswith("🔖"))).strip()

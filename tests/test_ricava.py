@@ -529,7 +529,10 @@ class Pagina(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text[:300])
         for pezzo in ("Reel e storie", "verticale.js", "ricava.js", "Esporta il video", "Fai scrivere il copione a Claude"):
             self.assertTrue(pezzo in r.text, pezzo)
-        self.assertEqual(self.stato(), {"reel": None, "proposta": None, "prima": False, "storie": [], "storie_proposta": None, "video": None})
+        st = self.stato()
+        self.assertEqual({k: st[k] for k in st if k not in ("didascalia", "copertina_mia")},
+                         {"reel": None, "proposta": None, "prima": False, "storie": [], "storie_proposta": None, "video": None})
+        self.assertEqual((st["didascalia"]["scritta"], st["copertina_mia"]), (False, ""))
         # dopo aver salvato qualcosa, il banco lo dice sui tasti
         self.ok(self.c.post(self.base + "/reel/salva", json={"reel": self.copione(4)}))
         self.ok(self.c.post(self.base + "/storie/salva", json={"storie": [{"formato": "nuovo", "testo": "Uno"}, {"formato": "postilla", "citazione": "Due"}]}))
@@ -862,6 +865,73 @@ class Pagina(unittest.TestCase):
         (dest / "reel.mp4").unlink()
         self.assertIsNone(self.stato()["video"])
         self.assertEqual(self.c.get(self.base + "/reel/video").status_code, 404)
+
+    def test_la_didascalia_del_reel(self):
+        st = self.stato()["didascalia"]
+        self.assertEqual((st["testo"], st["scritta"], st["massimo"]), ("", False, 2200))
+        self.assertEqual(st["in_uso"], dv.testo_da_copiare(self.sul_post(), reel=True))      # finché non c'è: quella del carosello
+        self.assertEqual(st["dal_carosello"], st["in_uso"])
+        mia = "Come nasce un comportamento nuovo?\r\n\nPer selezione.   \n\n📄 Fonte: Skinner (1981)\n\n#aba"
+        d = self.ok(self.c.post(self.base + "/reel/didascalia", json={"testo": mia}))
+        self.assertEqual((d["testo"], d["scritta"]), ("Come nasce un comportamento nuovo?\n\nPer selezione.\n\n📄 Fonte: Skinner (1981)\n\n#aba", True))
+        self.assertEqual(dv.testo_da_copiare(self.sul_post(), reel=True), d["testo"])     # va così com'è, fonte e hashtag compresi
+        self.assertNotIn("Come nasce", dv.testo_da_copiare(self.sul_post()))
+        self.no(self.c.post(self.base + "/reel/didascalia", json={"testo": "x" * 2201}), "Instagram ne accetta 2200")
+        d = self.ok(self.c.post(self.base + "/reel/didascalia", json={"testo": "  "}))   # vuota: torna quella del carosello
+        self.assertEqual((d["scritta"], d["in_uso"]), (False, st["dal_carosello"]))
+        self.assertNotIn("reel_didascalia", self.sul_post())
+
+    def test_claude_scrive_la_didascalia_del_reel(self):
+        self.ok(self.c.post(self.base + "/reel/salva", json={"reel": self.copione(3)}))
+        s = self.fatto(self.c.post(self.base + "/reel/didascalia/chiedi", json={"richiesta": "più corta"}))
+        prompt = ricava.prompt_didascalia(self.sul_post(), "più corta")
+        self.assertIn("FORMATO_DIVULGA_DIDASCALIA_REEL", prompt)
+        self.assertIn("<reel>", prompt)
+        self.assertIn("<didascalia_attuale>", prompt)                              # c'è già: con le indicazioni la riscrive
+        self.assertIn("«più corta»", prompt)
+        self.assertNotIn("FORMATO_DIVULGA_REEL", prompt)
+        testo = s["risultato"]["testo"]
+        self.assertTrue(testo.startswith("Come nasce un comportamento nuovo? Per selezione"))
+        self.assertIn("📄 Fonte: ", testo)                                          # sotto: fonte e hashtag del post
+        self.assertTrue(testo.endswith(dv.testo_da_copiare({**self.sul_post(), "didascalia": "", "reel_didascalia": ""}, reel=True)))
+        self.assertEqual(self.sul_post()["reel_didascalia"], testo)
+        self.assertEqual(ricava.leggi_didascalia("no"), "")
+
+    def test_la_copertina_da_dove_viene(self):
+        reel = self.ok(self.c.post(self.base + "/reel/salva", json={"reel": self.copione(3, copertina_da="carosello")}))["reel"]
+        self.assertEqual(reel["copertina_da"], "carosello")
+        reel["copertina_da"] = "boh"
+        self.assertNotIn("copertina_da", self.ok(self.c.post(self.base + "/reel/salva", json={"reel": reel}))["reel"])
+        # l'immagine scelta da Andrea resta nei dati di Postilla
+        self.assertEqual(self.stato()["copertina_mia"], "")
+        self.no(self.c.post(self.base + "/reel/copertina/mia", files={"copertina": ("c.png", td.PNG, "image/png")}), "Immagine non valida")
+        _, carta = self.fotogrammi()
+        url = self.ok(self.c.post(self.base + "/reel/copertina/mia", files={"copertina": ("c.jpg", carta, "image/jpeg")}))["copertina_mia"]
+        self.assertTrue(url.startswith(f"/api/copertina-reel/{self.pid}.jpg?v="))
+        self.assertEqual(self.stato()["copertina_mia"], url)
+        r = self.c.get(url)
+        self.assertEqual((r.status_code, r.content), (200, carta))
+        self.assertEqual(self.c.get("/api/copertina-reel/nessuno.jpg").status_code, 404)
+        # senza video esportato non c'è una copertina da rifare
+        self.assertEqual(self.ok(self.c.post(self.base + "/reel/copertina", files={"copertina": ("c.jpg", carta, "image/jpeg")})), {"salvata": False})
+
+    @unittest.skipUnless(ricava.ffmpeg(), "serve ffmpeg")
+    def test_copertina_e_didascalia_cambiate_dopo_l_esportazione(self):
+        self.ok(self.c.post(self.base + "/reel/salva", json={"reel": self.copione()}))
+        bianco, carta = self.fotogrammi()
+        eid = self.ok(self.c.post(self.base + "/reel/video/inizia"))["id"]
+        self.ok(self.manda_fotogrammi(eid, [bianco], [10]))
+        self.fatto(self.c.post(f"/api/ricava/video/{eid}/chiudi", files={"copertina": ("copertina.jpg", carta, "image/jpeg")}))
+        dest = Path(self.stato()["video"]["cartella"])
+        prima = (dest / "reel.mp4").read_bytes()
+        self.no(self.c.post(self.base + "/reel/copertina", files={"copertina": ("c.png", td.PNG, "image/png")}), "Copertina non valida")
+        self.assertEqual(self.ok(self.c.post(self.base + "/reel/copertina", files={"copertina": ("c.jpg", bianco, "image/jpeg")})), {"salvata": True})
+        self.assertEqual((dest / "reel-copertina.jpg").read_bytes(), bianco)       # solo la copertina: il video resta quello
+        self.assertEqual((dest / "reel.mp4").read_bytes(), prima)
+        self.assertFalse(self.stato()["video"]["superato"])
+        self.assertEqual(self.c.get(self.base + "/reel/copertina").headers["cache-control"], "no-cache")
+        self.ok(self.c.post(self.base + "/reel/didascalia", json={"testo": "Scritta per il reel.\n\n#aba"}))
+        self.assertEqual((dest / "reel-didascalia.txt").read_text(encoding="utf-8"), "Scritta per il reel.\n\n#aba\n")
 
     def manda_audio(self, eid, dati):
         return self.c.post(f"/api/ricava/video/{eid}/audio", files={"audio": ("suoni.wav", dati, "audio/wav")})

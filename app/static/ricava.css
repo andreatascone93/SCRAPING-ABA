@@ -158,3 +158,14 @@
   .v-storia { grid-template-columns: 1fr; }
   .v-testata-campi { grid-template-columns: 1fr; }
 }
+
+/* la copertina: da dove viene e com'è */
+.v-cop-da { margin-bottom: .5rem; flex-wrap: wrap; }
+.v-cop-anteprima { display: flex; gap: .75rem; align-items: flex-start; margin-top: .6rem; }
+.v-cop-anteprima canvas { width: 90px; height: 160px; flex: none; border: 2px solid var(--inchiostro, #17151c); border-radius: 6px; background: #fff; }
+/* la didascalia del reel */
+.v-didascalia { margin-top: 1.25rem; }
+.v-didascalia h2 { margin: 0; }
+.v-didascalia .v-riga-titolo { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; flex-wrap: wrap; }
+.v-didascalia > textarea { width: 100%; box-sizing: border-box; min-height: 9rem; resize: vertical; font: inherit; line-height: 1.45; margin: .4rem 0 .6rem; }
+.v-didascalia .v-troppo { color: var(--rosso, #c0392b); font-weight: 700; }

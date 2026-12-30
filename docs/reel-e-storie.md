@@ -355,3 +355,9 @@ post veri e la cartella Divulgazione non vengono toccati.
 - La mano che scrive, la voce: sono i gradini successivi.
 - Un comando del volume, o la scelta di altre registrazioni, dalla pagina: per ora il missaggio è in
   `suoni.js` (`VOLUME`, un numero per famiglia di suoni).
+
+## Didascalia e copertina del reel
+
+- **Didascalia del reel** (riquadro sotto il copione): il testo intero che va sotto il reel, fonte e hashtag compresi, così com'è. Finché non la si cambia vale quella del carosello senza la riga «🔖 Alla slide…». «Fai scrivere a Claude» ne scrive una breve che sta in piedi da sola (sotto restano fonte e hashtag del post); «Rimetti quella di prima» torna indietro. Si salva da sola, finisce in `reel-didascalia.txt` accanto al video e va a Metricool con «Manda a Metricool». Sul post: `reel_didascalia`.
+- **Copertina**: un fotogramma del reel (come prima), la copertina del carosello al centro della pagina verticale, oppure un'immagine propria (ritagliata in 1080x1920 e tenuta in `dati/divulgazione/copertine-reel/<id>.jpg`). Nel copione: `copertina_da` = `carosello` o `mia`. L'anteprima piccola mostra con il tratteggio il ritaglio 3:4 della griglia del profilo.
+- Cambiata dopo l'esportazione, la copertina si rifà subito (solo `reel-copertina.jpg`, il video resta). Su Metricool va come `videoThumbnailUrl`. Se didascalia o copertina cambiano dopo l'invio, la riga Metricool dice «Cambiato dopo l'invio»: rimandandolo si aggiorna lo stesso post.

@@ -89,6 +89,7 @@ window.addEventListener("beforeunload", () => {
   const manda_ = (url, dati) => navigator.sendBeacon(url, new Blob([JSON.stringify(dati)], { type: "application/json" }));
   if (sporco.reel && reel) manda_(base + "/reel/salva", { reel, tieni_prima: sporco.prima });
   if (sporco.storie) manda_(base + "/storie/salva", { storie });
+  if (timerDida) manda_(base + "/reel/didascalia", { testo: $("#v-dida").value.trim() === dida.dal_carosello.trim() ? "" : $("#v-dida").value });
 });
 // Prima di una modifica di struttura (o di cominciare a scrivere in un campo) si mette da parte com'era
 function ricorda() {
@@ -349,7 +350,7 @@ function aggiornaTempi() {
   $("#v-scrittura-cosa").textContent = (D.scritture[resa.scrittura] || {}).cosa || "";
   $("#v-pagina").checked = !!resa.pagina; $("#v-suoni").checked = resa.suoni !== false;
   $("#v-pagina").disabled = $("#v-suoni").disabled = !pieno;
-  if (!pieno) { el.textContent = ""; note.replaceChildren(); $("#v-copertina-dice").textContent = ""; $("#v-copertina-auto").classList.add("nascosto"); return disegna(); }
+  if (!pieno) { el.textContent = ""; note.replaceChildren(); $("#v-copertina-dice").textContent = ""; $("#v-copertina-auto").classList.add("nascosto"); aggiornaCopertina(); return disegna(); }
   const tm = V.tempi(reel), esiti = V.controlla(reel, contesto(reel));
   $$("#v-scene .v-scena").forEach((sc, i) => {
     const q = tm.scene[i]; if (!q) return;
@@ -366,6 +367,7 @@ function aggiornaTempi() {
     tagliate ? h("div", { class: "v-avviso", text: tagliate === 1 ? "In una scena il testo non entra nella pagina." : `In ${tagliate} scene il testo non entra nella pagina.` }) : null);
   $("#v-copertina-dice").textContent = `al secondo ${copertinaDi(reel).toFixed(1).replace(".", ",")}` + (reel.copertina == null ? " · scelta da Postilla" : " · scelta a mano");
   $("#v-copertina-auto").classList.toggle("nascosto", reel.copertina == null);
+  aggiornaCopertina();
   disegna();
 }
 // La copertina: se non è scelta, un momento fermo della prima scena, senza niente che si sta scrivendo. Se è
@@ -381,6 +383,123 @@ function copertinaDi(r) {
   const c = Math.max(m.titolo.vis + 1.2, m.testo ? m.testo.vis + .9 : 0);
   return Math.min(m.conto ? Math.min(c, m.conto.t0 - .02) : c, tutto);
 }
+
+// ------------------------------------------------------------------ la copertina: fotogramma, carosello, immagine
+// La copertina che va a Instagram è sempre un'immagine 1080x1920 fatta qui (reel-copertina.jpg accanto al video).
+// Un fotogramma del reel (copertinaDi qui sopra), oppure la copertina del carosello al centro della pagina, oppure
+// un'immagine di Andrea, già ritagliata in verticale quando l'ha scelta (sta nei dati di Postilla). Cambiata dopo
+// l'esportazione, si rifà solo l'immagine: il video resta quello.
+let copertinaMia = D.copertina_mia || "", imMia = null;
+const daDi = r => (r && r.copertina_da) || "";
+const apri = src => new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ko(new Error("Questa immagine non si apre: prova con una foto JPEG o PNG.")); im.src = src; });
+async function disegnaCopertina(cv) {
+  cv.width = V.W; cv.height = V.H;
+  const c = cv.getContext("2d"), da = daDi(reel);
+  if (da === "mia" && copertinaMia) {
+    if (!imMia || imMia.dataset.src !== copertinaMia) { imMia = await apri(copertinaMia); imMia.dataset.src = copertinaMia; }
+    c.drawImage(imMia, 0, 0, V.W, V.H);
+  } else if (da === "carosello") {
+    const C = window.Carosello;
+    await C.caricaFoto(p, 20000, "copertina");
+    const cc = document.createElement("canvas");
+    C.disegna(cc, p, { tipo: "copertina" }, 1, C.elencoSlide(p).length, 1);
+    window.VerticaleAttrezzi.carta(c);
+    const alt = V.W * cc.height / cc.width;
+    c.drawImage(cc, 0, (V.H - alt) / 2, V.W, alt);
+  } else {
+    V.disegnaReel(cv, reel, copertinaDi(reel), contesto(reel), 1);
+  }
+  return cv;
+}
+const telaCopertina = document.createElement("canvas");
+const copertinaJpeg = async () => jpeg(await disegnaCopertina(telaCopertina));
+let timerCop = null, chiaveCop;
+const chiaveDi = () => JSON.stringify([daDi(reel), daDi(reel) ? null : reel && copertinaDi(reel), daDi(reel) === "mia" ? copertinaMia : null]);
+function aggiornaCopertina() {
+  const da = daDi(reel), pieno = !!(reel && reel.scene.length);
+  $$("#v-cop-da button").forEach(b => { b.disabled = !pieno; b.classList.toggle("acceso", b.dataset.da === da); });
+  $("#v-cop-fotogramma").classList.toggle("nascosto", !!da);
+  $("#v-cop-mia").classList.toggle("nascosto", da !== "mia");
+  $("#v-cop-scegli").textContent = copertinaMia ? "Cambia immagine…" : "Scegli un'immagine…";
+  if (da) $("#v-copertina-dice").textContent = da === "carosello" ? "la copertina del carosello" : copertinaMia ? "un'immagine tua" : "manca l'immagine";
+  clearTimeout(timerCop);
+  timerCop = setTimeout(async () => {
+    const mini = $("#v-cop-tela");
+    if (!pieno) { mini.getContext("2d").clearRect(0, 0, mini.width, mini.height); return; }
+    try {
+      const cv = await disegnaCopertina(telaCopertina), c = mini.getContext("2d");
+      mini.width = 360; mini.height = 640;
+      c.drawImage(cv, 0, 0, mini.width, mini.height);
+      const k = mini.width / V.W, y = (V.H - V.W * 4 / 3) / 2 * k;        // il ritaglio 3:4 della griglia del profilo
+      c.save(); c.setLineDash([10, 8]); c.lineWidth = 3; c.strokeStyle = "rgba(23,21,28,.8)";
+      c.strokeRect(1.5, y, mini.width - 3, V.W * 4 / 3 * k); c.restore();
+      // già esportato: si rifà subito reel-copertina.jpg, così video e Metricool hanno quella scelta qui
+      const chiave = chiaveDi();
+      if (chiaveCop === undefined) chiaveCop = chiave;                    // all'apertura della pagina non si riscrive niente
+      if (chiave !== chiaveCop && video && video.file && !video.superato) {
+        const fd = new FormData(); fd.append("copertina", await jpeg(cv), "copertina.jpg");
+        await api(base + "/reel/copertina", fd);
+        chiaveCop = chiave;
+        toast("Copertina aggiornata accanto al video.", 2500);
+      }
+    } catch (e) { toast(e.message, 5000); }
+  }, 350);
+}
+// L'immagine scelta: ritagliata qui in 1080x1920 (riempie la pagina, centrata) e salvata nei dati di Postilla
+async function scegliMia(file) {
+  if (!file || !reel) return;
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await apri(url), cv = document.createElement("canvas");
+    cv.width = V.W; cv.height = V.H;
+    const k = Math.max(V.W / im.naturalWidth, V.H / im.naturalHeight), w = im.naturalWidth * k, hh = im.naturalHeight * k;
+    cv.getContext("2d").drawImage(im, (V.W - w) / 2, (V.H - hh) / 2, w, hh);
+    const fd = new FormData(); fd.append("copertina", await jpeg(cv), "copertina.jpg");
+    copertinaMia = (await api(base + "/reel/copertina/mia", fd)).copertina_mia;
+    ricorda(); reel.copertina_da = "mia"; cambiato();
+  } catch (e) { toast(e.message, 6000); }
+  finally { URL.revokeObjectURL(url); $("#v-cop-file").value = ""; }
+}
+
+// ------------------------------------------------------------------ la didascalia del reel
+let dida = D.didascalia || { testo: "", dal_carosello: "", in_uso: "", scritta: false, massimo: 2200 };
+let didaPrima = null, timerDida = null, didaInCorso = null;
+function contaDida() {
+  const n = [...$("#v-dida").value.trim()].length, troppo = n > dida.massimo;
+  $("#v-dida-dice").textContent = (dida.scritta ? "scritta per il reel" : "quella del carosello") + ` · ${n.toLocaleString("it-IT")} caratteri su ${dida.massimo.toLocaleString("it-IT")}`;
+  $("#v-dida-dice").classList.toggle("v-troppo", troppo);
+}
+function mostraDida(forza) {
+  const ta = $("#v-dida");
+  if (forza || document.activeElement !== ta) { ta.value = dida.in_uso; alta(ta); }
+  $(".d-da-copiare").value = dida.in_uso;
+  $("#v-dida-prima").classList.toggle("nascosto", didaPrima == null);
+  $("#v-dida-carosello").disabled = !dida.scritta;
+  contaDida();
+}
+async function salvaDida(testo) {
+  clearTimeout(timerDida); timerDida = null;
+  const t = testo.trim() === dida.dal_carosello.trim() ? "" : testo;     // uguale a quella del carosello: resta legata al carosello
+  didaInCorso = (async () => {
+    try { dida = await api(base + "/reel/didascalia", { testo: t }); dice("Salvato"); mostraDida(); }
+    catch (e) { dice("Didascalia non salvata: " + e.message); }
+  })();
+  await didaInCorso; didaInCorso = null;
+}
+async function chiediDida() {
+  const b = $("#v-dida-chiedi");
+  b.disabled = true;
+  try {
+    if (timerDida) await salvaDida($("#v-dida").value);
+    const prima = $("#v-dida").value;
+    const { lavoro } = await api(base + "/reel/didascalia/chiedi", { richiesta: $("#v-dida-richiesta").value });
+    const r = await seguiLavoro(lavoro, $("#v-dida-av"), { suggerimento: "La didascalia di Claude prende il posto di questa; con «Rimetti quella di prima» torna com'era." });
+    didaPrima = prima; dida = r; $("#v-dida-richiesta").value = "";
+    mostraDida(true);
+  } catch (e) { toast(e.message, 7000); }
+  b.disabled = false;
+}
+
 function tuttoIlReel() { aggiornaPartenza(); disegnaProposta(); disegnaScene(); aggiornaTestata(); aggiornaVideo(); }
 function aggiornaTestata() {
   const o = contesto(reel);
@@ -516,8 +635,8 @@ async function esportaVideo() {
     }
     lotto.push(corrente); await spedisci();
     if (audio) { const fa = new FormData(); fa.append("audio", audio.blob, "suoni.wav"); await api(`/api/ricava/video/${id}/audio`, fa); }
-    V.disegnaReel(V.piena(), copione, copertinaDi(copione), o, 1);
-    const fd = new FormData(); fd.append("copertina", await jpeg(V.piena()), "copertina.jpg");
+    const fd = new FormData(); fd.append("copertina", await copertinaJpeg(), "copertina.jpg");
+    chiaveCop = chiaveDi();
     const { lavoro } = await api(`/api/ricava/video/${id}/chiudi`, fd);
     box.innerHTML = "";
     const esito = await seguiLavoro(lavoro, box);
@@ -740,6 +859,25 @@ function collega() {
   $("#v-copertina").addEventListener("click", () => { if (!reel) return; ricorda(); mostra("mio"); reel.copertina = Math.round(t * 100) / 100; cambiato(); toast("Copertina: questo fotogramma.", 2500); });
   $("#v-copertina-vai").addEventListener("click", () => { if (!reel) return; ferma(); mostra("mio"); t = copertinaDi(reel); disegna(); });
   $("#v-copertina-auto").addEventListener("click", () => { if (!reel) return; ricorda(); delete reel.copertina; cambiato(); });
+  $$("#v-cop-da button").forEach(b => b.addEventListener("click", () => {
+    if (!reel) return;
+    if (b.dataset.da === "mia" && !copertinaMia) return $("#v-cop-file").click();      // prima si sceglie l'immagine
+    if (daDi(reel) === b.dataset.da) return;
+    ricorda(); mostra("mio");
+    if (b.dataset.da) reel.copertina_da = b.dataset.da; else delete reel.copertina_da;
+    cambiato();
+  }));
+  $("#v-cop-scegli").addEventListener("click", () => $("#v-cop-file").click());
+  $("#v-cop-file").addEventListener("change", ev => scegliMia(ev.target.files[0]));
+  $("#v-dida").addEventListener("input", ev => {
+    alta(ev.target); contaDida(); dice("Modifiche da salvare…");
+    clearTimeout(timerDida); timerDida = setTimeout(() => salvaDida(ev.target.value), 800);
+  });
+  $("#v-dida").addEventListener("blur", ev => { if (timerDida) salvaDida(ev.target.value); });
+  $("#v-dida-chiedi").addEventListener("click", chiediDida);
+  $("#v-dida-copia").addEventListener("click", () => copia($("#v-dida").value));
+  $("#v-dida-carosello").addEventListener("click", async () => { didaPrima = $("#v-dida").value; await salvaDida(""); mostraDida(true); });
+  $("#v-dida-prima").addEventListener("click", async () => { const t = didaPrima; didaPrima = null; await salvaDida(t || ""); mostraDida(true); });
   $("#v-esporta").addEventListener("click", esportaVideo);
   $("#v-formato").addEventListener("change", aggiornaPartenza);
   $("#v-scheletro").addEventListener("click", scheletro);
@@ -787,7 +925,7 @@ function collega() {
 S.carica(D.suoni);                                    // le registrazioni si caricano mentre si guarda la pagina
 V.pronto.then(() => {
   collega();
-  tuttoIlReel(); disegnaStorie(); segnaPlay();
+  tuttoIlReel(); disegnaStorie(); segnaPlay(); mostraDida(true);
   window.Carosello.caricaFoto(p, 20000, "copertina").then(() => ridisegni.forEach(f => f()));       // la foto della copertina arriva dopo: le storie si rifanno
   scheda(location.hash === "#storie" ? "storie" : "reel");
   if (proposta && !(reel && reel.scene.length)) mostra("proposta");

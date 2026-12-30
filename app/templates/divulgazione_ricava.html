@@ -3,7 +3,7 @@
 {% block titolo %}Reel e storie · {{ p.gancio or 'Post' }} · Postilla{% endblock %}
 {% block contenuto %}
 <link rel="stylesheet" href="/static/divulgazione.css?v=26">
-<link rel="stylesheet" href="/static/ricava.css?v=3">
+<link rel="stylesheet" href="/static/ricava.css?v=4">
 <div class="pagina divulga banco ricava" style="--d-colore: var(--{{ p.colore }}); --d-tenue: var(--{{ p.colore }}-tenue)">
   <div class="intestazione">
     <div class="titoli">
@@ -76,10 +76,23 @@
 
       <div class="v-blocco">
         <div class="v-riga-titolo"><span class="etichetta">Copertina</span><span class="muto piccolo" id="v-copertina-dice"></span></div>
-        <div class="k-tasti">
+        <div class="v-ritmo-capi v-cop-da" id="v-cop-da" role="group" aria-label="Da dove viene la copertina">
+          <button type="button" data-da="" title="Un momento fermo del reel">Un fotogramma</button>
+          <button type="button" data-da="carosello" title="La copertina del carosello, al centro della pagina verticale">Del carosello</button>
+          <button type="button" data-da="mia" title="Una foto o un'immagine tua, ritagliata in verticale">Un'immagine tua</button>
+        </div>
+        <div class="k-tasti" id="v-cop-fotogramma">
           <button type="button" class="btn piccolo" id="v-copertina" title="La copertina è l'immagine ferma che si vede nella griglia del profilo">Usa questo fotogramma</button>
           <button type="button" class="btn piccolo leggero" id="v-copertina-vai">Vai alla copertina</button>
           <button type="button" class="btn piccolo leggero nascosto" id="v-copertina-auto" title="Torna alla copertina scelta da Postilla: il titolo già scritto">Automatica</button>
+        </div>
+        <div class="k-tasti nascosto" id="v-cop-mia">
+          <button type="button" class="btn piccolo" id="v-cop-scegli">Scegli un'immagine…</button>
+          <input type="file" id="v-cop-file" accept="image/jpeg,image/png,image/heic,image/webp" class="nascosto">
+        </div>
+        <div class="v-cop-anteprima">
+          <canvas id="v-cop-tela" width="180" height="320" aria-label="La copertina del reel"></canvas>
+          <span class="muto piccolo" id="v-cop-nota">Così nella scheda Reel del profilo. Nella griglia Instagram mostra solo il riquadro tratteggiato.</span>
         </div>
       </div>
     </aside>
@@ -113,6 +126,21 @@
         <select id="v-nuova-tipo" aria-label="Tipo della scena da aggiungere">{% for k, t in dati_js.tipi.items() %}<option value="{{ k }}" {{ 'selected' if k == 'testo' }}>{{ t.nome }}</option>{% endfor %}</select>
         <button type="button" class="btn piccolo" id="v-nuova">{{ icon('piu') }}Aggiungi una scena</button>
         <span class="muto piccolo" id="v-nuova-cosa"></span>
+      </div>
+
+      <div class="riquadro v-didascalia" id="v-didascalia">
+        <div class="v-riga-titolo"><h2>Didascalia del reel</h2><span class="muto piccolo" id="v-dida-dice"></span></div>
+        <p class="muto piccolo">Il testo che va sotto il reel, fonte e hashtag compresi, così com'è: è quello che va a Metricool e nel file accanto al video. Finché non la cambi vale quella del carosello, senza la riga sulla slide della sintesi.</p>
+        <textarea id="v-dida" rows="8" aria-label="Didascalia del reel"></textarea>
+        <label class="d-campo v-richiesta"><span>Indicazioni per Claude <span class="muto">· facoltative</span></span>
+          <textarea id="v-dida-richiesta" rows="1" placeholder="Per esempio: «più corta», «parti dalla domanda del reel»"></textarea></label>
+        <div class="avanzamento nascosto" id="v-dida-av"></div>
+        <div class="d-scegli-tasti">
+          <button type="button" class="btn primario" id="v-dida-chiedi" title="Claude scrive una didascalia breve che sta in piedi da sola, a partire dal reel; sotto restano fonte e hashtag del post">{{ icon('scintilla') }}<span>Fai scrivere a Claude</span></button>
+          <button type="button" class="btn" id="v-dida-copia">Copia</button>
+          <button type="button" class="btn leggero" id="v-dida-carosello" title="Torna alla didascalia del carosello">Riparti da quella del carosello</button>
+          <button type="button" class="btn leggero nascosto" id="v-dida-prima">Rimetti quella di prima</button>
+        </div>
       </div>
 
       <details class="v-testata nascosto" id="v-testata">
@@ -157,6 +185,6 @@
 <script src="/static/carosello.js?v=16"></script>
 <script src="/static/verticale.js?v=8"></script>
 <script src="/static/suoni.js?v=2"></script>
-<script src="/static/ricava.js?v=9"></script>
+<script src="/static/ricava.js?v=10"></script>
 <script src="/static/metricool.js?v=3"></script>
 {% endblock %}
