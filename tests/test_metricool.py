@@ -49,6 +49,8 @@ class MetricoolFinto:
         self.rifiuta_token = False
         self.cade_appoggio = False
         self.cade_litterbox = False
+        self.pesi: dict[str, int] = {}         # indirizzo sul sito di passaggio -> byte arrivati
+        self.file_vuoti = 0                    # quante volte il sito tiene un file vuoto prima di tenerlo intero
         self.inciampi = 0                      # quante volte Metricool inciampa copiando i file prima di riuscire
         self.vuoti = 0                         # quante volte il sito di passaggio risponde a vuoto prima di riuscire
         self.flusso = False                    # risponde come flusso di eventi invece che JSON
@@ -93,6 +95,12 @@ class MetricoolFinto:
     def get(self, url, **kw):                  # la scoperta degli indirizzi: come se non rispondesse
         return Risposta(404, {})
 
+    def head(self, url, **kw):                 # requests.head: il controllo che il file sia arrivato intero
+        if self.file_vuoti:
+            self.file_vuoti -= 1
+            return Risposta(200, {}, intestazioni={"Content-Length": "0"})
+        return Risposta(200, {}, intestazioni={"Content-Length": str(self.pesi.get(url, -1))})
+
     def post_file(self, url, **kw):            # requests.post: il sito di passaggio
         if self.cade_appoggio or (self.cade_litterbox and "litterbox" in url):
             return Risposta(500, testo="giù")
@@ -103,10 +111,12 @@ class MetricoolFinto:
             return Risposta(200, testo="")
         if url.startswith("https://catbox.moe/"):
             u = f"https://files.catbox.moe/{len(self.caricate)}-{nome}"
+            self.pesi[u] = len(kw["files"]["fileToUpload"][1])
             self.caricate.append(u)
             return Risposta(200, testo=u)
         assert kw["data"]["time"] == "1h"
         u = f"https://litter.catbox.moe/{len(self.caricate)}-{nome}"
+        self.pesi[u] = len(kw["files"]["fileToUpload"][1])
         self.caricate.append(u)
         return Risposta(200, testo=u)
 
@@ -156,6 +166,7 @@ class Metricool(unittest.TestCase):
         td.Divulgazione.setUp(self)
         self.m = MetricoolFinto()
         self.toppe = [mock.patch.object(mc.requests, "request", self.m.request), mock.patch.object(mc.requests, "get", self.m.get),
+                      mock.patch.object(mc.requests, "head", self.m.head),
                       mock.patch.object(mc.requests, "post", self.m.post_file), mock.patch.object(sistema, "apri", lambda u: None)]
         for t in self.toppe:
             t.start()
@@ -338,6 +349,14 @@ class Metricool(unittest.TestCase):
         self.m.cade_litterbox, self.m.vuoti, self.m.inciampi = True, 2, 2
         self.assertEqual(self.manda(sid, pid, n=2)["stato"], "fatto")
         self.assertEqual(list(self.m.post), ["u1"])
+        # il sito che accetta il caricamento ma tiene un file vuoto: si ricarica, a Metricool va quello intero
+        self.m.file_vuoti = 1
+        self.assertEqual(self.manda(sid, pid, n=2)["stato"], "fatto")
+        self.m.file_vuoti = 99
+        s0 = self.manda(sid, pid, n=2)
+        self.assertEqual(s0["stato"], "errore")
+        self.assertIn("sito di passaggio", json.dumps(s0, ensure_ascii=False))
+        self.m.file_vuoti = 0
         # se continua a inciampare, alla fine lo dice con le parole di Metricool e non resta niente a metà
         sid2, pid2, d2 = sid, pid, d
         self.m.inciampi = 9

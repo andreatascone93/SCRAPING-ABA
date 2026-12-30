@@ -412,11 +412,22 @@ RIPROVE = 3                      # tentativi per un caricamento, e per un invio 
 PAUSA_RIPROVA = 4                # secondi tra un tentativo e l'altro
 
 
+def _controlla_arrivato(url: str, peso: int) -> None:
+    """Il sito di passaggio ha davvero il file intero? Il 30/12 Catbox accettava i caricamenti e teneva file vuoti:
+    Metricool li scaricava a zero byte e rispondeva «internal error». Meglio accorgersene qui e riprovare."""
+    r = requests.head(url, timeout=ATTESA, headers=CHI_SONO, allow_redirects=False)
+    lungo = r.headers.get("Content-Length")
+    if r.status_code != 200 or lungo is None or int(lungo) != peso:
+        raise ValueError(f"file non arrivato intero: {r.status_code}, {lungo} byte su {peso}")
+
+
 def _con_riprove(carica, nome: str, b: bytes, volte: int = RIPROVE) -> str:
     """Un caricamento sul sito di passaggio, ripetuto se va storto: capita che rispondano a vuoto e subito dopo no."""
     for giro in range(volte):
         try:
-            return carica(nome, b)
+            url = carica(nome, b)
+            _controlla_arrivato(url, len(b))
+            return url
         except (requests.RequestException, ValueError):
             if giro == volte - 1:
                 raise
