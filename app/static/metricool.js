@@ -54,7 +54,7 @@ async function manda(sid, pid, tasto, prima) {
     files.forEach(f => fd.append("slide", f));
     fd.append("ora", ora);
     const l = await api(`/api/metricool/${sid}/${pid}/manda`, fd);
-    const esito = await seguiLavoro(l.lavoro, barra(), { suggerimento: "Ci vuole meno di un minuto." });
+    const esito = await seguiLavoro(l.lavoro, barra(), { suggerimento: "Ci vogliono uno o due minuti." });
     toast((esito && esito.messaggio) || "Programmato su Metricool", 5000);
     setTimeout(() => location.reload(), 1200);
   } catch (e) { toast(e.message, 8000); }
@@ -156,7 +156,7 @@ function ricava() {
   }
 
   async function segui(l) {
-    const esito = await seguiLavoro(l.lavoro, av(), { suggerimento: "Ci vuole circa un minuto." });
+    const esito = await seguiLavoro(l.lavoro, av(), { suggerimento: "Ci vogliono uno o due minuti." });
     toast((esito && esito.messaggio) || "Programmato su Metricool", 6000);
   }
   async function mandaReel(b) {

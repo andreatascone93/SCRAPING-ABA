@@ -412,7 +412,7 @@ APPOGGI = (("Litterbox", _litterbox, None), ("Catbox", _catbox, None))
 
 RIPROVE = 3                      # tentativi per un caricamento, e per un invio che Metricool chiede di ripetere
 PAUSA_RIPROVA = 4                # secondi tra un tentativo e l'altro
-PAUSA_FUNNEL = 3                 # secondi lasciati a Tailscale per aprire il passaggio pubblico
+PAUSA_FUNNEL = 8                 # secondi di margine dopo che il nome pubblico del Mac è comparso
 
 
 def _controlla_arrivato(url: str, peso: int) -> None:
@@ -545,7 +545,35 @@ def _apri_funnel(porta: int) -> str:
         registro().warning("Metricool: Tailscale non apre il passaggio dal Mac: %s", testo.strip()[:300] or codice)
         return ""
     _dal_mac["link"] = ""
+    if not _attendi_nome(st["indirizzo"]):
+        registro().warning("Metricool: il nome pubblico del Mac non è comparso in %d secondi", ATTESA_NOME)
+        _chiudi_funnel()
+        return ""
     return f"https://{st['indirizzo']}:{PORTA_FUNNEL}"
+
+
+ATTESA_NOME = 150                # secondi: provato sul Mac il 30/12, il nome pubblico compare 30-60 secondi dopo l'apertura
+DNS_PUBBLICI = ("https://dns.google/resolve", "https://cloudflare-dns.com/dns-query")
+
+
+def _nome_visibile(nome: str, dns: str) -> bool:
+    try:
+        r = requests.get(dns, params={"name": nome, "type": "A"}, headers={"Accept": "application/dns-json", **CHI_SONO}, timeout=8)
+        return r.status_code == 200 and any(x.get("type") == 1 for x in (r.json() or {}).get("Answer") or [])
+    except (requests.RequestException, ValueError):
+        return False
+
+
+def _attendi_nome(nome: str) -> bool:
+    """Aperto Funnel, il nome del Mac ci mette un po' a comparire su internet: finché non c'è, Metricool non lo
+    troverebbe. Aspetta che lo vedano tutti e due i grandi elenchi pubblici (Google e Cloudflare)."""
+    fine = time.time() + ATTESA_NOME
+    while time.time() < fine:
+        if all(_nome_visibile(nome, d) for d in DNS_PUBBLICI):
+            time.sleep(PAUSA_FUNNEL)
+            return True
+        time.sleep(5)
+    return False
 
 
 def _chiudi_funnel() -> None:
@@ -565,6 +593,8 @@ def con_i_file(file: list[bytes], avanzamento, nomi: list[str] | None, cosa: str
     with _blocco_mac:
         base = ""
         try:
+            if avanzamento:
+                avanzamento(0.1, "Apro il passaggio dal Mac (può volerci un minuto)…")
             base = _apri_funnel(_sportello())
         except Exception as e:                   # qualunque guaio qui non deve fermare l'invio: ci sono i siti
             registro().warning("Metricool: passaggio dal Mac non riuscito: %r", e)
@@ -573,9 +603,6 @@ def con_i_file(file: list[bytes], avanzamento, nomi: list[str] | None, cosa: str
             try:
                 for n, b in zip(nomi, file):
                     _dal_mac["file"][f"/{gettone}/{n}"] = b
-                if avanzamento:
-                    avanzamento(0.4, "Apro il passaggio dal Mac…")
-                time.sleep(PAUSA_FUNNEL)         # a Tailscale serve un attimo per aprire la porta
                 try:
                     return invia([f"{base}/{gettone}/{n}" for n in nomi])
                 except NonSiPuo as e:
