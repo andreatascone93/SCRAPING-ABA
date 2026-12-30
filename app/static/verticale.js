@@ -1890,15 +1890,17 @@ const CS_PASSI = [["«Da gennaio, palestra»", "L'iscrizione: un addebito che ar
   ["Una quota che cresce", "Più allenamenti di fila, più costa interrompere."],
   ["Una somma da perdere", "Vale se la cifra ha valore per chi la perde."],
   ["Un uditorio", "Persone la cui approvazione ha valore (MO)."],
-  ["Counterselection", "Modificare oggi l'ambiente che seleziona il comportamento di domani."]];
+  ["Counterselection", "Modificare oggi l'ambiente che seleziona il comportamento di domani."],
+  ["Contingenze sociali rilevanti", "La counterselection può essere più efficace se le coinvolge."]];
 const CS_FONTI = "Donahoe e Palmer (2004) · Batchelder et al. (2023) · Patel et al. (2016) · Fournier e Andrade (2024)";
 const CSG = { x: 96, y: 650, w: 888, h: 770, dy: 262 };
 // i tempi, in secondi: cal = il calendario passa a gennaio; add = compare l'addebito; v = quando entra ogni variabile;
 // salto = il giorno saltato (una moneta lascia il barattolo); via = la figura si alza e prende la borsa; scorre = il divano
-// esce a sinistra e da destra entra la strada (lunga CS.strada); arrivo = la palestra; segni = gli allenamenti sul calendario
-const CS = { cal: 1, add: 2, v: [4.8, 9.2, 13.8], salto: 10.9, via: 18.2, scorre: 19.2, arrivo: 22.8, segni: [23.1, 23.8, 24.5], fine: 27.6,
-  strada: 1900, ciglia: [3.1, 6.6, 8.4, 12.6, 16, 17.6, 20.4, 22.1, 26] };
-CS.passi = [.15, CS.v[0], CS.v[1], CS.v[2], CS.via + .2];
+// esce a sinistra e da destra entra la strada (lunga CS.strada); arrivo = la palestra; dentro = si passa all'interno, sul
+// tappeto; segni = gli allenamenti sul calendario
+const CS = { cal: 1, add: 2, v: [4.4, 8.4, 12.6], salto: 10, via: 16.6, scorre: 17.6, arrivo: 21, dentro: 22.3, segni: [21.3, 23.7, 24.5], fine: 28.2,
+  strada: 1900, ciglia: [3.1, 6.2, 7.9, 11.6, 14.9, 16.2, 19, 20.5, 25.6] };
+CS.passi = [.15, CS.v[0], CS.v[1], CS.v[2], CS.via + .2, CS.dentro + .4];
 function csMonete(c, x, y, n, pieno, k = 1) {                      // una pila di n monete con la base in (x, y)
   for (let i = 0; i < n; i++) {
     const yy = y - i * 15 * k;
@@ -2034,6 +2036,9 @@ function scenettaCounterselection(c, s, t, m, o) {
     c.font = `800 23px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("PALESTRA", 752, 398);
     c.textAlign = "left"; c.textBaseline = "alphabetic";
   };
+  const kD = dolce(fase(ts, CS.dentro, .6));
+  c.save(); c.translate(-900 * kD, 0);
+  if (kD < 1) {
   // la strada: spunta da destra sotto i piedi, con la mezzeria che scorre
   const kS = fase(ts, CS.scorre, .7);
   if (kS > 0) {
@@ -2118,11 +2123,39 @@ function scenettaCounterselection(c, s, t, m, o) {
     chi.mano(0); chi.mano(1); testa();
     tfStella(c, FX + 96, FY - 96, fase(ts, CS.arrivo + .1, .3));
   }
+  }
+  c.restore();
+  // dentro la palestra: il tappeto visto di fronte, la figura che corre, la borsa per terra
+  if (kD > 0) {
+    c.save(); c.translate(900 * (1 - kD), 0);
+    const corsa = (ts - CS.dentro) * 9.5, o2 = Math.sin(corsa), RY = 96 - 7 * Math.abs(Math.cos(corsa));
+    lineette(c, [[30, TERRA, 870, TERRA]], 6, INK);
+    sagoma(c, () => tracciatoIn(c, 600, 250, 230, 22, 8), matita(c, "pesca"), 6);                   // la rastrelliera coi manubri
+    lineette(c, [[624, 272, 624, TERRA], [806, 272, 806, TERRA]], 7, INK);
+    [640, 716].forEach(x => { lineette(c, [[x + 14, 232, x + 60, 232]], 8, INK); [x + 8, x + 66].forEach(q => sagoma(c, () => tracciatoIn(c, q - 10, 214, 20, 36, 7), COLORI.corallo[0], 5)); });
+    c.save(); c.translate(120, 389); c.scale(.8, .8); c.translate(-752, -389); borsa(0); c.restore();
+    sagoma(c, () => { c.moveTo(292, TERRA + 44); c.lineTo(318, 366); c.lineTo(482, 366); c.lineTo(508, TERRA + 44); c.closePath(); }, "#d8d5df", 7);      // il nastro
+    c.save(); c.beginPath(); c.moveTo(292, TERRA + 44); c.lineTo(318, 366); c.lineTo(482, 366); c.lineTo(508, TERRA + 44); c.closePath(); c.clip();
+    for (let j = 0; j < 5; j++) { const q = ((j + (corsa / 6.28) % 1) / 5), y = 366 + (TERRA + 44 - 366) * q * q; lineette(c, [[280, y, 520, y]], 5, "#fff"); }
+    c.restore();
+    [-1, 1].forEach(d => { lineette(c, [[400 + d * 118, TERRA + 30, 400 + d * 132, 238]], 9, INK); sagoma(c, () => tracciatoIn(c, 400 + d * 132 - 13, 214, 26, 46, 10), COLORI.cielo[0], 5); });
+    [-1, 1].forEach(d => {
+      const su = Math.max(0, d * o2) * 46, x = 400 + d * 30;
+      vgArto(c, [[x, RY + 172], [x + d * su * .22, RY + 236 - su * .55], [x, 404 - su]], 30, matita(c, "menta"));
+      sagoma(c, () => tracciatoIn(c, x - 24, 398 - su, 62, 32, 15), matita(c, "corallo"), 5.5);
+    });
+    const chi = vgPersona(c, { x: FX, y: RY, k: K, maglia: "menta", e: {},
+      mani: [{ x: FX - 108, y: RY + 132 + o2 * 30, g: 12, h: 58, fuori: -6 }, { x: FX + 108, y: RY + 132 - o2 * 30, g: -12, h: 58, fuori: 6 }] }, RY + 180);
+    chi.mano(0); chi.mano(1);
+    tfTesta(c, FX, RY, K, { ...tfViso("contento", [0, 2]), batte: CS.ciglia.some(x => ts >= x && ts < x + .12) }, "pesca");
+    [[-1, 0], [1, .5]].forEach(([d, f]) => { const q = ((corsa / 9 + f) % 1); c.save(); c.globalAlpha *= 1 - q; sagoma(c, () => c.ellipse(FX + d * (86 + 30 * q), RY - 40 + 50 * q, 6, 10, d * .5, 0, 7), COLORI.cielo[0], 4); c.restore(); });   // le gocce
+    c.restore();
+  }
   c.restore();
   c.restore();
   c.beginPath(); riquadro(); c.lineWidth = 7; c.strokeStyle = INK; c.lineJoin = "round"; c.stroke();
   c.restore();
-  const kFo = fase(ts, CS.segni[2] + 1.2, .4);
+  const kFo = fase(ts, CS.segni[2] + .8, .4);
   if (kFo > 0) { c.save(); c.globalAlpha *= kFo; let px = 25; c.font = `600 ${px}px ${F_TXT}`; const f = String(s.fonti || "").trim() || CS_FONTI;
     while (px > 16 && c.measureText(f).width > G.w - 20) { px--; c.font = `600 ${px}px ${F_TXT}`; }
     c.fillStyle = GRIGIO; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(f, W / 2, G.y + G.h + 34); c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic"; }
