@@ -405,6 +405,15 @@ class Metricool(unittest.TestCase):
             self.assertEqual(self.manda(sid, pid, n=2)["stato"], "errore")
             self.assertEqual(len(self.m.caricate), prima)
 
+    def test_aspetta_che_il_mac_si_veda_da_fuori(self):
+        """Aperto il passaggio, il nome del Mac compare su internet dopo un po': prima di allora non si manda niente."""
+        visto = iter([False, False, True, True, True])
+        with mock.patch.object(mc, "_nome_visibile", lambda nome, dns: next(visto)), mock.patch.object(mc.time, "sleep", lambda s: None):
+            self.assertTrue(mc._attendi_nome("mac-di-prova.ts.net"))
+        with mock.patch.object(mc, "_nome_visibile", lambda nome, dns: False), mock.patch.object(mc.time, "sleep", lambda s: None), \
+                mock.patch.object(mc, "ATTESA_NOME", 0):
+            self.assertFalse(mc._attendi_nome("mac-di-prova.ts.net"))
+
     def test_rifiuto_di_metricool_con_le_sue_parole(self):
         self.collegato()
         sid, pid, _ = self.post_in_calendario()
