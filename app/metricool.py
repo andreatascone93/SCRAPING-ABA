@@ -27,6 +27,7 @@ import secrets
 import threading
 import time
 from datetime import date, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
@@ -110,7 +111,8 @@ def stato() -> dict:
     return {"collegato": bool((d.get("token") or {}).get("access_token") and m.get("id")),
             "da_scegliere": bool((d.get("token") or {}).get("access_token")) and not m.get("id"),
             "marca": m.get("nome") or "", "instagram": m.get("instagram") or "", "fuso": m.get("fuso") or "",
-            "marche": d.get("marche") or [], "collegato_il": d.get("collegato_il") or ""}
+            "marche": d.get("marche") or [], "collegato_il": d.get("collegato_il") or "",
+            "funnel_da_accendere": _dal_mac["link"]}
 
 
 def scollega() -> None:
@@ -408,6 +410,50 @@ def _catbox(nome: str, b: bytes) -> str:
 APPOGGI = (("Litterbox", _litterbox, None), ("Catbox", _catbox, None))
 
 
+RIPROVE = 3                      # tentativi per un caricamento, e per un invio che Metricool chiede di ripetere
+PAUSA_RIPROVA = 4                # secondi tra un tentativo e l'altro
+PAUSA_FUNNEL = 3                 # secondi lasciati a Tailscale per aprire il passaggio pubblico
+
+
+def _controlla_arrivato(url: str, peso: int) -> None:
+    """Il sito di passaggio ha davvero il file intero? Il 30/12 Catbox accettava i caricamenti e teneva file vuoti:
+    Metricool li scaricava a zero byte e rispondeva «internal error». Meglio accorgersene qui e riprovare."""
+    r = requests.head(url, timeout=ATTESA, headers=CHI_SONO, allow_redirects=False)
+    lungo = r.headers.get("Content-Length")
+    if r.status_code != 200 or lungo is None or int(lungo) != peso:
+        raise ValueError(f"file non arrivato intero: {r.status_code}, {lungo} byte su {peso}")
+
+
+def _con_riprove(carica, nome: str, b: bytes, volte: int = RIPROVE) -> str:
+    """Un caricamento sul sito di passaggio, ripetuto se va storto: capita che rispondano a vuoto e subito dopo no."""
+    for giro in range(volte):
+        try:
+            url = carica(nome, b)
+            _controlla_arrivato(url, len(b))
+            return url
+        except (requests.RequestException, ValueError):
+            if giro == volte - 1:
+                raise
+            time.sleep(PAUSA_RIPROVA)
+
+
+def _da_ripetere(e: Exception) -> bool:
+    """Metricool a volte inciampa mentre copia un file e lo dice: «retry the request in a few seconds»."""
+    t = str(e).lower()
+    return "internal error" in t and "retry" in t
+
+
+def programma(strumento: str, argomenti: dict):
+    """createScheduledPost o updateScheduledPost, ripetuto quando è Metricool stesso a chiedere di riprovare."""
+    for giro in range(RIPROVE):
+        try:
+            return chiama(strumento, argomenti)
+        except NonSiPuo as e:
+            if giro == RIPROVE - 1 or not _da_ripetere(e):
+                raise
+            time.sleep(PAUSA_RIPROVA)
+
+
 def appoggia(immagini: list[bytes], avanzamento=None, nomi: list[str] | None = None, cosa: str = "la slide") -> list[str]:
     """Mette i file su un sito di passaggio e dà i loro indirizzi, nell'ordine. Tutti sullo stesso sito."""
     ultimo = None
@@ -418,13 +464,132 @@ def appoggia(immagini: list[bytes], avanzamento=None, nomi: list[str] | None = N
                 if avanzamento:
                     avanzamento(0.1 + 0.6 * (i - 1) / len(immagini),
                                 f"Carico {cosa} {i} di {len(immagini)}…" if len(immagini) > 1 else f"Carico {cosa}…")
-                urls.append(carica(nomi[i - 1] if nomi else f"slide-{i:02d}.jpg", b))
+                # si insiste solo sull'ultimo sito: sul primo, se è giù, si perde tempo e basta
+                urls.append(_con_riprove(carica, nomi[i - 1] if nomi else f"slide-{i:02d}.jpg", b,
+                                         RIPROVE if carica is APPOGGI[-1][1] else 1))
             return [diretto(u) for u in urls] if diretto else urls
         except (requests.RequestException, ValueError) as e:
             ultimo = e
             registro().warning("Appoggio dei file su %s non riuscito: %r", nome_sito, e)
     raise NonSiPuo("Non riesco a caricare i file sul sito di passaggio (serve per darli a Metricool). "
                    "Controlla la connessione e riprova tra poco.") from ultimo
+
+
+# --------------------------------------------------------------------------- #
+# Il passaggio dal Mac: i file li serve Postilla stessa, per il tempo dell'invio, a un indirizzo pubblico di
+# Tailscale (Funnel). Niente siti di mezzo: il 30/12/2026 quelli gratuiti erano tutti rotti, uno dopo l'altro.
+# --------------------------------------------------------------------------- #
+
+PORTA_FUNNEL = 8443              # Funnel ascolta solo su 443, 8443 e 10000; la 443 è dell'accesso dall'iPad
+_dal_mac: dict = {"file": {}, "server": None, "porta": 0, "link": ""}
+_blocco_mac = threading.Lock()
+
+
+class _Sportello(BaseHTTPRequestHandler):
+    """Dà soltanto i file in partenza per Metricool, a chi conosce il loro indirizzo. Tutto il resto: 404."""
+    protocol_version = "HTTP/1.1"
+
+    def _trova(self):
+        return _dal_mac["file"].get(self.path.split("?", 1)[0])
+
+    def _rispondi(self, corpo: bool):
+        b = self._trova()
+        if b is None:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", _tipo_file(self.path))
+        self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if corpo:
+            self.wfile.write(b)
+
+    def do_GET(self):
+        self._rispondi(True)
+
+    def do_HEAD(self):
+        self._rispondi(False)
+
+    def log_message(self, *a):          # niente righe nel registro per ogni richiesta
+        pass
+
+
+def _sportello() -> int:
+    """Avvia (una volta) il piccolo server dei file in partenza, solo su questo computer, e dà la sua porta."""
+    if _dal_mac["server"] is None:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _Sportello)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True, name="metricool-sportello").start()
+        _dal_mac["server"], _dal_mac["porta"] = server, server.server_address[1]
+    return _dal_mac["porta"]
+
+
+def _apri_funnel(porta: int) -> str:
+    """Chiede a Tailscale di rendere pubblico lo sportello; dà l'indirizzo di base, o "" se da qui non si può."""
+    import re
+
+    import accesso
+    st = accesso.stato_tailscale()
+    if not st["installato"] or not st["collegato"] or not st["indirizzo"]:
+        return ""
+    codice, testo = accesso._tailscale("funnel", "--bg", f"--https={PORTA_FUNNEL}", f"http://127.0.0.1:{porta}", attesa=25)
+    link = re.search(r"https://login\.tailscale\.com/\S+", testo)
+    if link:                                     # Funnel va acceso una volta dal proprio account Tailscale
+        _dal_mac["link"] = link.group(0).rstrip(".,;)")
+        registro().warning("Metricool: Funnel di Tailscale va acceso una volta: %s", _dal_mac["link"])
+        return ""
+    if codice != 0:
+        registro().warning("Metricool: Tailscale non apre il passaggio dal Mac: %s", testo.strip()[:300] or codice)
+        return ""
+    _dal_mac["link"] = ""
+    return f"https://{st['indirizzo']}:{PORTA_FUNNEL}"
+
+
+def _chiudi_funnel() -> None:
+    import accesso
+    accesso._tailscale("funnel", f"--https={PORTA_FUNNEL}", "off", attesa=20)
+
+
+def _colpa_dei_file(e: Exception) -> bool:
+    """Il rifiuto di Metricool riguarda i file (non li ha potuti prendere), non il post?"""
+    return "media" in str(e).lower()
+
+
+def con_i_file(file: list[bytes], avanzamento, nomi: list[str] | None, cosa: str, invia):
+    """Fa arrivare i file a Metricool e chiama `invia(indirizzi)`, che programma il post. Prima strada: dal Mac.
+    Se da qui non si può, o Metricool non riesce a prenderli da lì, si passa dai siti di passaggio."""
+    nomi = nomi or [f"slide-{i:02d}.jpg" for i in range(1, len(file) + 1)]
+    with _blocco_mac:
+        base = ""
+        try:
+            base = _apri_funnel(_sportello())
+        except Exception as e:                   # qualunque guaio qui non deve fermare l'invio: ci sono i siti
+            registro().warning("Metricool: passaggio dal Mac non riuscito: %r", e)
+        if base:
+            gettone = secrets.token_urlsafe(24)
+            try:
+                for n, b in zip(nomi, file):
+                    _dal_mac["file"][f"/{gettone}/{n}"] = b
+                if avanzamento:
+                    avanzamento(0.4, "Apro il passaggio dal Mac…")
+                time.sleep(PAUSA_FUNNEL)         # a Tailscale serve un attimo per aprire la porta
+                try:
+                    return invia([f"{base}/{gettone}/{n}" for n in nomi])
+                except NonSiPuo as e:
+                    if not _colpa_dei_file(e):
+                        raise
+                    registro().warning("Metricool non ha preso i file dal Mac, passo dai siti: %s", str(e)[:300])
+            finally:
+                for n in nomi:
+                    _dal_mac["file"].pop(f"/{gettone}/{n}", None)
+                try:
+                    _chiudi_funnel()
+                except Exception as e:
+                    registro().warning("Metricool: il passaggio dal Mac non si è chiuso: %r", e)
+    return invia(appoggia(file, avanzamento, nomi, cosa))
 
 
 # --------------------------------------------------------------------------- #
@@ -603,18 +768,19 @@ def manda(sid: str, pid: str, immagini: list[bytes], avanzamento=None) -> dict:
     p = _post(sid, pid)
     prima = impronta(p)
     vecchio = p.get("metricool") if isinstance(p.get("metricool"), dict) else {}
-    urls = appoggia(immagini, av)
-    info = _info(c["testo"], urls, c["quando"], marca)
     istante = _istante(c["quando"], marca).isoformat(timespec="seconds")
-    av(0.75, "Lo programmo su Metricool…")
-    risposta = None
-    if vecchio.get("uuid") and not vecchio.get("pubblicato"):
-        remoto = _cerca(vecchio.get("quando") or c["quando"], marca, uuid=vecchio["uuid"])
-        if remoto and not _uscito(remoto):
-            risposta = chiama("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]),
-                                                      "blogId": marca["id"], "info": info})
-    if risposta is None:
-        risposta = chiama("createScheduledPost", {"date": istante, "blogId": marca["id"], "info": info})
+
+    def invia(urls):
+        info = _info(c["testo"], urls, c["quando"], marca)
+        av(0.75, "Lo programmo su Metricool…")
+        if vecchio.get("uuid") and not vecchio.get("pubblicato"):
+            remoto = _cerca(vecchio.get("quando") or c["quando"], marca, uuid=vecchio["uuid"])
+            if remoto and not _uscito(remoto):
+                return programma("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]),
+                                                         "blogId": marca["id"], "info": info})
+        return programma("createScheduledPost", {"date": istante, "blogId": marca["id"], "info": info})
+
+    risposta = con_i_file(immagini, av, None, "la slide", invia)
     av(0.92, "Controllo che sia in programma…")
     trovato = _trova_dentro(risposta, "uuid") or {}
     remoto = None
@@ -662,7 +828,7 @@ def _riscrivi_remoto(sid: str, pid: str, bozza: bool) -> tuple[dict, dict, str]:
     if not bozza and _istante(q, marca) < datetime.now(_fuso(marca)) + timedelta(minutes=MARGINE_MINUTI):
         raise NonSiPuo("Il nuovo giorno è già passato.")
     media = [u for u in remoto.get("media") or [] if isinstance(u, str)]
-    chiama("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]), "blogId": marca["id"],
+    programma("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]), "blogId": marca["id"],
                                    "info": _info(remoto.get("text") or "", media, q, marca, bozza=bozza)})
     return p, m, q
 
@@ -872,10 +1038,10 @@ def _crea_o_aggiorna(vecchio: dict | None, quando: str, marca: dict, info: str, 
     if vecchio and vecchio.get("uuid") and not vecchio.get("pubblicato") and vecchio.get("quando"):
         remoto = _cerca(vecchio["quando"], marca, uuid=vecchio["uuid"])
         if remoto and not _uscito(remoto):
-            risposta = chiama("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]),
+            risposta = programma("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]),
                                                       "blogId": marca["id"], "info": info})
     if risposta is None:
-        risposta = chiama("createScheduledPost", {"date": _istante(quando, marca).isoformat(timespec="seconds"),
+        risposta = programma("createScheduledPost", {"date": _istante(quando, marca).isoformat(timespec="seconds"),
                                                   "blogId": marca["id"], "info": info})
     trovato = _trova_dentro(risposta, "uuid") or {}
     if not trovato.get("uuid"):                 # la risposta non dice quale post è: lo ritrovo per ora e testo
@@ -908,10 +1074,12 @@ def manda_reel(sid: str, pid: str, giorno: str, ora: str, avanzamento=None) -> d
     if copertina.is_file() and copertina.read_bytes()[:3] == b"\xff\xd8\xff":
         file.append(copertina.read_bytes())
         nomi.append("reel-copertina.jpg")
-    urls = appoggia(file, av, nomi, "il video" if len(file) == 1 else "video e copertina,")
-    av(0.75, "Lo programmo su Metricool…")
-    info = _info(testo, urls[:1], q, marca, tipo="REEL", copertina=urls[1] if len(urls) > 1 else "")
-    remoto, link = _crea_o_aggiorna((p.get(ALTRI) or {}).get("reel"), q, marca, info, testo)
+    def invia(urls):
+        av(0.75, "Lo programmo su Metricool…")
+        info = _info(testo, urls[:1], q, marca, tipo="REEL", copertina=urls[1] if len(urls) > 1 else "")
+        return _crea_o_aggiorna((_post(sid, pid).get(ALTRI) or {}).get("reel"), q, marca, info, testo)
+
+    remoto, link = con_i_file(file, av, nomi, "il video" if len(file) == 1 else "video e copertina,", invia)
     scheda = {"uuid": str(remoto["uuid"]), "id": str(remoto.get("id") or ""), "quando": q, "tipo": "REEL", "link": link,
               "copione": (p.get("reel_video") or {}).get("copione"), "inviato": datetime.now().isoformat(timespec="seconds"),
               **_impronte_reel(p, sid)}
@@ -935,24 +1103,28 @@ def manda_storie(sid: str, pid: str, immagini: list[bytes], ids: list[str], gior
     for b in immagini:
         if not b.startswith(b"\xff\xd8\xff") or len(b) > MAX_JPEG:
             raise NonSiPuo("Immagine non valida")
-    urls = appoggia(immagini, av, [f"storia-{i:02d}.jpg" for i in range(1, len(ids) + 1)], "la storia")
-    base = datetime.fromisoformat(q)
-    fatte = 0
-    for n, (sid_storia, url) in enumerate(zip(ids, urls)):
-        av(0.72 + 0.25 * n / len(ids), f"Programmo la storia {n + 1} di {len(ids)}…")
-        qn = (base + timedelta(minutes=n)).isoformat(timespec="minutes")
-        chiave = f"storia:{sid_storia}"
-        try:
-            remoto, link = _crea_o_aggiorna((_post(sid, pid).get(ALTRI) or {}).get(chiave), qn, marca,
-                                            _info("", [url], qn, marca, tipo="STORY", da_solo=da_solo), "")
-        except NonSiPuo as e:
-            if fatte:
-                raise NonSiPuo(f"Programmate {fatte} storie su {len(ids)}, poi Metricool si è fermato. {e}")
-            raise
-        scheda = {"uuid": str(remoto["uuid"]), "id": str(remoto.get("id") or ""), "quando": qn, "tipo": "STORY", "link": link,
-                  "da_solo": da_solo, "impronta": _impronta_di(storie[sid_storia]), "inviato": datetime.now().isoformat(timespec="seconds")}
-        _segna(sid, pid, lambda x, c=chiave, sc=scheda: x.setdefault(ALTRI, {}).__setitem__(c, sc))
-        fatte += 1
+
+    def invia(urls):
+        base = datetime.fromisoformat(q)
+        fatte = 0
+        for n, (sid_storia, url) in enumerate(zip(ids, urls)):
+            av(0.72 + 0.25 * n / len(ids), f"Programmo la storia {n + 1} di {len(ids)}…")
+            qn = (base + timedelta(minutes=n)).isoformat(timespec="minutes")
+            chiave = f"storia:{sid_storia}"
+            try:
+                remoto, link = _crea_o_aggiorna((_post(sid, pid).get(ALTRI) or {}).get(chiave), qn, marca,
+                                                _info("", [url], qn, marca, tipo="STORY", da_solo=da_solo), "")
+            except NonSiPuo as e:
+                if fatte:
+                    raise NonSiPuo(f"Programmate {fatte} storie su {len(ids)}, poi Metricool si è fermato. {e}")
+                raise
+            scheda = {"uuid": str(remoto["uuid"]), "id": str(remoto.get("id") or ""), "quando": qn, "tipo": "STORY", "link": link,
+                      "da_solo": da_solo, "impronta": _impronta_di(storie[sid_storia]), "inviato": datetime.now().isoformat(timespec="seconds")}
+            _segna(sid, pid, lambda x, c=chiave, sc=scheda: x.setdefault(ALTRI, {}).__setitem__(c, sc))
+            fatte += 1
+        return fatte
+
+    fatte = con_i_file(immagini, av, [f"storia-{i:02d}.jpg" for i in range(1, len(ids) + 1)], "la storia", invia)
     registro().info("Metricool: %d storie di %s/%s programmate dalle %s", fatte, sid, pid, q)
     come = "" if da_solo else " Metricool ti manda la notifica sul telefono per pubblicarle."
     return {"messaggio": (f"{fatte} storie programmate" if fatte > 1 else "Storia programmata") + f" per {_a_parole(q)}.{come}",
@@ -973,7 +1145,7 @@ def ferma_altro(sid: str, pid: str, cosa: str) -> dict:
         _segna_pubblicato(sid, pid, remoto, cosa)
         raise NonSiPuo("Metricool lo ha già pubblicato.")
     media = [u for u in remoto.get("media") or [] if isinstance(u, str)]
-    chiama("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]), "blogId": marca["id"],
+    programma("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]), "blogId": marca["id"],
                                    "info": _info(remoto.get("text") or "", media, m["quando"], marca, bozza=True,
                                                  tipo=m.get("tipo") or "POST", copertina=str(remoto.get("videoThumbnailUrl") or ""),
                                                  da_solo=m.get("da_solo", True))})
