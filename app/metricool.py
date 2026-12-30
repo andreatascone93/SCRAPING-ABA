@@ -408,6 +408,38 @@ def _catbox(nome: str, b: bytes) -> str:
 APPOGGI = (("Litterbox", _litterbox, None), ("Catbox", _catbox, None))
 
 
+RIPROVE = 3                      # tentativi per un caricamento, e per un invio che Metricool chiede di ripetere
+PAUSA_RIPROVA = 4                # secondi tra un tentativo e l'altro
+
+
+def _con_riprove(carica, nome: str, b: bytes, volte: int = RIPROVE) -> str:
+    """Un caricamento sul sito di passaggio, ripetuto se va storto: capita che rispondano a vuoto e subito dopo no."""
+    for giro in range(volte):
+        try:
+            return carica(nome, b)
+        except (requests.RequestException, ValueError):
+            if giro == volte - 1:
+                raise
+            time.sleep(PAUSA_RIPROVA)
+
+
+def _da_ripetere(e: Exception) -> bool:
+    """Metricool a volte inciampa mentre copia un file e lo dice: «retry the request in a few seconds»."""
+    t = str(e).lower()
+    return "internal error" in t and "retry" in t
+
+
+def programma(strumento: str, argomenti: dict):
+    """createScheduledPost o updateScheduledPost, ripetuto quando è Metricool stesso a chiedere di riprovare."""
+    for giro in range(RIPROVE):
+        try:
+            return chiama(strumento, argomenti)
+        except NonSiPuo as e:
+            if giro == RIPROVE - 1 or not _da_ripetere(e):
+                raise
+            time.sleep(PAUSA_RIPROVA)
+
+
 def appoggia(immagini: list[bytes], avanzamento=None, nomi: list[str] | None = None, cosa: str = "la slide") -> list[str]:
     """Mette i file su un sito di passaggio e dà i loro indirizzi, nell'ordine. Tutti sullo stesso sito."""
     ultimo = None
@@ -418,7 +450,9 @@ def appoggia(immagini: list[bytes], avanzamento=None, nomi: list[str] | None = N
                 if avanzamento:
                     avanzamento(0.1 + 0.6 * (i - 1) / len(immagini),
                                 f"Carico {cosa} {i} di {len(immagini)}…" if len(immagini) > 1 else f"Carico {cosa}…")
-                urls.append(carica(nomi[i - 1] if nomi else f"slide-{i:02d}.jpg", b))
+                # si insiste solo sull'ultimo sito: sul primo, se è giù, si perde tempo e basta
+                urls.append(_con_riprove(carica, nomi[i - 1] if nomi else f"slide-{i:02d}.jpg", b,
+                                         RIPROVE if carica is APPOGGI[-1][1] else 1))
             return [diretto(u) for u in urls] if diretto else urls
         except (requests.RequestException, ValueError) as e:
             ultimo = e
@@ -611,10 +645,10 @@ def manda(sid: str, pid: str, immagini: list[bytes], avanzamento=None) -> dict:
     if vecchio.get("uuid") and not vecchio.get("pubblicato"):
         remoto = _cerca(vecchio.get("quando") or c["quando"], marca, uuid=vecchio["uuid"])
         if remoto and not _uscito(remoto):
-            risposta = chiama("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]),
+            risposta = programma("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]),
                                                       "blogId": marca["id"], "info": info})
     if risposta is None:
-        risposta = chiama("createScheduledPost", {"date": istante, "blogId": marca["id"], "info": info})
+        risposta = programma("createScheduledPost", {"date": istante, "blogId": marca["id"], "info": info})
     av(0.92, "Controllo che sia in programma…")
     trovato = _trova_dentro(risposta, "uuid") or {}
     remoto = None
@@ -662,7 +696,7 @@ def _riscrivi_remoto(sid: str, pid: str, bozza: bool) -> tuple[dict, dict, str]:
     if not bozza and _istante(q, marca) < datetime.now(_fuso(marca)) + timedelta(minutes=MARGINE_MINUTI):
         raise NonSiPuo("Il nuovo giorno è già passato.")
     media = [u for u in remoto.get("media") or [] if isinstance(u, str)]
-    chiama("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]), "blogId": marca["id"],
+    programma("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]), "blogId": marca["id"],
                                    "info": _info(remoto.get("text") or "", media, q, marca, bozza=bozza)})
     return p, m, q
 
@@ -872,10 +906,10 @@ def _crea_o_aggiorna(vecchio: dict | None, quando: str, marca: dict, info: str, 
     if vecchio and vecchio.get("uuid") and not vecchio.get("pubblicato") and vecchio.get("quando"):
         remoto = _cerca(vecchio["quando"], marca, uuid=vecchio["uuid"])
         if remoto and not _uscito(remoto):
-            risposta = chiama("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]),
+            risposta = programma("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]),
                                                       "blogId": marca["id"], "info": info})
     if risposta is None:
-        risposta = chiama("createScheduledPost", {"date": _istante(quando, marca).isoformat(timespec="seconds"),
+        risposta = programma("createScheduledPost", {"date": _istante(quando, marca).isoformat(timespec="seconds"),
                                                   "blogId": marca["id"], "info": info})
     trovato = _trova_dentro(risposta, "uuid") or {}
     if not trovato.get("uuid"):                 # la risposta non dice quale post è: lo ritrovo per ora e testo
@@ -973,7 +1007,7 @@ def ferma_altro(sid: str, pid: str, cosa: str) -> dict:
         _segna_pubblicato(sid, pid, remoto, cosa)
         raise NonSiPuo("Metricool lo ha già pubblicato.")
     media = [u for u in remoto.get("media") or [] if isinstance(u, str)]
-    chiama("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]), "blogId": marca["id"],
+    programma("updateScheduledPost", {"id": str(remoto["id"]), "uuid": str(remoto["uuid"]), "blogId": marca["id"],
                                    "info": _info(remoto.get("text") or "", media, m["quando"], marca, bozza=True,
                                                  tipo=m.get("tipo") or "POST", copertina=str(remoto.get("videoThumbnailUrl") or ""),
                                                  da_solo=m.get("da_solo", True))})

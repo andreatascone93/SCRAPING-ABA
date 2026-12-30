@@ -49,6 +49,8 @@ class MetricoolFinto:
         self.rifiuta_token = False
         self.cade_appoggio = False
         self.cade_litterbox = False
+        self.inciampi = 0                      # quante volte Metricool inciampa copiando i file prima di riuscire
+        self.vuoti = 0                         # quante volte il sito di passaggio risponde a vuoto prima di riuscire
         self.flusso = False                    # risponde come flusso di eventi invece che JSON
         self.n = 0
         self.marche = [{"id": 8858779, "label": "variabile.indipendente", "timezone": "Europe/Rome",
@@ -96,6 +98,9 @@ class MetricoolFinto:
             return Risposta(500, testo="giù")
         nome = kw["files"]["fileToUpload"][0]
         assert kw["headers"]["User-Agent"].startswith("Postilla/")     # col nome predefinito Litterbox risponde 412
+        if self.vuoti:
+            self.vuoti -= 1
+            return Risposta(200, testo="")
         if url.startswith("https://catbox.moe/"):
             u = f"https://files.catbox.moe/{len(self.caricate)}-{nome}"
             self.caricate.append(u)
@@ -111,6 +116,10 @@ class MetricoolFinto:
 
     def _salva(self, uuid, arg):
         info = json.loads(arg["info"])
+        if self.inciampi:
+            self.inciampi -= 1
+            raise ValueError("Metricool hit an internal error while storing the media at 'https://files.catbox.moe/x.jpg'. "
+                             "This is not caused by the link; retry the request in a few seconds.")
         if not info["media"]:
             raise ValueError("Instagram posts need at least one image")
         self.n += 1
@@ -152,6 +161,7 @@ class Metricool(unittest.TestCase):
             t.start()
         mc._sessione.clear()
         mc._ultimo_controllo = 0.0
+        mc.PAUSA_RIPROVA = 0
 
     def tearDown(self):
         for t in self.toppe:
@@ -320,6 +330,20 @@ class Metricool(unittest.TestCase):
         self.assertEqual(self.manda(sid, pid, n=2)["stato"], "fatto")
         self.assertEqual(self.m.post["u1"]["origine"], ["https://files.catbox.moe/0-slide-01.jpg",
                                                         "https://files.catbox.moe/1-slide-02.jpg"])
+
+    def test_riprova_da_solo(self):
+        """Il sito di passaggio che risponde a vuoto e Metricool che inciampa sui file: Postilla riprova da sé."""
+        self.collegato()
+        sid, pid, d = self.post_in_calendario()
+        self.m.cade_litterbox, self.m.vuoti, self.m.inciampi = True, 2, 2
+        self.assertEqual(self.manda(sid, pid, n=2)["stato"], "fatto")
+        self.assertEqual(list(self.m.post), ["u1"])
+        # se continua a inciampare, alla fine lo dice con le parole di Metricool e non resta niente a metà
+        sid2, pid2, d2 = sid, pid, d
+        self.m.inciampi = 9
+        s2 = self.manda(sid2, pid2, n=2)
+        self.assertEqual(s2["stato"], "errore")
+        self.assertIn("internal error", json.dumps(s2))
 
     def test_rifiuto_di_metricool_con_le_sue_parole(self):
         self.collegato()
