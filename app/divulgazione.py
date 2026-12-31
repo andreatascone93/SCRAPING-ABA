@@ -116,7 +116,8 @@ REGOLE = (
     "comuni. Le sigle inglesi (RIRD, FCT, NCR…) alla prima comparsa vanno sciolte: nome per esteso e cosa fa.\n"
     "- Frasi complete, con soggetto e verbo, al massimo 20-25 parole. Niente stile telegrafico, niente elenchi di "
     "parole separati da virgole o barre, niente frecce.\n"
-    "- Una slide = un'idea sola. Ogni slide si capisce da sola, ma riprende il filo della precedente.\n"
+    "- Una slide = un passo del ragionamento. Ogni slide nasce dalla precedente: tra una e l'altra deve poter stare "
+    "un «quindi», un «ma» o un «perché».\n"
     "- Niente promesse di cura né esagerazioni, niente linguaggio che patologizza, linguaggio rispettoso delle "
     "persone autistiche. Niente giochi di parole e niente battute.\n"
     "- Scrivi per un pubblico, mai rivolgendoti a chi legge: niente «tu», «voi», «ti», «vi», «tuo», «vostro» e "
@@ -133,33 +134,75 @@ def regole() -> str:
     return voce.blocco_prompt() + REGOLE
 
 
-ESEMPIO = (f"\nESEMPIO DALLA PRATICA\nUna delle slide, con il titolo \"{TITOLO_ESEMPIO}\", porta un esempio concreto e "
-           "breve (situazione, cosa fa l'operatore, cosa succede al comportamento), in terapia, a casa o a scuola. È "
-           "illustrativo, non un dato degli studi: dillo con una formula come «Per esempio» o «Immaginiamo», senza "
-           "nomi reali. Mettila dove serve al ragionamento, di solito dopo i risultati.\n")
+ESEMPIO = ("\nESEMPIO\nUno solo per tutto il carosello: quello del gancio, ripreso nei passi dove serve, così il filo non "
+           "si perde. È illustrativo, non un dato degli studi: niente nomi reali. Una slide dedicata, con il titolo "
+           f"\"{TITOLO_ESEMPIO}\", ci va solo se è un passo del ragionamento.\n")
+# La linea argomentativa (Andrea, 29-30/12/2026): i caroselli erano «un insieme di informazioni messe insieme un po'
+# male», costruiti per tema e per schema di slide. Ora partono da una domanda con la sua risposta, e gli studi su
+# procedure si raccontano con variabile dipendente e variabile indipendente. Vedi docs/linea-argomentativa.md.
 STRUTTURA = (
+    "\nLINEA ARGOMENTATIVA (viene prima di tutto il resto)\n"
+    "1. Prima di scrivere compila la scheda dell'argomento: la DOMANDA del post, una sola, che un analista del "
+    "comportamento si farebbe davvero; la RISPOSTA in una frase, senza «dipende»; che cosa chi legge sa già e che cosa "
+    "di nuovo riceve; da 3 a 5 PASSI che portano dalla domanda alla risposta, ognuno legato al precedente da «quindi», "
+    "«ma» o «perché»; un solo ESEMPIO, quello del gancio. Se la risposta non sta in una frase, il materiale non basta: "
+    "resta su ciò che le fonti permettono di rispondere.\n"
+    "2. Entra solo ciò che serve per andare dalla domanda alla risposta. Un secondo studio che dice la stessa cosa, "
+    "una tassonomia, una nota storica, un caso di confine restano fuori, anche se corretti: sono un altro post. Il "
+    "numero di slide viene dai passi, non il contrario. Pochi studi spiegati bene, non molte citazioni.\n"
+    "3. Niente slide messe per abitudine: la slide critica o etica, l'esempio dalla pratica e il «Perché» ci sono solo "
+    "quando sono un passo del ragionamento. Il limite di uno studio lo è quasi sempre: dice fin dove vale la risposta.\n"
     "\nCOME COSTRUIRE IL CAROSELLO\n"
-    "1. Prima di scrivere, decidi l'idea centrale: una sola frase che dice cosa deve restare a chi arriva in "
-    "fondo. Tutto il carosello serve a quell'idea; ciò che non serve resta fuori.\n"
-    "2. Copertina: il gancio nomina l'argomento in modo concreto (la procedura, il comportamento, il dubbio), "
-    "comprensibile senza aver letto altro. Niente domande vaghe («Funziona davvero?») e niente titoli generici.\n"
-    "3. Titoli delle slide: frasi informative che dicono il punto della slide, non etichette. Sì: «Interrompere "
-    "la stereotipia ha ridotto le vocalizzazioni». No: «Cosa hanno trovato», «Di cosa parliamo», «Il punto». "
-    "Letti uno dopo l'altro, i soli titoli devono raccontare tutto il carosello.\n"
-    "4. Testo delle slide: spiega e motiva il titolo, con il dettaglio che serve (chi, quanti, cosa è cambiato, "
-    "rispetto a cosa). Non ripetere il titolo con altre parole.\n"
-    "5. Una slide verso la fine è critica: un limite preciso dello studio o una domanda etica concreta "
-    "(per esempio l'assenso, la generalizzazione, chi decide il comportamento target), non una frase di rito.\n"
-    "6. Slide finale: «In pratica», una conclusione operativa per chi lavora, se il post dà indicazioni operative; "
-    "«In sintesi», se il post spiega un concetto o corregge un fraintendimento. È la slide da salvare per ripassare "
-    "(sotto c'è la scritta «Salvala per ripassare»): l'idea centrale in 3-5 punti brevi, uno per riga, che si capiscano "
-    "anche senza le altre slide.\n"
+    "1. Copertina: il gancio è una scena o una frase di tutti i giorni, oppure nomina l'argomento in modo concreto; "
+    "si capisce senza aver letto altro e non comincia con «non è». Il sottotitolo dice la domanda o il termine "
+    "tecnico, non l'elenco dei contenuti.\n"
+    "2. Prima slide dopo la copertina: la domanda e, subito, la risposta, con il termine tecnico e la sua definizione. "
+    "Chi si ferma qui ha già la tesi. Unica eccezione: il post che analizza una scena passo per passo; lì la domanda "
+    "è scritta in questa slide e la risposta si costruisce nelle successive.\n"
+    "3. Slide successive: una per passo, nell'ordine del ragionamento. Ognuna sostiene la risposta: la spiega, la "
+    "prova con uno studio, ne mostra una condizione o un limite. L'esempio del gancio torna nei passi.\n"
+    "4. Titoli delle slide: affermazioni che dicono il punto, non etichette. Sì: «Interrompere la stereotipia ha "
+    "ridotto le vocalizzazioni». No: «Cosa hanno trovato», «Di cosa parliamo», «Il punto». Letti in fila, con "
+    "«quindi», «ma» o «perché» tra l'uno e l'altro, i soli titoli devono dare il ragionamento intero. Se tra due "
+    "titoli ci sta solo «inoltre», la seconda slide è un'aggiunta: toglila.\n"
+    "5. Testo delle slide: spiega e motiva il titolo. Non ripeterlo con altre parole. Dei numeri resta quello che "
+    "regge il ragionamento, con il suo termine di confronto; campione e dettagli vanno in didascalia.\n"
+    "6. Slide finale: «In sintesi» (o «In pratica» se il post dà indicazioni operative). È la slide da salvare per "
+    "ripassare (sotto c'è la scritta «Salvala per ripassare»): la domanda, la risposta e i passi in 3-5 punti brevi, "
+    "uno per riga, che si capiscano anche senza le altre slide. Niente auguri, morali, battute o frasi che commentano: "
+    "quando il ragionamento è finito, il carosello è finito.\n"
     "7. Didascalia: prima riga che riprende il gancio; poi 2-4 frasi che contestualizzano e dicono cosa aggiunge "
     "il post; poi il limite principale; chiude con una riga che ricorda la slide finale da salvare (per esempio "
     "«🔖 Alla slide 10 trovi la sintesi: salva il post per ripassarla.», con il numero giusto). Niente inviti a "
     "commentare: ad Andrea non piacciono.\n"
-    "8. Prima di rispondere rileggi: i titoli in fila raccontano la storia? Ci sono «tu», «voi» o imperativi? "
-    "Ogni numero è nel materiale? Ogni sigla è sciolta? Correggi, poi rispondi.\n")
+    "\nSTUDI SU PROCEDURE: VARIABILE DIPENDENTE E VARIABILE INDIPENDENTE\n"
+    "Quando il post racconta uno studio su una procedura, o confronta procedure, lo studio si presenta con i termini "
+    "del metodo, scritti per esteso anche nei titoli («Variabile dipendente: …», «Variabile indipendente: …»). È "
+    "anche il nome del profilo.\n"
+    "- Variabile dipendente: il comportamento target, definito in modo operazionale, e come è stato misurato. Viene "
+    "PRIMA della procedura, perché dice a che cosa serve tutto il resto.\n"
+    "- Variabile indipendente: la procedura con il suo nome e le sue componenti in ordine (una slide per fase, se ne "
+    "ha più d'una). Per ogni componente: che cosa si fa, quale contingenza cambia e PERCHÉ dovrebbe funzionare, cioè "
+    "il principio sottostante (per esempio: una conseguenza seleziona il comportamento solo se ha valore per quella "
+    "persona, quindi contano le operazioni motivazionali). Dal principio discende per chi la procedura funziona e "
+    "quali alternative restano da esplorare. Il perché è un'interpretazione: se le fonti non lo dicono, scrivilo come "
+    "ipotesi, non come risultato.\n"
+    "- Disegno, in una riga: come lo studio mostra che il cambiamento dipende dalla procedura.\n"
+    "- Risultato: come cambia la variabile dipendente quando entra la variabile indipendente.\n"
+    "- Limite: che cosa il disegno non permette di concludere (per esempio quale componente ha prodotto l'effetto).\n"
+    "- Nei confronti tra procedure la variabile dipendente è la stessa e si dichiara una volta; poi le variabili "
+    "indipendenti stanno una accanto all'altra: che cosa cambia tra l'una e l'altra, che cosa resta uguale.\n"
+    "- Nei post su un concetto, senza uno studio sperimentale al centro, le due etichette non si usano: lì si dice "
+    "quali variabili controllano il comportamento di cui si parla.\n"
+    "\nCITAZIONI\n"
+    "Sempre in stile APA: nel testo «Autore (anno)» o «(Autore, anno)»; due autori con «e»; da tre autori in su "
+    "«Primo autore et al. (anno)». Mai «e colleghi».\n"
+    "\nPRIMA DI RISPONDERE, la prova del filo: 1) la domanda si scrive in una riga? 2) la risposta è entro la prima "
+    "slide dopo la copertina? 3) i titoli in fila, con «quindi», «ma», «perché», danno il ragionamento? 4) tolta una "
+    "slide il ragionamento si rompe? se no, toglila; 5) per ogni studio ci sono variabile dipendente, variabile "
+    "indipendente con il suo principio, disegno, risultato e limite? 6) un analista del comportamento impara qualcosa "
+    "che non sapeva? Poi i controlli di forma: niente «tu», «voi» o imperativi, ogni numero è nel materiale, ogni "
+    "sigla è sciolta. Correggi, poi rispondi.\n")
 
 # Le rubriche del profilo. fonte: da dove vengono i testi che Claude legge
 #   articolo  un articolo singolo (letti nello Studio + novità)       procedura  un articolo con una procedura
@@ -169,7 +212,8 @@ STRUTTURA = (
 RUBRICHE = {
     "singolo": {"nome": "Dalla letteratura", "fonte": "articolo", "layout": "riquadro", "esempio": True,
                 "descrizione": "Claude lo sceglie tra quelli che hai letto e le novità delle riviste.",
-                "compito": "racconta in ordine il problema, cosa hanno fatto, cosa hanno trovato, perché conta, i limiti."},
+                "compito": "parti dalla domanda a cui lo studio risponde e dalla risposta; poi la variabile dipendente, la "
+                           "variabile indipendente con il perché di ogni componente, il risultato e il limite."},
     "argomento": {"nome": "Cosa dice la ricerca", "fonte": "gruppo", "layout": "riquadro", "esempio": True,
                   "descrizione": "Sintesi su un argomento di cui hai letteratura: una raccolta, un tema che segui, una ricerca.",
                   "compito": "scegli i 3-6 articoli più solidi e utili e costruisci un racconto unico: di cosa si parla, cosa "
