@@ -2145,7 +2145,7 @@ function scenettaCounterselection(c, s, t, m, o) {
       sagoma(c, () => tracciatoIn(c, x - 24, 398 - su, 62, 32, 15), matita(c, "corallo"), 5.5);
     });
     const chi = vgPersona(c, { x: FX, y: RY, k: K, maglia: "menta", e: {},
-      mani: [{ x: FX - 108, y: RY + 132 + o2 * 30, g: 12, h: 58, fuori: -6 }, { x: FX + 108, y: RY + 132 - o2 * 30, g: -12, h: 58, fuori: 6 }] }, RY + 180);
+      mani: [{ x: FX - 132, y: 236, g: 6, h: 58, fuori: -6 }, { x: FX + 132, y: 236, g: -6, h: 58, fuori: 6 }] }, RY + 180);   // le mani ferme sulle impugnature
     chi.mano(0); chi.mano(1);
     tfTesta(c, FX, RY, K, { ...tfViso("contento", [0, 2]), batte: CS.ciglia.some(x => ts >= x && ts < x + .12) }, "pesca");
     [[-1, 0], [1, .5]].forEach(([d, f]) => { const q = ((corsa / 9 + f) % 1); c.save(); c.globalAlpha *= 1 - q; sagoma(c, () => c.ellipse(FX + d * (86 + 30 * q), RY - 40 + 50 * q, 6, 10, d * .5, 0, 7), COLORI.cielo[0], 4); c.restore(); });   // le gocce
