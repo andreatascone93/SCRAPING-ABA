@@ -9,6 +9,7 @@ import io
 import json
 import math
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -984,6 +985,107 @@ class Pagina(unittest.TestCase):
         self.assertIsNone(self.stato()["video"])
         self.assertFalse(list((dv.cartella_immagini() / self.sid).glob("*/reel*.mp4")))
         self.assertEqual(ricava.ESPORTAZIONI, {})
+
+
+# Un disegno su misura inventato: la vignetta di copertina e il numero del reel di un solo post, nello stesso file
+DISEGNO_FINTO = """
+Carosello.registraVignetta("v_prova", (c, p) => { c.fillRect(0, 0, 10, 10); }, [900, 446]);
+Verticale.numero("r_prova", { fine: 8, passi: [{ nome: "Uno", riga: "Riga uno.", da: .1 }, { nome: "Due", riga: "Riga due.", da: 3, numero: 1 }],
+  fonti: "Autrice et al. (2001)", disegna(c, ts, A) { c.fillRect(0, 0, ts, A.W); } });
+"""
+
+
+@unittest.skipIf(td.TestClient is None, "serve httpx")
+class SuMisura(unittest.TestCase):
+    """I disegni fatti per un solo post: un file tra i dati (dati/divulgazione/numeri/<id>.js), non nel codice."""
+    aspetta, prepara = td.Divulgazione.aspetta, td.Divulgazione.prepara
+    setUp, tearDown, ok, sul_post = Pagina.setUp, Pagina.tearDown, Pagina.ok, Pagina.sul_post
+
+    def scrivi(self, codice=DISEGNO_FINTO, nome=None):
+        f = ricava.cartella_numeri() / f"{nome or self.pid}.js"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(codice, encoding="utf-8")
+        return f
+
+    def test_scena_e_vignetta(self):
+        scena = {"id": "vig1", "tipo": "vignetta", "animazione": "r_prova", "oggetto": "sveglia", "fonti": "Autrice et al. (2001) · " + "Autore (2002) · " * 6,
+                 "passi": [{"nome": "Un passo inventato", "riga": "Una riga di prova che descrive quello che si vede nella scena."}, {}, {"riga": "Solo la riga."}, {}]}
+        # senza il file il nome non esiste: vale la scenetta da comporre, come per ogni valore sconosciuto
+        self.assertEqual((ricava.su_misura("numeri"), ricava.su_misura("vignette")), ([], []))
+        self.assertEqual(ricava.pulisci_scena(scena)["animazione"], "scena")
+        self.assertEqual(ricava.vignetta_di({"disegno": "v_prova"}), "")
+        self.assertIs(ricava.tipi_scena({"id": self.pid}), ricava.TIPI_SCENA)
+        self.scrivi()
+        self.assertEqual((ricava.su_misura("numeri"), ricava.su_misura("vignette")), (["r_prova"], ["v_prova"]))
+        # con il file: più passi, righe più lunghe, e una riga vuota tiene il posto (vale quella scritta nel disegno)
+        r = ricava.pulisci_scena(scena)
+        self.assertEqual((r["animazione"], r["passi"]), ("r_prova", [scena["passi"][0], {}, scena["passi"][2]]))
+        self.assertTrue(r["fonti"].startswith("Autrice et al. (2001) · Autore (2002)"))
+        self.assertGreater(len(r["fonti"]), 100)
+        self.assertEqual(len(ricava.pulisci_scena({**scena, "passi": [{"nome": f"P{i}"} for i in range(12)]})["passi"]), ricava.MAX_PASSI_SU_MISURA)
+        self.assertNotIn("passi", ricava.pulisci_scena({**scena, "passi": [{}, "rotto"]}))
+        # i numeri di serie restano come prima, anche col file: tre passi, corti
+        q = ricava.pulisci_scena({"id": "vig2", "tipo": "vignetta", "animazione": "qui_prende", "passi": [{}, {"nome": "Secondo"}] + [{"nome": "Altro"}] * 4})
+        self.assertEqual(q["passi"], [{"nome": "Secondo"}, {"nome": "Altro"}, {"nome": "Altro"}])
+        # la pagina del post fa scegliere il suo numero e nasconde i campi che lì non servono; gli altri post non lo vedono
+        campi = {c["k"]: c for c in ricava.tipi_scena({"id": self.pid})["vignetta"]["campi"]}
+        self.assertEqual(set(campi["animazione"]["opzioni"]), set(ricava.ANIMAZIONI) | {"r_prova"})
+        for k in ("oggetto", "momenti", "uditorio", "occhiello"):
+            self.assertIn("r_prova", campi[k]["senza"]["animazione"])
+        for k in ("passi", "fonti"):
+            self.assertIn("r_prova", campi[k]["se"]["animazione"])
+        self.assertIs(ricava.tipi_scena({"id": "altro"}), ricava.TIPI_SCENA)
+        self.assertIsNot(ricava.tipi_scena({"id": "altro", "reel": {"scene": [r]}}), ricava.TIPI_SCENA)      # … a meno che non lo usino già
+        self.assertNotIn("r_prova", ricava.ANIMAZIONI)                                                      # lo schema di serie non si tocca
+        # la vignetta: si riconosce, e a Claude la descrive il post
+        p = post(disegno="v_prova", disegno_descrizione="una scena inventata")
+        self.assertEqual((ricava.vignetta_di(p), ricava.che_cosa_mostra(p)), ("v_prova", "una scena inventata"))
+        self.assertIn("<vignetta>\nuna scena inventata\n</vignetta>", ricava.prompt_storie(p, ["vignetta"]))
+        self.assertEqual(ricava.che_cosa_mostra(post(disegno="qui_prende")), ricava.VIGNETTE["qui_prende"])
+
+    def test_script_e_pagine(self):
+        r = self.c.get("/api/numeri.js")
+        self.assertEqual((r.status_code, "const file = [];" in r.text), (200, True))
+        f = self.scrivi()
+        self.scrivi("questo non è javascript (", "rotto")
+        self.scrivi(DISEGNO_FINTO, "nome non valido!")                    # un nome che non è l'id di un post si salta
+        r = self.c.get("/api/numeri.js")
+        self.assertTrue(r.headers["content-type"].startswith("text/javascript"))
+        self.assertEqual(r.text.count("r_prova"), 1)
+        self.assertEqual(self.c.get("/api/numeri.js", headers={"If-None-Match": r.headers["etag"]}).status_code, 304)
+        f.write_text(DISEGNO_FINTO.replace("r_prova", "r_prova_due"), encoding="utf-8")
+        nuovo = self.c.get("/api/numeri.js", headers={"If-None-Match": r.headers["etag"]})
+        self.assertEqual((nuovo.status_code, "r_prova_due" in nuovo.text), (200, True))
+        # il copione salvato tiene il numero, e la pagina lo offre
+        reel = {"scene": [{"tipo": "vignetta", "animazione": "r_prova_due", "passi": [{"nome": "Passo"}]}], "fondo": "pieno"}
+        self.ok(self.c.post(f"{self.base}/reel/salva", json={"reel": reel}))
+        self.assertEqual(self.sul_post()["reel"]["scene"][0]["animazione"], "r_prova_due")
+        self.assertIn("Su misura, fatta per questo post", self.c.get(f"/divulgazione/post/{self.sid}/{self.pid}/reel").text)
+        # ogni pagina che disegna slide o reel carica i disegni su misura, dopo i motori
+        modelli = Path(ricava.__file__).parent / "templates"
+        con_motore = [m for m in modelli.glob("*.html") if re.search(r"<script[^>]*(carosello|verticale)\.js", m.read_text(encoding="utf-8"))]
+        self.assertGreaterEqual(len(con_motore), 10)
+        for m in con_motore:
+            testo = m.read_text(encoding="utf-8")
+            self.assertGreater(testo.find('<script src="/api/numeri.js"></script>'), max(testo.rfind("carosello.js"), testo.rfind("verticale.js")), m.name)
+
+    @unittest.skipUnless(shutil.which("node"), "serve node")
+    def test_nel_motore(self):
+        """Nel motore vero (senza una pagina intorno): i nomi si registrano, un file rotto non ferma gli altri, quelli di serie restano."""
+        self.scrivi()
+        self.scrivi("questo non è javascript (", "aaa")
+        self.scrivi('Carosello.registraVignetta("da_gennaio", () => {}); Verticale.numero("tre_fonti", { fine: 1, disegna() {} });', "zzz")
+        statici = Path(ricava.__file__).parent / "static"
+        finta = ("const niente = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : niente, apply: () => niente, construct: () => niente, set: () => true });\n"
+                 "globalThis.window = globalThis; globalThis.document = niente; globalThis.Image = function () {}; globalThis.FontFace = function () { return { load: () => Promise.resolve() }; };\n")
+        prova = ("const originale = Carosello.VIGNETTE.da_gennaio === undefined;\n"
+                 "console.log(JSON.stringify([typeof Carosello.VIGNETTE.v_prova, originale, Verticale.suMisura('r_prova'), Verticale.suMisura('tre_fonti'), "
+                 "Verticale.durata({ scene: [{ id: 'a', tipo: 'vignetta', animazione: 'r_prova' }], ritmo: 1 }) > 8]));\n")
+        codice = finta + "\n".join((statici / n).read_text(encoding="utf-8") for n in ("carosello.js", "verticale.js")) + "\n" + ricava.script_su_misura() + prova
+        r = subprocess.run(["node", "-"], input=codice, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertEqual(json.loads(r.stdout.strip().splitlines()[-1]), ["function", False, True, False, True])
+        self.assertIn("aaa.js", r.stderr)
 
 
 JPEG_FINTO = b"\xff\xd8\xff\xe0" + b"\0" * 60 + b"\xff\xd9"      # quanto basta perché sia «un file JPEG» da servire

@@ -32,7 +32,7 @@ import wave
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 import divulgazione as dv
 import impostazioni
@@ -87,6 +87,7 @@ ANIMAZIONI = {"scena": "Da comporre: oggetto e momenti", "regalo": "Il regalo sc
               "counterselection": "«Da gennaio, palestra»: la scena che cambia (counterselection)"}
 NUMERI = ["regalo", "qui_prende", "tre_fonti", "counterselection"]
 PASSI_NUMERI = ["qui_prende", "tre_fonti"]      # i numeri che raccontano i tre passi del selezionismo
+MAX_PASSI_SU_MISURA = 8                 # i passi di un numero fatto per un solo post (vedi «I disegni su misura»)
 # «tre_fonti» si può spezzare in due scene, per cominciare il reel dalle scenette e chiuderlo con lo schemino (in mezzo
 # sta la domanda, in un'apertura): quando il reel riparte da capo, la fine porta di nuovo all'inizio
 PARTI_TRE_FONTI = {"": "Tutto: prima lo schemino, poi le tre scenette", "scenette": "Solo le tre scenette",
@@ -195,10 +196,101 @@ VIGNETTE: dict[str, str] = {
 }
 
 
+# --------------------------------------------------------------------------- #
+# I disegni su misura: un file per post, tra i dati e non nel codice
+# --------------------------------------------------------------------------- #
+# dati/divulgazione/numeri/<id del post>.js registra la vignetta di copertina (Carosello.registraVignetta) e il numero
+# del reel (Verticale.numero) di un solo post. È contenuto, come i testi: un post nuovo non chiede una versione nuova di
+# Postilla, e quello che non è ancora uscito resta su questo computer. Le pagine li caricano da /api/numeri.js, subito
+# dopo carosello.js e verticale.js.
+_NOME_SU_MISURA = r"[a-z][a-z0-9_]{2,39}"
+_REGISTRA = {"numeri": re.compile(rf"""Verticale\.numero\(\s*["']({_NOME_SU_MISURA})["']"""),
+             "vignette": re.compile(rf"""Carosello\.registraVignetta\(\s*["']({_NOME_SU_MISURA})["']""")}
+_letti_su_misura: dict[str, tuple] = {}
+
+
+def cartella_numeri() -> Path:
+    return dv.cartella() / "numeri"
+
+
+def _file_su_misura() -> list[tuple[str, str, dict]]:
+    """[(id del post, codice, {"numeri": […], "vignette": […]})], in ordine di nome; un file che non si legge si salta."""
+    out = []
+    try:
+        file = sorted(f for f in cartella_numeri().glob("*.js") if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", f.stem))
+    except OSError:
+        return []
+    for f in file:
+        try:
+            st = f.stat()
+            chiave = (st.st_mtime_ns, st.st_size)
+            if _letti_su_misura.get(str(f), (None,))[0] != chiave:
+                codice = f.read_text(encoding="utf-8")
+                _letti_su_misura[str(f)] = (chiave, codice, {k: list(dict.fromkeys(r.findall(codice))) for k, r in _REGISTRA.items()})
+            out.append((f.stem, *_letti_su_misura[str(f)][1:]))
+        except (OSError, UnicodeDecodeError):
+            continue
+    return out
+
+
+def su_misura(cosa: str) -> list[str]:
+    """I nomi che i file su misura registrano: cosa = "numeri" oppure "vignette"."""
+    return [n for _, _, nomi in _file_su_misura() for n in nomi[cosa]]
+
+
+def script_su_misura() -> str:
+    """Lo script delle pagine: ogni file gira per conto suo, così uno sbagliato non ferma gli altri né la pagina."""
+    voci = json.dumps([[nome, codice] for nome, codice, _ in _file_su_misura()], ensure_ascii=False)
+    return ("(function () {\n"
+            "  if (typeof Carosello === \"undefined\" || !Carosello.registraVignetta) return;\n"
+            "  // dove il motore dei reel non c'è servono solo le vignette di copertina\n"
+            "  const reel = typeof Verticale === \"undefined\" ? { numero() {}, suMisura() { return false; }, A: {} } : Verticale;\n"
+            f"  const file = {voci};\n"
+            "  file.forEach(([nome, codice]) => {\n"
+            "    try { new Function(\"Carosello\", \"Verticale\", codice)(Carosello, reel); }\n"
+            "    catch (e) { console.error(\"Disegno su misura \" + nome + \".js:\", e); }\n"
+            "  });\n"
+            "})();\n")
+
+
+def vignetta_su_misura(nomi) -> dict:
+    """Lo schema della vignetta animata quando il numero è fatto per un post: si scrivono i passi e le fonti, il resto è nel
+    disegno. `nomi` sono i numeri su misura che la pagina fa scegliere."""
+    nomi = list(nomi)
+    campi = []
+    for c in TIPI_SCENA["vignetta"]["campi"]:
+        c = dict(c)
+        if c["k"] == "animazione":
+            c["opzioni"] = {**c["opzioni"], **{n: "Su misura, fatta per questo post" for n in nomi}}
+        elif c["k"] == "passi":
+            c.update(nome="I passi (una riga vuota vale quella scritta nel disegno)", quante=MAX_PASSI_SU_MISURA, se={"animazione": PASSI_NUMERI + nomi},
+                     sotto=[_c("nome", "Passo", max=26), _c("riga", "Riga sotto", max=70)])
+        elif c["k"] == "fonti":
+            c.update(max=160, se={"animazione": ["tre_fonti"] + nomi})
+        elif c.get("senza"):                       # occhiello, oggetto, chi ascolta e momenti qui non servono
+            v = c["senza"]["animazione"]
+            c["senza"] = {"animazione": (v if isinstance(v, list) else [v]) + nomi}
+        campi.append(c)
+    return {**TIPI_SCENA["vignetta"], "campi": campi}
+
+
+def tipi_scena(p: dict) -> dict:
+    """I tipi di scena per la pagina di un post: se il post ha un numero su misura, si può scegliere anche quello."""
+    propri = [n for nome, _, nomi in _file_su_misura() if nome == p.get("id") for n in nomi["numeri"]]
+    usati = [s.get("animazione") for s in (p.get("reel") or {}).get("scene") or [] if isinstance(s, dict)]
+    nomi = list(dict.fromkeys(propri + [n for n in su_misura("numeri") if n in usati]))
+    return {**TIPI_SCENA, "vignetta": vignetta_su_misura(nomi)} if nomi else TIPI_SCENA
+
+
 def vignetta_di(p: dict) -> str:
     """La vignetta di copertina del post, se ne ha una che si sa disegnare."""
     d = p.get("disegno")
-    return d if isinstance(d, str) and d in VIGNETTE else ""
+    return d if isinstance(d, str) and d and (d in VIGNETTE or d in su_misura("vignette")) else ""
+
+
+def che_cosa_mostra(p: dict) -> str:
+    """Che cosa si vede nella vignetta del post: le su misura lo dicono nel post (`disegno_descrizione`)."""
+    return VIGNETTE.get(vignetta_di(p)) or _riga(p.get("disegno_descrizione") or p.get("vignetta_proposta") or "la scena raccontata dal gancio", 200)
 
 
 FORMATI_STORIA: dict[str, dict] = {
@@ -345,7 +437,19 @@ def _campi(schema: dict, d: dict) -> dict:
 def pulisci_scena(d, usati=()) -> dict | None:
     if not isinstance(d, dict) or d.get("tipo") not in TIPI_SCENA:
         return None
-    out = {"id": _id(d.get("id"), usati), "tipo": d["tipo"], **_campi(TIPI_SCENA[d["tipo"]], d)}
+    schema, animazione = TIPI_SCENA[d["tipo"]], str(d.get("animazione") or "").strip().lower()
+    misura = d["tipo"] == "vignetta" and animazione not in ANIMAZIONI and animazione in su_misura("numeri")
+    if misura:
+        schema = vignetta_su_misura([animazione])
+    out = {"id": _id(d.get("id"), usati), "tipo": d["tipo"], **_campi(schema, d)}
+    if misura:                                        # i passi restano al loro posto: uno vuoto vale quello scritto nel disegno
+        campo = next(c for c in schema["campi"] if c["k"] == "passi")
+        passi = [(_valore(campo, [x]) or [{}])[0] for x in (d.get("passi") if isinstance(d.get("passi"), list) else [])[:MAX_PASSI_SU_MISURA]]
+        while passi and not passi[-1]:
+            passi.pop()
+        out.pop("passi", None)
+        if passi:
+            out["passi"] = passi
     durata = _numero(d.get("durata"))
     if durata is not None and DURATA_MIN <= durata <= DURATA_MAX:
         out["durata"] = round(durata, 1)
@@ -1132,7 +1236,7 @@ def prompt_storie(p: dict, quali: list[str], richiesta: str = "") -> str:
     limiti = _limiti({k: v for k, v in FORMATI_STORIA.items() if any(k in STORIE_PER_CLAUDE[g]["formati"] for g in quali)})
     return (
         f"<carosello>\n{schede._carosello(p)}\n</carosello>\n\n"
-        + (f"<vignetta>\n{VIGNETTE[disegno]}\n</vignetta>\n\n" if con_vignetta else "")
+        + (f"<vignetta>\n{che_cosa_mostra(p)}\n</vignetta>\n\n" if con_vignetta else "")
         + "FORMATO_DIVULGA_STORIE. Lavori con Andrea, analista del comportamento in formazione, che da un suo carosello "
         f"Instagram già scritto vuole ricavare delle storie (pubblico: {dv.preferenze()['pubblico']}). Il carosello è "
         "tra <carosello> e </carosello>" + (", la vignetta della sua copertina è descritta tra <vignetta> e </vignetta>" if con_vignetta else "")
@@ -1642,6 +1746,16 @@ def crea_router(pagina, lavoro, solo_mac):
         except NonSiPuo as e:
             return errore(e)
 
+    @r.get("/api/numeri.js")
+    def api_numeri(request: Request):
+        """I disegni su misura dei post. Il browser chiede ogni volta se sono cambiati (l'impronta fa da versione)."""
+        codice = script_su_misura()
+        impronta = '"' + hashlib.sha1(codice.encode("utf-8")).hexdigest()[:16] + '"'
+        testa = {"Cache-Control": "no-cache", "ETag": impronta}
+        if request.headers.get("if-none-match") == impronta:
+            return Response(status_code=304, headers=testa)
+        return Response(codice, media_type="text/javascript; charset=utf-8", headers=testa)
+
     @r.get("/divulgazione/reel", response_class=HTMLResponse)
     def pagina_raccolta(request: Request):
         import bozze
@@ -1666,7 +1780,7 @@ def crea_router(pagina, lavoro, solo_mac):
                       formati=FORMATI_REEL, consigliato=consigliato(p), gruppi_storia=GRUPPI_STORIA, ffmpeg=bool(ffmpeg()),
                       con_vignetta=bool(vignetta_di(p)), da_copiare_reel=dv.testo_da_copiare(p, reel=True),
                       dati_js={"sid": sid, "profilo": dv.preferenze()["profilo"], "post": bozze._per_js(p), **stato(p),
-                               "tipi": TIPI_SCENA, "formati": FORMATI_REEL, "formati_storia": FORMATI_STORIA,
+                               "tipi": tipi_scena(p), "formati": FORMATI_REEL, "formati_storia": FORMATI_STORIA,
                                # a coppie: nella pagina l'ordine dei tasti «Aggiungi» è questo (un dizionario uscirebbe in ordine alfabetico)
                                "gruppi_storia": list(GRUPPI_STORIA.items()), "modelli_storie": modelli_storie(p, sid),
                                "storie_claude": storie_di_claude(p),
