@@ -1958,8 +1958,8 @@ function scenettaCounterselection(c, s, t, m, o) {
   CS_PASSI.forEach(([nome, riga], i) => {
     const bn = m["p" + i], br = m["d" + i], poi = m["p" + (i + 1)], va = poi ? 1 - fase(t, poi.t0 - .32, .22) : 1, num = i >= 1 && i <= 3;
     if (!REG && (va <= 0 || t < bn.t0)) return;
-    if (num) { c.save(); c.globalAlpha *= va; icona(c, String(i), X + 50, 462, 48, PI(t, bn, .4), "limone"); c.restore(); }
-    scriviB(c, adatta(c, nome, { max: 92, min: 54, larg: num ? 740 : LG, righe: 1, bilancia: false }), X + (num ? 128 : 0), 406, { ...B(t, bn), a: E(t, bn) * va, sfuma: va, tinta });
+    if (num) { c.save(); c.globalAlpha *= va; icona(c, String(i), X + 40, 449, 38, PI(t, bn, .4), "limone"); c.restore(); }
+    scriviB(c, adatta(c, nome, { max: 60, min: 60, larg: LG, righe: 1, bilancia: false }), X + (num ? 98 : 0), 418, { ...B(t, bn), a: E(t, bn) * va, sfuma: va, tinta });   // tutti i titoli alla stessa misura
     scriviB(c, adatta(c, riga, { ...corpo(48), max: 48, min: 32, larg: LG, righe: 2, bilancia: true }), X, 530, { ...B(t, br), a: E(t, br) * va, sfuma: va, colore: TESTO, tinta });
   });
   const riquadro = () => tracciatoIn(c, 0, 0, G.w, G.h, 34);
@@ -2116,6 +2116,7 @@ function scenettaCounterselection(c, s, t, m, o) {
     const mx = FX + 92 + osc * 9, my = FY + tra(98, 196, alza);
     const chi = vgPersona(c, { x: FX, y: FY, k: K, maglia: "menta", e: {},
       mani: [{ x: FX - 92 - osc * 9, y: FY + tra(170, 196, alza), g: 180, h: 62 }, { x: mx, y: my, g: tra(20, 180, alza), h: tra(84, 62, alza) }] }, FY + 180);
+    lineette(c, [[FX - 73, FY + 180, FX + 73, FY + 180]], 3.5, INK);                             // l'orlo della maglia
     if (presa > 0) {                                                                           // la borsa sale alla mano e ci resta appesa
       const bk = tra(1, .56, presa), bx = tra(752, mx, presa), by = tra(389, my + 62, presa);
       c.save(); c.translate(bx, by); c.scale(bk, bk); c.translate(-752, -389); borsa(1 - fase(ts, CS.via + .5, .3)); c.restore();
@@ -2146,6 +2147,7 @@ function scenettaCounterselection(c, s, t, m, o) {
     });
     const chi = vgPersona(c, { x: FX, y: RY, k: K, maglia: "menta", e: {},
       mani: [{ x: FX - 132, y: 236, g: 6, h: 58, fuori: -6 }, { x: FX + 132, y: 236, g: -6, h: 58, fuori: 6 }] }, RY + 180);   // le mani ferme sulle impugnature
+    lineette(c, [[FX - 73, RY + 180, FX + 73, RY + 180]], 3.5, INK);
     chi.mano(0); chi.mano(1);
     tfTesta(c, FX, RY, K, { ...tfViso("contento", [0, 2]), batte: CS.ciglia.some(x => ts >= x && ts < x + .12) }, "pesca");
     [[-1, 0], [1, .5]].forEach(([d, f]) => { const q = ((corsa / 9 + f) % 1); c.save(); c.globalAlpha *= 1 - q; sagoma(c, () => c.ellipse(FX + d * (86 + 30 * q), RY - 40 + 50 * q, 6, 10, d * .5, 0, 7), COLORI.cielo[0], 4); c.restore(); });   // le gocce
