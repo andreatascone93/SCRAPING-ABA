@@ -83,8 +83,9 @@ MAX_MOMENTO = 40                        # le battute di una scenetta stanno in u
 DOPO_LA_FRASE = "È davvero così?"       # il titolo dell'apertura quando la frase del titolo l'ha già detta la scenetta
 ANIMAZIONI = {"scena": "Da comporre: oggetto e momenti", "regalo": "Il regalo scartato (Natale)",
               "qui_prende": "«Qui prende!»: variazione, selezione, ritenzione",
-              "tre_fonti": "Selezionismo e tre fonti di variabilità"}
-NUMERI = ["regalo", "qui_prende", "tre_fonti"]
+              "tre_fonti": "Selezionismo e tre fonti di variabilità",
+              "counterselection": "«Da gennaio, palestra»: la scena che cambia (counterselection)"}
+NUMERI = ["regalo", "qui_prende", "tre_fonti", "counterselection"]
 PASSI_NUMERI = ["qui_prende", "tre_fonti"]      # i numeri che raccontano i tre passi del selezionismo
 # «tre_fonti» si può spezzare in due scene, per cominciare il reel dalle scenette e chiuderlo con lo schemino (in mezzo
 # sta la domanda, in un'apertura): quando il reel riparte da capo, la fine porta di nuovo all'inizio
