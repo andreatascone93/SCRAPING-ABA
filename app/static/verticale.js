@@ -316,6 +316,18 @@ function occhiello(c, t, x, y, { a = 1, tinta = "menta", px = 36 } = {}) {
   c.restore();
 }
 const TINTE = { vero: "menta", falso: "rosa", domanda: "limone", attenzione: "limone", su: "menta", giu: "rosa", piu: "menta", meno: "menta" };
+const _segni = new Map();
+function segnoDi(segno, px) {
+  const pronto = !document.fonts || document.fonts.check(`800 ${px}px Bricolage`), chiave = segno + "|" + px + "|" + pronto;
+  let k = _segni.get(chiave);
+  if (!k) {
+    k = document.createElement("canvas"); k.width = k.height = px * 4;
+    const q = k.getContext("2d"); q.scale(2, 2);
+    q.font = `800 ${px}px ${F_TIT}`; q.fillStyle = INK; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText(segno, px, px);
+    _segni.set(chiave, k);
+  }
+  return k;
+}
 function icona(c, tipo, cx, cy, r, a = 1, tinta) {
   if (a <= 0 || !tipo) return;
   c.save(); c.globalAlpha *= clamp(a * 1.6);
@@ -342,8 +354,10 @@ function icona(c, tipo, cx, cy, r, a = 1, tinta) {
   else if (tipo === "punto") { c.beginPath(); c.arc(cx, cy, r * .22 * g, 0, 7); c.fillStyle = INK; c.fill(); }
   else {
     const segno = tipo === "domanda" ? "?" : tipo === "attenzione" ? "!" : String(tipo);
-    c.save(); c.globalAlpha *= g; c.font = `800 ${Math.round(r * 1.25)}px ${F_TIT}`; c.fillStyle = "#000001"; c.fillStyle = INK;   // due passi: nel WebKit, dopo il tratteggio, il colore a volte non cambiava e la cifra usciva invisibile c.textAlign = "center"; c.textBaseline = "middle";
-    c.fillText(segno, cx, cy + r * .06); c.restore();
+    // la cifra si scrive su una tela piccola a parte e poi si incolla: nel WebKit, durante l'esportazione del video,
+    // fillText dentro il cerchio a tratteggio non lasciava niente sulla tela grande
+    const px = Math.round(r * 1.25), k = segnoDi(segno, px);
+    c.save(); c.globalAlpha *= g; c.drawImage(k, cx - px, cy + r * .06 - px, px * 2, px * 2); c.restore();
   }
 }
 function asterisco(c, cx, cy, r, tinta, a = 1) {
