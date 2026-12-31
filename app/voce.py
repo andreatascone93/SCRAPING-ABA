@@ -2,8 +2,8 @@
 
 Due parti, entrambe nel prompt di ogni testo della Divulgazione (carosello, revisione, slide, blog):
 - il profilo di scrittura (impostazione `divulgazione_voce`), modificabile in Divulgazione → Impostazioni.
-  Il testo di partenza è ricavato dai messaggi che Andrea ha scritto nel progetto: parole che usa più spesso,
-  come costruisce le frasi, il tono. Più qualche frase sua, ripulita dai refusi, come esempio.
+  Il testo di partenza è la guida ricavata dalle note e dalle correzioni di Andrea: come ragiona e come lega le
+  frasi, non il suo parlato. Più qualche frase sua come esempio.
 - le correzioni a mano (dati/divulgazione/voce.json): quando Andrea cambia nel banco un testo scritto da Claude,
   la coppia prima/dopo si salva qui (le ultime MAX_CORREZIONI) e le più recenti vanno nel prompt come esempi.
 """
@@ -24,20 +24,32 @@ MAX_CORREZIONI = 40
 NEL_PROMPT = 8                 # correzioni recenti mostrate a Claude
 MIN_DIFFERENZA = 0.12          # sotto questa quota di parole cambiate non è una correzione di stile (refuso)
 
+# Profilo ed esempi rifatti il 30-31/12/2026 sulla guida approvata da Andrea («Far scrivere Claude come Andrea»): il
+# profilo di prima chiedeva frasi medio-lunghe e gli intercalari del parlato, e i testi uscivano macchinosi.
 PROFILO_PREDEFINITO = """\
-Ragiona ad alta voce, in prima persona quando serve, come uno studente avanzato che spiega a colleghi: tecnico ma leggero ("un linguaggio più tecnico, pur mantenendo leggerezza espositiva").
-Frasi medio-lunghe tenute insieme da connettivi di ragionamento: «quindi» (il suo connettivo più frequente), «cioè», «ossia», «in realtà», «rispetto a», «in maniera», «ad esempio». Apre i passaggi con «Intanto», «Poi», «Dopodiché», «Altra cosa»; chiude un ragionamento con «Insomma» o «In termini semplici».
-Definisce per contrasto e corregge la versione semplificata: «X non è…, X è…». Precisa tra parentesi, senza appesantire.
-Parole che usa spesso e suonano sue: effettivamente, proprio, comunque, un po', diciamo, fondamentalmente, contestualmente, nel tempo, pian piano, in particolare, direttamente.
-Lessico tecnico preciso dell'analisi del comportamento (variabile indipendente e dipendente, contingenze, selezione, variabilità, rinforzo, punizione, controllo di stimolo, controllo multiplo), sempre motivato: spiega il perché di una scelta, non solo il cosa.
-Tono diretto, mai enfatico: niente punti esclamativi, niente slogan, niente aggettivi da pubblicità («incredibile», «potentissimo»). Lo sguardo critico ed etico è concreto: cosa succede se una procedura si applica «in maniera acritica, meccanica».
-Nei caroselli niente colloquialismi da chat («senti», «vabbè», intercalari volgari): resta la sua sintassi ragionata, non il suo registro da messaggio."""
+Di Andrea va imitato il modo di ragionare, non il parlato.
+- Apri con la definizione: «X è un meccanismo (stimolo, comportamento) per il quale…». Poi ricavane la conseguenza con «quindi».
+- Scrivi frasi complete: chi fa che cosa, che cosa cambia, quale comportamento viene selezionato. Una frase, un passaggio.
+- Usa una sola scena quotidiana per tutto il post, in forma impersonale, e metti il termine tecnico tra parentesi accanto al pezzo che nomina.
+- Passa da un punto all'altro con una domanda vera («ma che cosa comporta?») o con un legame logico: quindi, però, invece, ad esempio, rispetto a, in primo luogo. Se due frasi non si legano, una delle due è di troppo.
+- Di ogni variabile indipendente racconta che cosa viene manipolato, poi perché dovrebbe funzionare: quale principio (operazione motivante, value altering effect, uditorio…) e per chi la conseguenza ha valore. Tieni distinto il principio, che è un'interpretazione, dal risultato dello studio.
+- Nel testo di una slide metti al massimo un numero, solo se il ragionamento ne ha bisogno. Campione, durata e importi vanno in didascalia.
+- Usa i termini tecnici senza semplificarli, in inglese se si usano così (modeling, shaping). Il verbo dice la relazione: controlla, seleziona, mantiene, stabilisce, acquisisce, produce, modifica. Niente metafore al posto del verbo («lo stimolo decide»).
+- Scrivi «può» o «potrebbe» dove il dato non basta per dire «è».
+- Al massimo un'immagine, semplice («una sorta di contratto»). Niente frasi evocative che poi vanno spiegate.
+- Fermati quando il ragionamento è finito: togli la frase che commenta, ripete o chiude a effetto.
+- Le pratiche si confrontano con i dati, non si condannano.
+- Mai le parole di passaggio del parlato: insomma, diciamo, comunque, effettivamente, fondamentalmente, un po', in realtà. «Cioè» al massimo una volta per slide.
+- Citazioni nel testo in stile APA: «Patel et al. (2016)», due autori con «e», oppure tra parentesi «(Patel et al., 2016)». Mai «e colleghi».
+- Niente battute, slogan, punti esclamativi, imperativi o pronomi rivolti a chi legge.
+Prova finale: se per capire una frase serve ricostruire un verbo o un collegamento, riscrivila."""
 
 ESEMPI_PREDEFINITI = """\
-In clinica la variabile dipendente non è semplicemente il comportamento che si misura per capire se un intervento funziona. È quella per cui l'intervento viene pensato, e la cui misura dà informazioni sulla qualità della variabile indipendente, cioè dell'intervento.
-Un elemento fondamentale è il senso etico degli interventi e delle procedure che vengono utilizzate, quindi un approccio che vuole essere anche critico rispetto a ciò che può essere implementato in maniera acritica, meccanica.
-L'ambiente seleziona i comportamenti tramite rinforzo e punizione; i comportamenti emergono per variabilità, esistono modi per favorire la stessa variabilità, ed è proprio questo che i trattamenti cercano di spingere.
-Quello che mi interessa è avere una panoramica dell'argomento: dalle fondamenta teoriche alle diverse concettualizzazioni, fino alle tipologie di implementazione nella clinica e ai confronti tra varie forme di intervento."""
+Il contatto oculare è il prodotto di un comportamento, del guardare il volto finché non si stabilisce un contatto con gli occhi di un'altra persona. Il contatto può acquisire sia funzioni discriminative che rinforzanti.
+Essendo uno stimolo e non un comportamento, non può essere insegnato. Ciò che può essere stabilito è il comportamento in relazione a questo stimolo.
+La topografia non è dunque sufficiente, servono gli antecedenti e le conseguenze per definire la funzione.
+La variabile dipendente è quella per la quale l'intervento viene pensato e la cui misura dà informazioni circa la qualità della variabile indipendente (l'intervento).
+«Da gennaio, palestra» è un impegno. Ma che cosa comporta? Con l'iscrizione cambia una contingenza: ogni mese c'è un addebito, quindi meno soldi a disposizione. L'addebito però arriva sia andando in palestra sia restando a casa, quindi non seleziona l'andare in palestra."""
 
 _blocco = threading.Lock()
 

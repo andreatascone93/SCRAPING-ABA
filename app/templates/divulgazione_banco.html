@@ -107,7 +107,7 @@
       <section class="riquadro k-blocco">
         <h2>Scaletta{% if p.scaletta %} · {{ p.scaletta|length }} slide{% endif %}</h2>
         {% if p.scaletta %}
-          {% if p.scaletta_idea %}<label class="d-campo">L'idea centrale<input type="text" data-idea="scaletta_idea" value="{{ p.scaletta_idea }}"></label>{% endif %}
+          {% if p.scaletta_idea %}<label class="d-campo">La scheda dell'argomento: domanda, risposta, passi<textarea rows="5" data-idea="scaletta_idea">{{ p.scaletta_idea }}</textarea></label>{% endif %}
           {% if p.scaletta_gancio %}<div class="muto piccolo">Copertina proposta: «{{ p.scaletta_gancio }}»</div>{% endif %}
           <div class="muto piccolo">Correggi titoli e punti, cambia l'ordine, togli o aggiungi slide: Claude scriverà seguendo questa scaletta. Si salva da sola.</div>
           <div id="k-scaletta" class="k-scaletta"></div>

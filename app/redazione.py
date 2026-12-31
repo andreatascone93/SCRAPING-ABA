@@ -17,7 +17,7 @@ Campi in più di un'idea delle bozze (stato «idea»):
     usa_note      bool: passare a Claude le note del taccuino degli articoli scelti (e dell'argomento)
     n_slide       quante slide di contenuto (4-8; 0 = decide Claude)
     dossier       [{punto, tipo, fonti: [n]}]           scaletta  [{titolo, punti, fonti: [n], visivo}]
-    scaletta_idea l'idea centrale proposta              scaletta_il quando è stata preparata
+    scaletta_idea la scheda dell'argomento               scaletta_il quando è stata preparata
     fonti_scaletta gli articoli numerati del dossier: [{uid, doi, titolo, autori, anno, rivista}]
 """
 
@@ -286,10 +286,16 @@ def prepara_scaletta(pid: str, avanzamento=None, poi_scrivi: bool = False) -> di
         "della procedura, risultato, limite, questione etica, esempio), il tipo e i numeri delle fonti da cui viene. "
         "Scarta il resto: dettagli di metodo che non servono, digressioni, ciò che ripete. Dalle note di Andrea "
         "prendi soprattutto dubbi ed esempi. Niente di inventato: se una cosa non è nelle fonti, non entra.\n"
-        "2. Idea centrale: la frase che deve restare a chi arriva in fondo.\n"
-        f"3. Scaletta: {'esattamente ' + str(n_slide) if n_slide else 'le slide che chiede il percorso scelto da Andrea' if p.get('struttura') else 'da 4 a 7'} slide di contenuto, in ordine di "
-        "ragionamento. Per ognuna il titolo informativo (una frase che dice il punto), cosa dire in una o due "
-        "frasi, le fonti e, se aiuta, un disegno dal catalogo. Una slide verso la fine è critica o etica.\n"
+        "2. Scheda dell'argomento, nel campo \"idea\", in questa forma: «Domanda: … Risposta: … Chi legge sa già: … "
+        "Passi: 1) … 2) quindi … 3) ma … Esempio: …». La domanda è una sola; la risposta sta in una frase; i passi sono "
+        "da 3 a 5, ognuno legato al precedente da «quindi», «ma» o «perché»; l'esempio è uno, quello del gancio. Se il "
+        "post racconta uno studio su una procedura o confronta procedure, tra i passi ci sono la variabile dipendente "
+        "(prima) e la variabile indipendente con il principio che la fa funzionare (dopo).\n"
+        f"3. Scaletta: {'esattamente ' + str(n_slide) + ' slide di contenuto' if n_slide else 'le slide di contenuto che chiedono i passi della scheda, di solito da 4 a 8'}, "
+        "nell'ordine dei passi. La prima dice la domanda e subito la risposta. Per ognuna il titolo (un'affermazione "
+        "che dice il punto), cosa dire in una o due frasi cominciando dal legame con la slide precedente (quindi, ma, "
+        "perché), le fonti e, se aiuta, un disegno dal catalogo. Ciò che non serve ad andare dalla domanda alla risposta "
+        "resta fuori. Il limite o la questione etica entrano se sono un passo del ragionamento.\n"
         "4. Da verificare: ciò che nelle fonti è ambiguo o manca e Andrea dovrebbe controllare.\n"
         "\nFORMATO\nRispondi SOLO con un oggetto JSON valido: {\"idea\": \"...\", \"gancio\": \"una proposta di "
         "copertina, al massimo 10 parole\", \"dossier\": [{\"punto\": \"...\", \"tipo\": \"" + "|".join(TIPI_DOSSIER)
@@ -310,7 +316,7 @@ def prepara_scaletta(pid: str, avanzamento=None, poi_scrivi: bool = False) -> di
     with dv._blocco:
         b = bozze.bozze()
         p = dv._trova(b, pid)
-        p.update({"dossier": dossier, "scaletta": scaletta, "scaletta_idea": _pulisci(dati.get("idea"), 300),
+        p.update({"dossier": dossier, "scaletta": scaletta, "scaletta_idea": _pulisci(dati.get("idea"), 900),
                   "scaletta_gancio": _pulisci(dati.get("gancio"), 90),
                   "da_verificare": [_pulisci(x, 300) for x in dati.get("da_verificare") or [] if str(x).strip()][:8],
                   "fonti_scaletta": [{k: a.get(k) for k in ("uid", "doi", "titolo", "autori", "anno", "rivista")} for a in fonti],
@@ -339,7 +345,7 @@ def salva_scaletta(pid: str, d: dict) -> dict:
             p["dossier"] = [x for x in (p.get("dossier") or []) if _pulisci(x.get("punto"), 600) in
                             {_pulisci(y, 600) for y in d["dossier"]}]
         if "scaletta_idea" in d:
-            p["scaletta_idea"] = _pulisci(d["scaletta_idea"], 300)
+            p["scaletta_idea"] = _pulisci(d["scaletta_idea"], 900)
         for k, m in (("appunto", 1200), ("indicazioni", 1200), ("argomento", 160)):
             if k in d:
                 p[k] = _pulisci(d[k], m)
@@ -452,7 +458,7 @@ def scrivi_da_scaletta(pid: str, avanzamento=None, inizio: float = 0.1) -> dict:
     prompt = (
         (f"FONTI\n{elenco}\n\n" if fonti else "")
         + f"<documento>\nDOSSIER (l'unico materiale da usare)\n{dossier or '(vuoto)'}\n\nSCALETTA APPROVATA DA ANDREA\n{scaletta}\n"
-        + (f"\nIDEA CENTRALE: {p['scaletta_idea']}\n" if p.get("scaletta_idea") else "") + "</documento>\n\n"
+        + (f"\nSCHEDA DELL'ARGOMENTO: {p['scaletta_idea']}\n" if p.get("scaletta_idea") else "") + "</documento>\n\n"
         "FORMATO_JSON_DIVULGA_DALLA_SCALETTA. Scrivi in italiano il carosello Instagram di Andrea seguendo la scaletta: "
         "una slide per voce, nello stesso ordine e con lo stesso punto (puoi migliorare la forma dei titoli). Usa solo "
         "il dossier: niente fatti che non ci sono." + _richiesta(p)
