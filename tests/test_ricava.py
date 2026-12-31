@@ -128,6 +128,9 @@ class Pulizia(unittest.TestCase):
         pezzi = [ricava.pulisci_scena({"id": f"vig01{i}", "tipo": "vignetta", "animazione": "tre_fonti", "parte": x}) for i, x in enumerate(("Scenette", "schema", "tutto", ""))]
         self.assertEqual([x.get("parte") for x in pezzi], ["scenette", "schema", None, None])
         self.assertEqual((campi["parte"]["se"], set(campi["parte"]["opzioni"])), ({"animazione": "tre_fonti"}, {"", "scenette", "schema"}))
+        cs = ricava.pulisci_scena({"id": "vig020", "tipo": "vignetta", "animazione": "counterselection"})
+        self.assertEqual((cs["tipo"], cs["animazione"]), ("vignetta", "counterselection"))
+        self.assertIn("counterselection", ricava.ANIMAZIONI)
         giro = ricava.pulisci_reel({"copertina": 22, "scene": [{"tipo": "vignetta", "animazione": "tre_fonti", "parte": "scenette"}, {"tipo": "apertura", "titolo": "Una domanda inventata?"},
                                                               {"tipo": "vignetta", "animazione": "tre_fonti", "parte": "schema", "fonti": "Autrice (2001)"}]})
         self.assertEqual(([(s["tipo"], s.get("parte")) for s in giro["scene"]], giro["copertina"]), ([("vignetta", "scenette"), ("apertura", None), ("vignetta", "schema")], 22))
