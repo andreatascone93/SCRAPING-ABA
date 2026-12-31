@@ -2176,12 +2176,73 @@ function scenettaCounterselection(c, s, t, m, o) {
     while (px > 16 && c.measureText(f).width > G.w * G.k - 20) { px--; c.font = `600 ${px}px ${F_TXT}`; }
     c.fillStyle = GRIGIO; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(f, W / 2, G.y + G.h * G.k + 36); c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic"; }
 }
+// ---------------------------------------------------------------- i numeri su misura
+// Un numero fatto per un solo post sta in un file a parte, dati/divulgazione/numeri/<id del post>.js (dal 31/12/2026):
+// lo serve /api/numeri.js e si registra da sé con Verticale.numero(nome, { … }), insieme alla vignetta di copertina
+// (Carosello.registraVignetta). La cornice è quella della counterselection: in alto il passo, con il numero nel cerchio se
+// è un passo numerato; al centro il riquadro grande, dove il file disegna la sua scena; sotto, la riga che descrive quello
+// che si vede; alla fine le fonti in piccolo. I testi stanno nella scena del copione (s.passi, s.fonti), quelli che
+// mancano sono nel file. def = {
+//   fine: quanto dura la scena, in secondi; coda: quanto resta ferma (di serie .5);
+//   passi: [{ nome, riga, da, numero }]   da = quando comincia a scriversi; numero = la cifra nel cerchio, se c'è
+//   fonti, fontiDa: la riga delle fonti e quando compare;
+//   suoni(suono, A): i suoni, suono(chiave, famiglia, secondo, { d, g, v })
+//   disegna(c, ts, A): la scena al secondo ts, dentro un riquadro di 888×770 (A = gli attrezzi, più s, o, passi) }
+const SU_MISURA = {};
+const suMisura = nome => (Object.prototype.hasOwnProperty.call(SU_MISURA, nome) ? SU_MISURA[nome] : null);
+function numero(nome, def) { if (def && typeof def.disegna === "function" && def.fine > 0 && !NUMERI_DI_SERIE.has(nome)) { SU_MISURA[nome] = def; _tempi = { k: null, v: null }; _suoni = { k: null, v: null }; } }
+const NUMERI_DI_SERIE = new Set(["scena", "regalo", "qui_prende", "tre_fonti", "counterselection"]);
+const passiSuMisura = (s, def) => (def.passi || []).map((p, i) => { const x = (Array.isArray(s.passi) ? s.passi : [])[i] || {};
+  return { ...p, nome: String(x.nome || "").trim() || p.nome || "", riga: String(x.riga || "").trim() || p.riga || "" }; }).filter(p => p.nome || p.riga);
+const battuteSuMisura = (s, def) => [[
+  { id: "scena", entra: 0, gesto: def.fine },
+  ...passiSuMisura(s, def).flatMap((p, i) => [
+    { id: "p" + i, con: "scena", dopo: p.da || 0, testo: p.nome || " ", ruolo: "titolo" },
+    p.riga && { id: "d" + i, con: "p" + i, dopoVis: .12, testo: p.riga, ruolo: "corpo" }]),
+], { da: .05, coda: def.coda ?? .5 }];
+function scenettaSuMisura(c, s, t, m, o, def) {
+  const t0 = m.scena.t0, ts = t - t0, tinta = o.tinta, G = CSG, passi = passiSuMisura(s, def);
+  const A = { ...ATTREZZI, s, o, t, m, passi, tinta };
+  if (ts < def.fine) segna(t); else segna(Math.floor(ts * 12));
+  if (REG && def.suoni) def.suoni((chiave, famiglia, quando, altro) => suona("sm" + chiave, famiglia, t0 + quando, altro), A);
+  // in alto: il passo, tutti alla stessa misura (il primo, se non è numerato, è il gancio: più grande); sotto il riquadro la sua riga
+  passi.forEach(({ nome, riga, numero: cifra }, i) => {
+    const bn = m["p" + i], br = m["d" + i], poi = m["p" + (i + 1)], va = poi ? 1 - fase(t, poi.t0 - .32, .22) : 1;
+    if (!bn || (!REG && (va <= 0 || t < bn.t0))) return;
+    const num = cifra != null && cifra !== "", gancio = !i && !num;
+    if (num) { c.save(); c.globalAlpha *= va; icona(c, String(cifra), G.x + 40, 449, 40, fase(t, bn.t0, .4), "limone"); c.restore(); }
+    scriviB(c, adatta(c, nome, gancio ? { max: 92, min: 54, larg: 900, righe: 1, bilancia: false } : { max: 60, min: 60, larg: num ? 830 : 930, righe: 1, bilancia: false }),
+      G.x + (num ? 100 : 0), gancio ? 406 : 423, { ...B(t, bn), a: E(t, bn) * va, sfuma: va, tinta });
+    if (br) scriviB(c, adatta(c, riga, { ...corpo(48), max: 48, min: 32, larg: G.w * G.k, righe: 2, bilancia: true }), G.x, G.y + G.h * G.k + 84, { ...B(t, br), a: E(t, br) * va, sfuma: va, colore: TESTO, tinta });
+  });
+  const riquadro = () => tracciatoIn(c, 0, 0, G.w, G.h, 34);
+  c.save(); c.translate(G.x, G.y); c.scale(G.k, G.k);
+  c.save(); c.beginPath(); riquadro(); c.clip();
+  c.fillStyle = FOGLIO; c.fillRect(0, 0, G.w, G.h); c.lineJoin = "round"; c.lineCap = "round";
+  c.save(); try { def.disegna(c, ts, A); } finally { c.restore(); }
+  c.restore();
+  c.setLineDash([]); c.globalAlpha = 1;
+  c.beginPath(); riquadro(); c.lineWidth = 7; c.strokeStyle = INK; c.lineJoin = "round"; c.stroke();
+  c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic";
+  const f = String(s.fonti || "").trim() || def.fonti || "", kF = f ? fase(ts, def.fontiDa ?? Math.max(0, def.fine - 3), .4) : 0;
+  if (kF > 0) {
+    c.save(); c.globalAlpha *= kF; let px = 25; c.font = `600 ${px}px ${F_TXT}`;
+    while (px > 16 && c.measureText(f).width > G.w * G.k - 20) { px--; c.font = `600 ${px}px ${F_TXT}`; }
+    c.fillStyle = GRIGIO; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(f, W / 2, G.y + G.h * G.k + 36); c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic";
+  }
+}
+// Gli attrezzi con cui un numero su misura disegna: gli stessi delle scenette fatte in questo file
+const ATTREZZI = { W, H, INK, TESTO, GRIGIO, FOGLIO, COLORI, MATITA, F_TIT, F_TXT, clamp, ease, dolce, tra, rimbalzo, fase, segna, matita,
+  sagoma, tracciatoIn, lineette, trattini: vgTrattini, arto: vgArto, vgPersona, icona, fumetto, scoppio, viso, mano, braccio, asterisco, freccia, linea, rett,
+  ESPRESSIONI, tfViso, tfVisoA, tfTesta, tfStella, tfPosa, tfLungo, tfBoccone, qpCapelli, qpNuvola, csTesta, csMonete, grafico, componi, scrivi, adatta, scritta,
+  PEZZI: C.PEZZI };
 // gesto: quanto dura la scenetta prima della frase; frase: quando comincia a scriversi; coda: quanto resta ferma alla fine
 const ANIMAZIONI = { regalo: { gesto: RG.frase, frase: RG.frase, coda: .9, disegna: scenettaRegalo } };
 // Una vignetta animata: l'occhiello, il gesto (che dura sempre uguale) e le parole, che si scrivono. «regalo» e
 // «qui_prende» sono numeri fatti apposta; tutte le altre si compongono con un oggetto e i momenti
 TIPI.vignetta = {
   battute: s => {
+    if (suMisura(s.animazione)) return battuteSuMisura(s, suMisura(s.animazione));
     if (s.animazione === "regalo") {
       const a = ANIMAZIONI.regalo;
       return [[
@@ -2229,7 +2290,10 @@ TIPI.vignetta = {
         : { id: "m" + i, testo: x.testo, ruolo: "titolo", pausa: allaFine && i === mom.length - 1 ? .8 : .34 }),
     ], { da: .05, coda: .9 }];
   },
-  disegna(c, s, t, m, o) { ({ regalo: scenettaRegalo, qui_prende: scenettaQuiPrende, tre_fonti: scenettaTreFonti, counterselection: scenettaCounterselection }[s.animazione] || scenetta)(c, s, t, m, o); },
+  disegna(c, s, t, m, o) {
+    if (suMisura(s.animazione)) return scenettaSuMisura(c, s, t, m, o, suMisura(s.animazione));
+    ({ regalo: scenettaRegalo, qui_prende: scenettaQuiPrende, tre_fonti: scenettaTreFonti, counterselection: scenettaCounterselection }[s.animazione] || scenetta)(c, s, t, m, o);
+  },
 };
 
 // ---------------------------------------------------------------- il reel
@@ -2342,7 +2406,7 @@ function disegnaReel(canvas, reel, t, o = {}, scala = 1, opz = {}) {
   FIRMA = []; TAGLIATO = false;
   // il fondo della pagina: la carta, oppure il colore del post come nel carosello (chiaro: le slide; pieno: la copertina)
   const fondo = reel.fondo === "pieno" ? col[0] : reel.fondo === "chiaro" ? col[1] : undefined;
-  const xT = (reel.scene || []).some(x => x.animazione === "counterselection") ? CSG.x : X;      // la testata a filo del riquadro più largo
+  const xT = (reel.scene || []).some(x => x.animazione === "counterselection" || suMisura(x.animazione)) ? CSG.x : X;      // la testata a filo del riquadro più largo
   carta(c, fondo);
   testata(c, o, col, 286, xT);
   const i = scenaA(reel, t), q = tm.scene[i];
@@ -2573,5 +2637,5 @@ window.VerticaleAttrezzi = { clamp, ease, dolce, mossa, tondo, linea, rett, frec
   grafico, datiGrafico, tempiGrafico, tela, zone, INK, TESTO, GRIGIO, azzera: () => { FIRMA = []; TAGLIATO = false; } };
 
 const pronto = C.pronto;
-return { W, H, ZONE, CPS, SCRITTURE, tempi, durata, scenaA, disegnaReel, disegnaStoria, controlla, suoni, fotogramma, immagineStoria, piena, nudo, leggi, regia, pronto };
+return { W, H, ZONE, CPS, SCRITTURE, numero, suMisura: nome => !!suMisura(nome), A: ATTREZZI, tempi, durata, scenaA, disegnaReel, disegnaStoria, controlla, suoni, fotogramma, immagineStoria, piena, nudo, leggi, regia, pronto };
 })();

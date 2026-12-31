@@ -301,6 +301,14 @@ const VIGNETTE = { babbo_fuga: babboInFuga, pacco_maglione: paccoMaglione, bolle
   qui_prende: quiPrende, da_gennaio: daGennaio, torno_subito: tornoSubito };
 const QUADRO_VIGNETTA = { bolle_sguardo: [900, 640], ordine_pizza: [900, 430], qui_prende: [900, 440], da_gennaio: [900, 446],
   torno_subito: [900, 446] };          // chi ha bisogno di un riquadro diverso da 900×480
+// Una vignetta su misura, fatta per un solo post: il disegno arriva da dati/divulgazione/numeri/<id del post>.js
+// (/api/numeri.js), così un post nuovo non chiede di toccare questo file. «quadro»: [larghezza, altezza] del riquadro
+function registraVignetta(nome, fn, quadro) {
+  if (VIGNETTE_DI_SERIE.has(nome) || typeof fn !== "function") return;
+  VIGNETTE[nome] = fn;
+  if (quadro) QUADRO_VIGNETTA[nome] = quadro;
+}
+const VIGNETTE_DI_SERIE = new Set(Object.keys(VIGNETTE));
 function vignetta(c, tipo, x, y, w, h, p) {
   if (!VIGNETTE[tipo] || h < 200) return;
   const [qw, qh] = QUADRO_VIGNETTA[tipo] || [900, 480], k = Math.min(w / qw, h / qh);
@@ -1990,5 +1998,7 @@ function disegnaVisivo(canvas, tipo, colore = "lilla") {
 return { W, H, chiusura, disegna, elencoSlide, anteprima, immagini, esporta, pronto, NOMI_VISIVI, NOMI_SIMBOLI, LAYOUT, disegnaVisivo, VIGNETTE, vignettaDi,
   caricaFoto, fotoUrl, conFoto, chiaveFoto,           // le foto di «Con te presente» (presenza_foto.js)
   COLORI, MATITA, GRAFICI, F_TIT, F_TXT, matita,       // la tavolozza e la matita servono anche a reel e storie (verticale.js)
-  PEZZI: { sagoma, tracciatoIn, maglioneRenne, vgPersona, trattini, arto, vgPanettone, vgCanditi } };     // i pezzi delle vignette che i reel animano
+  registraVignetta,                                    // le vignette su misura (/api/numeri.js)
+  PEZZI: { sagoma, tracciatoIn, maglioneRenne, vgPersona, trattini, arto, vgPanettone, vgCanditi,       // i pezzi delle vignette che i reel animano
+    vgViso, vgBolla, vgMargherita, posa, unione, linea, icona, INK } };
 })();

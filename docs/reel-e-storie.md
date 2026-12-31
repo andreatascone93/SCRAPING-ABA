@@ -312,6 +312,19 @@ In Divulgazione c'è la scheda **«Reel»** (`/divulgazione/reel`): raccoglie tu
   risposta: nel prompt entrano solo i gruppi chiesti, e `storie_di_claude(post)` toglie la vignetta ai post che non
   ne hanno una. Per una vignetta nuova: il disegno in `carosello.js` e una riga in `ricava.VIGNETTE` con la stessa
   chiave (una prova controlla che le due liste coincidano).
+- **I disegni su misura.** La vignetta di copertina e il numero del reel di un solo post non stanno nel codice: sono
+  contenuto, come i testi, e stanno in `dati/divulgazione/numeri/<id del post>.js`, sul computer. Un post nuovo quindi
+  non chiede una versione nuova di Postilla, e quello che non è ancora uscito non finisce nel repository. Il file è il
+  corpo di una funzione che riceve `Carosello` e `Verticale`, e registra i suoi disegni con
+  `Carosello.registraVignetta("v_<id>", (c, p) => …, [larghezza, altezza])` e `Verticale.numero("r_<id>", { fine,
+  passi, fonti, suoni, disegna })`; il commento «i numeri su misura» in `verticale.js` dice che cosa vuole ogni voce.
+  La cornice (titolo del passo col numero, riquadro grande, riga sotto, fonti) la fa il motore, il file disegna solo
+  dentro il riquadro di 888×770, con gli attrezzi di `ATTREZZI`. `/api/numeri.js` mette insieme tutti i file e le
+  pagine lo caricano dopo i due motori: ogni file gira per conto suo, uno sbagliato si legge nella console e non ferma
+  gli altri; un nome di serie non si può sostituire. In `ricava.py` `su_misura("numeri")` e `su_misura("vignette")`
+  leggono i nomi dai file, `vignetta_su_misura` allarga lo schema (fino a 8 passi, righe più lunghe, le fonti) e
+  `tipi_scena(post)` lo dà alla pagina del post che ha un numero suo. Che cosa mostra la vignetta lo dice il post nel
+  campo `disegno_descrizione`.
 - `app/static/ricava.js` e `ricava.css`: la pagina (`templates/divulgazione_ricava.html`).
 - **Claude** risponde a etichette (`<scena tipo="…">`, `<storia formato="…">`), come nel banco. I prompt portano i
   segni `FORMATO_DIVULGA_REEL` e `FORMATO_DIVULGA_STORIE`; il motore simulato risponde con un copione di prova.
