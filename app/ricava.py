@@ -417,6 +417,8 @@ def pulisci_reel(d) -> dict:
         out["copertina"] = round(copertina, 2)
     if d.get("copertina_da") in COPERTINE_DA:              # senza: la copertina è un fotogramma del reel
         out["copertina_da"] = d["copertina_da"]
+    if d.get("fondo") in ("chiaro", "pieno"):              # il fondo col colore del post, come nel carosello; senza: la carta
+        out["fondo"] = d["fondo"]
     for k, n in (("pillola", 44), ("serie", 48)):          # la testata scritta a mano; senza, vale quella del post
         if isinstance(d.get(k), str):
             out[k] = _riga(d[k], n)[:n]
