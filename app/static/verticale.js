@@ -2340,7 +2340,9 @@ let _foglio = null;
 function disegnaReel(canvas, reel, t, o = {}, scala = 1, opz = {}) {
   const c = tela(canvas, scala), col = COLORI[o.colore] || COLORI.lilla, tm = tempi(reel);
   FIRMA = []; TAGLIATO = false;
-  carta(c);
+  // il fondo della pagina: la carta, oppure il colore del post come nel carosello (chiaro: le slide; pieno: la copertina)
+  const fondo = reel.fondo === "pieno" ? col[0] : reel.fondo === "chiaro" ? col[1] : undefined;
+  carta(c, fondo);
   testata(c, o, col);
   const i = scenaA(reel, t), q = tm.scene[i];
   if (q) {
@@ -2352,7 +2354,7 @@ function disegnaReel(canvas, reel, t, o = {}, scala = 1, opz = {}) {
       else {
         _foglio = _foglio || document.createElement("canvas");
         const cf = tela(_foglio, scala);
-        carta(cf); testata(cf, o, col); disegnaScena(cf, reel, tm, i, tl, o, col);
+        carta(cf, fondo); testata(cf, o, col); disegnaScena(cf, reel, tm, i, tl, o, col);
         giraPagina(c, _foglio, esce);
       }
     } else if (esce <= 0) disegnaScena(c, reel, tm, i, tl, o, col);
