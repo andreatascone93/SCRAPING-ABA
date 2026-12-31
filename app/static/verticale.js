@@ -342,7 +342,7 @@ function icona(c, tipo, cx, cy, r, a = 1, tinta) {
   else if (tipo === "punto") { c.beginPath(); c.arc(cx, cy, r * .22 * g, 0, 7); c.fillStyle = INK; c.fill(); }
   else {
     const segno = tipo === "domanda" ? "?" : tipo === "attenzione" ? "!" : String(tipo);
-    c.save(); c.globalAlpha *= g; c.font = `800 ${Math.round(r * 1.25)}px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+    c.save(); c.globalAlpha *= g; c.font = `800 ${Math.round(r * 1.25)}px ${F_TIT}`; c.fillStyle = "#000001"; c.fillStyle = INK;   // due passi: nel WebKit, dopo il tratteggio, il colore a volte non cambiava e la cifra usciva invisibile c.textAlign = "center"; c.textBaseline = "middle";
     c.fillText(segno, cx, cy + r * .06); c.restore();
   }
 }
