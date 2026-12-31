@@ -342,7 +342,7 @@ function icona(c, tipo, cx, cy, r, a = 1, tinta) {
   else if (tipo === "punto") { c.beginPath(); c.arc(cx, cy, r * .22 * g, 0, 7); c.fillStyle = INK; c.fill(); }
   else {
     const segno = tipo === "domanda" ? "?" : tipo === "attenzione" ? "!" : String(tipo);
-    c.save(); c.globalAlpha *= g; c.font = `800 ${r * 1.25}px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+    c.save(); c.globalAlpha *= g; c.font = `800 ${Math.round(r * 1.25)}px ${F_TIT}`; c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
     c.fillText(segno, cx, cy + r * .06); c.restore();
   }
 }
@@ -1958,8 +1958,8 @@ function scenettaCounterselection(c, s, t, m, o) {
   CS_PASSI.forEach(([nome, riga], i) => {
     const bn = m["p" + i], br = m["d" + i], poi = m["p" + (i + 1)], va = poi ? 1 - fase(t, poi.t0 - .32, .22) : 1, num = i >= 1 && i <= 3;
     if (!REG && (va <= 0 || t < bn.t0)) return;
-    if (num) { c.save(); c.globalAlpha *= va; icona(c, String(i), X + 40, 449, 38, fase(t, bn.t0, .4), "limone"); c.restore(); }
-    scriviB(c, adatta(c, nome, i ? { max: 60, min: 60, larg: LG, righe: 1, bilancia: false } : { max: 92, min: 54, larg: LG, righe: 1, bilancia: false }), X + (num ? 98 : 0), i ? 423 : 406, { ...B(t, bn), a: E(t, bn) * va, sfuma: va, tinta });   // tutti i titoli alla stessa misura
+    if (num) { c.save(); c.globalAlpha *= va; icona(c, String(i), X + 40, 449, 40, fase(t, bn.t0, .4), "limone"); c.restore(); }
+    scriviB(c, adatta(c, nome, i ? { max: 60, min: 60, larg: LG, righe: 1, bilancia: false } : { max: 92, min: 54, larg: LG, righe: 1, bilancia: false }), X + (num ? 100 : 0), i ? 423 : 406, { ...B(t, bn), a: E(t, bn) * va, sfuma: va, tinta });   // tutti i titoli alla stessa misura
     scriviB(c, adatta(c, riga, { ...corpo(48), max: 48, min: 32, larg: LG, righe: 2, bilancia: true }), X, 530, { ...B(t, br), a: E(t, br) * va, sfuma: va, colore: TESTO, tinta });
   });
   const riquadro = () => tracciatoIn(c, 0, 0, G.w, G.h, 34);
