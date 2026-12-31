@@ -1907,7 +1907,7 @@ const CS_PASSI = [["«Da gennaio, palestra»", "L'iscrizione: un addebito che ar
   ["Counterselection", "Modificare oggi l'ambiente che seleziona il comportamento di domani."],
   ["Contingenze sociali rilevanti", "La counterselection può essere più efficace se le coinvolge."]];
 const CS_FONTI = "Donahoe e Palmer (2004) · Batchelder et al. (2023) · Patel et al. (2016) · Fournier e Andrade (2024)";
-const CSG = { x: 96, y: 650, w: 888, h: 770, dy: 262 };
+const CSG = { x: 60, y: 520, w: 888, h: 770, dy: 262, k: 960 / 888 };      // il riquadro è disegnato a 888×770 e poi ingrandito; sotto, la riga che lo descrive
 // i tempi, in secondi: cal = il calendario passa a gennaio; add = compare l'addebito; v = quando entra ogni variabile;
 // salto = il giorno saltato (una moneta lascia il barattolo); via = la figura si alza e prende la borsa; scorre = il divano
 // esce a sinistra e da destra entra la strada (lunga CS.strada); arrivo = la palestra; dentro = si passa all'interno, sul
@@ -1972,12 +1972,12 @@ function scenettaCounterselection(c, s, t, m, o) {
   CS_PASSI.forEach(([nome, riga], i) => {
     const bn = m["p" + i], br = m["d" + i], poi = m["p" + (i + 1)], va = poi ? 1 - fase(t, poi.t0 - .32, .22) : 1, num = i >= 1 && i <= 3;
     if (!REG && (va <= 0 || t < bn.t0)) return;
-    if (num) { c.save(); c.globalAlpha *= va; icona(c, String(i), X + 40, 449, 40, fase(t, bn.t0, .4), "limone"); c.restore(); }
-    scriviB(c, adatta(c, nome, i ? { max: 60, min: 60, larg: LG, righe: 1, bilancia: false } : { max: 92, min: 54, larg: LG, righe: 1, bilancia: false }), X + (num ? 100 : 0), i ? 423 : 406, { ...B(t, bn), a: E(t, bn) * va, sfuma: va, tinta });   // tutti i titoli alla stessa misura
-    scriviB(c, adatta(c, riga, { ...corpo(48), max: 48, min: 32, larg: LG, righe: 2, bilancia: true }), X, 530, { ...B(t, br), a: E(t, br) * va, sfuma: va, colore: TESTO, tinta });
+    if (num) { c.save(); c.globalAlpha *= va; icona(c, String(i), G.x + 40, 449, 40, fase(t, bn.t0, .4), "limone"); c.restore(); }
+    scriviB(c, adatta(c, nome, i ? { max: 60, min: 60, larg: LG, righe: 1, bilancia: false } : { max: 92, min: 54, larg: LG, righe: 1, bilancia: false }), G.x + (num ? 100 : 0), i ? 423 : 406, { ...B(t, bn), a: E(t, bn) * va, sfuma: va, tinta });   // tutti i titoli alla stessa misura
+    scriviB(c, adatta(c, riga, { ...corpo(48), max: 48, min: 32, larg: G.w * G.k, righe: 2, bilancia: true }), G.x, G.y + G.h * G.k + 84, { ...B(t, br), a: E(t, br) * va, sfuma: va, colore: TESTO, tinta });
   });
   const riquadro = () => tracciatoIn(c, 0, 0, G.w, G.h, 34);
-  c.save(); c.translate(G.x, G.y);
+  c.save(); c.translate(G.x, G.y); c.scale(G.k, G.k);
   c.save(); c.beginPath(); riquadro(); c.clip();
   c.fillStyle = FOGLIO; c.fillRect(0, 0, G.w, G.h); c.lineJoin = "round"; c.lineCap = "round";
   c.translate(-6, 0);
@@ -2173,8 +2173,8 @@ function scenettaCounterselection(c, s, t, m, o) {
   c.restore();
   const kFo = fase(ts, CS.segni[2] + .8, .4);
   if (kFo > 0) { c.save(); c.globalAlpha *= kFo; let px = 25; c.font = `600 ${px}px ${F_TXT}`; const f = String(s.fonti || "").trim() || CS_FONTI;
-    while (px > 16 && c.measureText(f).width > G.w - 20) { px--; c.font = `600 ${px}px ${F_TXT}`; }
-    c.fillStyle = GRIGIO; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(f, W / 2, G.y + G.h + 34); c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic"; }
+    while (px > 16 && c.measureText(f).width > G.w * G.k - 20) { px--; c.font = `600 ${px}px ${F_TXT}`; }
+    c.fillStyle = GRIGIO; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(f, W / 2, G.y + G.h * G.k + 36); c.restore(); c.textAlign = "left"; c.textBaseline = "alphabetic"; }
 }
 // gesto: quanto dura la scenetta prima della frase; frase: quando comincia a scriversi; coda: quanto resta ferma alla fine
 const ANIMAZIONI = { regalo: { gesto: RG.frase, frase: RG.frase, coda: .9, disegna: scenettaRegalo } };
@@ -2275,13 +2275,13 @@ function tela(canvas, scala) {
   c.setTransform(scala, 0, 0, scala, 0, 0); c.globalAlpha = 1; c.textAlign = "left"; c.setLineDash([]);
   return c;
 }
-function testata(c, o, col, y = 286) {
+function testata(c, o, col, y = 286, X0 = X) {
   if (!o.pillola) return;
-  const pil = pillola(c, String(o.pillola).toUpperCase(), X, y, { fondo: col[1], px: 32, maxLarg: o.serie ? 520 : 888 });
+  const pil = pillola(c, String(o.pillola).toUpperCase(), X0, y, { fondo: col[1], px: 32, maxLarg: o.serie ? 520 : 888 });
   if (o.serie) {
     let p = 30; const s = String(o.serie).toUpperCase();
-    for (; p > 18; p--) { c.font = `700 ${p}px ${F_TIT}`; if (X + pil.w + 26 + c.measureText(s).width <= W - X) break; }
-    scritta(c, s, X + pil.w + 26, y + pil.h / 2 + p * .36, { px: p, centro: false, colore: GRIGIO });
+    for (; p > 18; p--) { c.font = `700 ${p}px ${F_TIT}`; if (X0 + pil.w + 26 + c.measureText(s).width <= W - X0) break; }
+    scritta(c, s, X0 + pil.w + 26, y + pil.h / 2 + p * .36, { px: p, centro: false, colore: GRIGIO });
   }
 }
 function zone(c, tipo) {
@@ -2342,8 +2342,9 @@ function disegnaReel(canvas, reel, t, o = {}, scala = 1, opz = {}) {
   FIRMA = []; TAGLIATO = false;
   // il fondo della pagina: la carta, oppure il colore del post come nel carosello (chiaro: le slide; pieno: la copertina)
   const fondo = reel.fondo === "pieno" ? col[0] : reel.fondo === "chiaro" ? col[1] : undefined;
+  const xT = (reel.scene || []).some(x => x.animazione === "counterselection") ? CSG.x : X;      // la testata a filo del riquadro più largo
   carta(c, fondo);
-  testata(c, o, col);
+  testata(c, o, col, 286, xT);
   const i = scenaA(reel, t), q = tm.scene[i];
   if (q) {
     const tl = clamp(t - q.inizio, 0, q.d), m = q.m, esce = L(tl, q.d - m.uscita, m.uscita);
@@ -2354,7 +2355,7 @@ function disegnaReel(canvas, reel, t, o = {}, scala = 1, opz = {}) {
       else {
         _foglio = _foglio || document.createElement("canvas");
         const cf = tela(_foglio, scala);
-        carta(cf, fondo); testata(cf, o, col); disegnaScena(cf, reel, tm, i, tl, o, col);
+        carta(cf, fondo); testata(cf, o, col, 286, xT); disegnaScena(cf, reel, tm, i, tl, o, col);
         giraPagina(c, _foglio, esce);
       }
     } else if (esce <= 0) disegnaScena(c, reel, tm, i, tl, o, col);
